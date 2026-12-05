@@ -29,7 +29,9 @@ export function createApp(deps: AppDeps): Hono {
       const code = makeCode(deps.random)
       if (await loadLive(deps.store, code, now)) continue
       const { country, lat, lon } = deps.geo()
-      const homeSpot = typeof lat === 'number' && typeof lon === 'number' ? { lat: snap5(lat), lon: snap5(lon) } : null
+      // Exactly 0/0 is what mock geo and some providers send for "no idea", not a place in the Gulf of Guinea.
+      const known = typeof lat === 'number' && typeof lon === 'number' && !(lat === 0 && lon === 0)
+      const homeSpot = known ? { lat: snap5(lat), lon: snap5(lon) } : null
       await deps.store.put(createWorkshop({ code, demo, country, homeSpot, now }))
       return Response.json({ code }, { status: 201 })
     }

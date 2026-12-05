@@ -1,4 +1,4 @@
-import type { Command, Fx } from '../../shared/protocol.ts'
+import type { Command, Fx, WorldView } from '../../shared/protocol.ts'
 import type { Device, Person, Workshop } from '../../shared/types.ts'
 
 /** What Workshop.tsx hands to every role screen (Letters, Elf, Board, Santa). */
@@ -11,6 +11,8 @@ export interface RoleScreenProps {
   onFx: (fn: (fx: Fx[]) => void) => () => void
   /** Date.now() corrected by the server clock offset. */
   serverNow: () => number
+  /** The whole world's sums; the server sends them to boards only, so it stays null elsewhere. */
+  world: WorldView | null
   /** `?frame=1`: the screen is a frame inside the demo page. */
   frame: boolean
 }

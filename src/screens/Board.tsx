@@ -8,6 +8,7 @@ import { NightSky, SleighArt } from '../art/scene.tsx'
 import FlightOverlay from '../components/FlightOverlay.tsx'
 import { senderOf } from '../components/LetterCard.tsx'
 import Qr from '../components/Qr.tsx'
+import WorldBar from '../components/WorldBar.tsx'
 import Ticket, { activeTickets } from '../components/Ticket.tsx'
 import { plateKey } from '../components/thanksHint.ts'
 import { useT } from '../i18n/index.tsx'
@@ -43,7 +44,7 @@ function shoutLines(s: string): [string, string | null] {
 }
 
 /** The TV: the North Pole at night, the letters as tickets, the sleigh filling up, and the flight. */
-export default function Board({ workshop, send, onFx, serverNow }: RoleScreenProps) {
+export default function Board({ workshop, send, onFx, serverNow, world }: RoleScreenProps) {
   const t = useT()
   const n = sleighCount(workshop)
   const m = workshop.settings.sleighSize
@@ -181,8 +182,7 @@ export default function Board({ workshop, send, onFx, serverNow }: RoleScreenPro
         )}
       </aside>
 
-      {/* Reserved for the world bar (Task 18); until then it is simply the snow. */}
-      <div className="world" />
+      <div className="world"><WorldBar world={world} now={serverNow()} /></div>
 
       {flight && flownRound !== flight.round && (
         <FlightOverlay key={flight.round} flight={flight} workshop={workshop} serverNow={serverNow} onDone={() => setFlownRound(flight.round)} />

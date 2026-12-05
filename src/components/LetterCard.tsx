@@ -4,7 +4,10 @@ import { Avatar } from '../art/avatars.tsx'
 import { INK } from '../art/defs.tsx'
 import { Flag } from '../art/flags.tsx'
 import { useT, type Key } from '../i18n/index.tsx'
+import { countryName } from './worldLines.ts'
 import '../styles/lettercard.css'
+
+export { countryName }
 
 /** Who wrote a letter, ready to draw: a child somewhere in the world or someone at home. */
 export type Sender =
@@ -21,15 +24,6 @@ export function senderOf(letter: Letter, workshop: Workshop): Sender {
   const id = letter.from.personId
   const person = workshop.people.find((p) => p.id === id)
   return { kind: 'person', name: person?.name ?? '', avatar: person?.avatar ?? null }
-}
-
-/** "Mexico" for "MX", in the workshop's language. */
-export function countryName(lang: Lang, code: string): string {
-  try {
-    return new Intl.DisplayNames([lang], { type: 'region' }).of(code.toUpperCase()) ?? code
-  } catch {
-    return code
-  }
 }
 
 function Wave() {

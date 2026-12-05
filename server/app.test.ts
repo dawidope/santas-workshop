@@ -12,6 +12,7 @@ let attached: { code: string; socket: SocketLike }[]
 let upgrades: number
 let rooms: Set<string>
 let app: ReturnType<typeof createApp>
+let geo: { country: string | null; lat: number | null; lon: number | null }
 const fakeSocket = {} as SocketLike
 
 beforeEach(() => {
@@ -21,12 +22,13 @@ beforeEach(() => {
   attached = []
   upgrades = 0
   rooms = new Set()
+  geo = { country: 'PL', lat: 52.4, lon: 16.9 }
   let i = 0
   app = createApp({
     store, now: () => now,
     random: () => { i += 1; return ((i * 0.137) % 1) },
     ip: () => ip,
-    geo: () => ({ country: 'PL', lat: 52.4, lon: 16.9 }),
+    geo: () => geo,
     upgrade: () => { upgrades += 1; return { socket: fakeSocket, response: new Response('upgraded', { status: 200 }) } },
     attach: (code, socket) => { attached.push({ code, socket }) },
     hasRoom: (code) => rooms.has(code),
@@ -43,6 +45,11 @@ describe('app', () => {
     const { code } = await res.json() as { code: string }
     expect(code).toMatch(/^[A-Z]{3,6}-[2-9]{2}$/)
     expect(await store.get(code)).toMatchObject({ demo: false, country: 'PL', homeSpot: { lat: 50, lon: 15 } })
+  })
+  it('treats a home spot of exactly 0/0 as unknown', async () => {
+    geo = { country: 'PL', lat: 0, lon: 0 }
+    const { code } = await (await post('/api/workshops')).json() as { code: string }
+    expect(await store.get(code)).toMatchObject({ country: 'PL', homeSpot: null })
   })
   it('creates a demo workshop with many world letters', async () => {
     const res = await post('/api/demo')

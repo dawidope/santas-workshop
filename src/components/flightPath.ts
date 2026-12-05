@@ -21,7 +21,8 @@ export function spotOf(stop: Stop, homeSpot: Workshop['homeSpot']): Spot {
     const kid = KIDS.find((k) => k.country === stop)
     if (kid) return project(kid.lat, kid.lon)
   }
-  const home = homeSpot ?? HOME_FALLBACK
+  // Workshops saved before the server learned that 0/0 means "unknown" still carry it.
+  const home = homeSpot && !(homeSpot.lat === 0 && homeSpot.lon === 0) ? homeSpot : HOME_FALLBACK
   return project(home.lat, home.lon)
 }
 

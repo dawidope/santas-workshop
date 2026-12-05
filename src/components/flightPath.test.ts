@@ -19,6 +19,10 @@ describe('spotOf', () => {
     expect(spotOf('home', null)).toEqual(project(50, 10))
     expect(spotOf('ZZ', null)).toEqual(project(50, 10))
   })
+
+  it('takes a stored home spot of exactly 0/0 for an unknown one', () => {
+    expect(spotOf('home', { lat: 0, lon: 0 })).toEqual(project(50, 10))
+  })
 })
 
 describe('flightSpot', () => {
