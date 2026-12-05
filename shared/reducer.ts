@@ -1,0 +1,255 @@
+import { AVATARS, TOYS } from './catalog.ts'
+import { KIDS } from './kids.ts'
+import type { Command, ErrorReason, Fx } from './protocol.ts'
+import {
+  COUNTDOWN_MS, MAX_DEVICES, MAX_LETTERS_KEPT, MAX_OPEN_LETTERS, MAX_PEOPLE, MAX_TOYS, NAME_MAX,
+  SLEIGH_DEFAULT, SLEIGH_MAX, SLEIGH_MIN, flightMs,
+} from './rules.ts'
+import type { Letter, Role, Stop, Workshop } from './types.ts'
+
+export type Result = { ok: true; workshop: Workshop; fx: Fx[] } | { ok: false; reason: ErrorReason }
+
+const ROLES: Role[] = ['letters', 'elf', 'santa', 'board']
+const WORLD_LETTERS = ['off', 'few', 'many']
+const LANGS = ['en', 'pl']
+const PERSON_ID = /^p_[a-z0-9]{6,16}$/
+
+export function createWorkshop(init: {
+  code: string; demo: boolean; country: string | null; homeSpot: { lat: number; lon: number } | null; now: number
+}): Workshop {
+  return {
+    code: init.code, demo: init.demo, country: init.country, homeSpot: init.homeSpot,
+    createdAt: init.now, updatedAt: init.now, version: 0, seq: 0,
+    settings: init.demo
+      ? { worldLetters: 'many', sleighSize: 3, lang: 'en', showOnMap: true }
+      : { worldLetters: 'few', sleighSize: SLEIGH_DEFAULT, lang: 'en', showOnMap: true },
+    people: init.demo ? [{ id: 'p_demoyou', name: 'You', avatar: 'penguin' }] : [],
+    devices: [], letters: [],
+    round: 1, flight: null, nextKidAt: null, lastFamilyLetterAt: null, recentKids: [], packedTotal: 0,
+  }
+}
+
+export function sleighCount(w: Workshop): number {
+  return w.letters.filter((l) => l.status === 'in_sleigh').length
+}
+
+export function queueCount(w: Workshop): number {
+  return w.letters.filter((l) => l.status === 'written' || l.status === 'packing' || l.status === 'ready').length
+}
+
+export function activeElf(w: Workshop, deviceId: string | null): boolean {
+  if (deviceId === null) return false
+  const d = w.devices.find((x) => x.id === deviceId)
+  return !!d && d.online && d.role === 'elf'
+}
+
+function bump(w: Workshop, now: number): Workshop {
+  w.version += 1
+  w.updatedAt = now
+  return w
+}
+
+export function connectDevice(
+  w: Workshop, hello: { deviceId: string; role: Role | null; personId: string | null }, now: number,
+): Result {
+  const next = structuredClone(w)
+  const existing = next.devices.find((d) => d.id === hello.deviceId)
+  if (!existing && next.devices.length >= MAX_DEVICES) return { ok: false, reason: 'full' }
+  const personId = hello.personId !== null && next.people.some((p) => p.id === hello.personId) ? hello.personId : null
+  if (existing) {
+    existing.online = true
+    existing.lastSeen = now
+    existing.role = hello.role ?? existing.role
+    existing.personId = personId ?? existing.personId
+  } else {
+    next.devices.push({ id: hello.deviceId, role: hello.role, personId, online: true, lastSeen: now })
+  }
+  return { ok: true, workshop: bump(next, now), fx: [] }
+}
+
+export function disconnectDevice(w: Workshop, deviceId: string, now: number): Workshop {
+  const next = structuredClone(w)
+  const d = next.devices.find((x) => x.id === deviceId)
+  if (d) {
+    d.online = false
+    d.lastSeen = now
+  }
+  return bump(next, now)
+}
+
+const fail = (reason: ErrorReason): Result => ({ ok: false, reason })
+
+function validIndex(l: Letter, index: unknown): index is number {
+  return Number.isInteger(index) && (index as number) >= 0 && (index as number) < l.items.length
+}
+
+function prune(w: Workshop): void {
+  while (w.letters.length > MAX_LETTERS_KEPT) {
+    const i = w.letters.findIndex((l) => l.status === 'thanked')
+    if (i < 0) return
+    w.letters.splice(i, 1)
+  }
+}
+
+export function applyCommand(w: Workshop, deviceId: string, cmd: Command, now: number): Result {
+  const next = structuredClone(w)
+  const device = next.devices.find((d) => d.id === deviceId)
+  if (!device) return fail('invalid')
+  const fx: Fx[] = []
+  const find = (id: string) => next.letters.find((l) => l.id === id)
+
+  switch (cmd.type) {
+    case 'setRole': {
+      if (!ROLES.includes(cmd.role)) return fail('invalid')
+      device.role = cmd.role
+      break
+    }
+    case 'addPerson': {
+      const p = cmd.person
+      const name = typeof p?.name === 'string' ? p.name.trim() : ''
+      if (name.length < 1 || name.length > NAME_MAX) return fail('invalid')
+      if (!AVATARS.includes(p.avatar)) return fail('invalid')
+      if (typeof p.id !== 'string' || !PERSON_ID.test(p.id) || next.people.some((x) => x.id === p.id)) return fail('invalid')
+      if (next.people.length >= MAX_PEOPLE) return fail('invalid')
+      next.people.push({ id: p.id, name, avatar: p.avatar })
+      device.personId = p.id
+      break
+    }
+    case 'selectPerson': {
+      if (cmd.personId !== null && !next.people.some((p) => p.id === cmd.personId)) return fail('invalid')
+      device.personId = cmd.personId
+      break
+    }
+    case 'sendLetter': {
+      if (!next.people.some((p) => p.id === cmd.personId)) return fail('invalid')
+      const toys = cmd.toys
+      if (!Array.isArray(toys) || toys.length < 1 || toys.length > MAX_TOYS) return fail('invalid')
+      if (new Set(toys).size !== toys.length || !toys.every((t) => TOYS.some((x) => x.id === t))) return fail('invalid')
+      const open = next.letters.filter((l) => ['written', 'packing', 'ready', 'in_sleigh'].includes(l.status)).length
+      if (open >= MAX_OPEN_LETTERS) return fail('invalid')
+      next.seq += 1
+      const letter: Letter = {
+        id: 'L' + next.seq,
+        from: { kind: 'person', personId: cmd.personId },
+        items: toys.map((toy) => ({ toy, packed: false, surprise: false })),
+        status: 'written', elfDeviceId: null, createdAt: now, round: null,
+        reindeer: 1 + (next.seq % 3), thanks: null,
+      }
+      next.letters.push(letter)
+      next.lastFamilyLetterAt = now
+      fx.push({ kind: 'newLetter', letterId: letter.id })
+      break
+    }
+    case 'openLetter': {
+      const l = find(cmd.letterId)
+      if (!l) return fail('not_found')
+      if (l.status === 'written') {
+        l.status = 'packing'
+        l.elfDeviceId = deviceId
+      } else if (l.status === 'packing') {
+        if (l.elfDeviceId === deviceId) break
+        if (activeElf(next, l.elfDeviceId)) return fail('held')
+        l.elfDeviceId = deviceId
+      } else return fail('invalid')
+      break
+    }
+    case 'togglePacked':
+    case 'useSurprise': {
+      const l = find(cmd.letterId)
+      if (!l) return fail('not_found')
+      if (l.status !== 'packing' && l.status !== 'ready') return fail('invalid')
+      if (l.elfDeviceId !== deviceId) return fail('held')
+      if (!validIndex(l, cmd.index)) return fail('invalid')
+      const item = l.items[cmd.index]
+      const wasPacked = item.packed
+      if (cmd.type === 'useSurprise') {
+        item.surprise = true
+        item.packed = true
+      } else if (item.packed) {
+        item.packed = false
+        item.surprise = false
+      } else item.packed = true
+      if (item.packed && !wasPacked) fx.push({ kind: 'packed', letterId: l.id })
+      l.status = l.items.every((i) => i.packed) ? 'ready' : 'packing'
+      break
+    }
+    case 'markReady': {
+      const l = find(cmd.letterId)
+      if (!l) return fail('not_found')
+      if (l.status !== 'ready') return fail('invalid')
+      if (sleighCount(next) >= next.settings.sleighSize) return fail('sleigh_full')
+      l.status = 'in_sleigh'
+      next.packedTotal += 1
+      fx.push({ kind: 'inSleigh', letterId: l.id })
+      if (sleighCount(next) >= next.settings.sleighSize) fx.push({ kind: 'sleighFull' })
+      break
+    }
+    case 'takeOff': {
+      if (next.flight !== null) return fail('flying')
+      const loaded = next.letters.filter((l) => l.status === 'in_sleigh')
+      if (loaded.length === 0) return fail('empty')
+      const stops: Stop[] = []
+      let home = false
+      for (const l of loaded) {
+        if (l.from.kind === 'person') home = true
+        else {
+          const kidId = l.from.kidId
+          const country = KIDS.find((k) => k.id === kidId)?.country
+          if (country && !stops.includes(country)) stops.push(country)
+        }
+        l.status = 'flown'
+        l.round = next.round
+      }
+      if (home) stops.push('home')
+      const startsAt = now + COUNTDOWN_MS
+      next.flight = { round: next.round, startsAt, endsAt: startsAt + flightMs(stops.length), stops }
+      next.round += 1
+      fx.push({ kind: 'takeoff' })
+      break
+    }
+    case 'deliver': {
+      const l = find(cmd.letterId)
+      if (!l) return fail('not_found')
+      if (l.status !== 'flown' || l.from.kind !== 'person') return fail('invalid')
+      l.status = 'delivered'
+      fx.push({ kind: 'delivered', letterId: l.id })
+      break
+    }
+    case 'thank': {
+      const l = find(cmd.letterId)
+      if (!l) return fail('not_found')
+      if (l.status !== 'delivered') return fail('invalid')
+      if (cmd.cookies !== l.items.length || cmd.carrots !== l.reindeer) return fail('count')
+      l.status = 'thanked'
+      l.thanks = { cookies: cmd.cookies, carrots: cmd.carrots }
+      fx.push({ kind: 'thanked', letterId: l.id })
+      break
+    }
+    case 'updateSettings': {
+      const patch = (cmd.patch ?? {}) as Record<string, unknown>
+      const s = next.settings
+      if (typeof patch.sleighSize === 'number' && Number.isFinite(patch.sleighSize)) {
+        s.sleighSize = Math.min(SLEIGH_MAX, Math.max(SLEIGH_MIN, Math.round(patch.sleighSize)))
+      }
+      if (typeof patch.worldLetters === 'string' && WORLD_LETTERS.includes(patch.worldLetters)) {
+        s.worldLetters = patch.worldLetters as typeof s.worldLetters
+      }
+      if (typeof patch.lang === 'string' && LANGS.includes(patch.lang)) s.lang = patch.lang as typeof s.lang
+      if (typeof patch.showOnMap === 'boolean') s.showOnMap = patch.showOnMap
+      break
+    }
+    case 'newGame': {
+      next.letters = []
+      next.flight = null
+      next.round = 1
+      next.nextKidAt = null
+      next.recentKids = []
+      break
+    }
+    default:
+      return fail('invalid')
+  }
+
+  prune(next)
+  return { ok: true, workshop: bump(next, now), fx }
+}
