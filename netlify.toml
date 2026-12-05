@@ -1,0 +1,26 @@
+[build]
+command = "npm run build"
+publish = "dist"
+
+[build.environment]
+NODE_VERSION = "24"
+
+[[redirects]]
+from = "/w/*"
+to = "/index.html"
+status = 200
+
+[[redirects]]
+from = "/demo"
+to = "/index.html"
+status = 200
+
+[[redirects]]
+from = "/lab"
+to = "/index.html"
+status = 200
+
+[dev]
+command = "npx vite --port 5174 --strictPort"
+targetPort = 5174
+autoLaunch = false
