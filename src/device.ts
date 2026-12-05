@@ -7,14 +7,17 @@ function newId(): string {
   return typeof c?.randomUUID === 'function' ? c.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)
 }
 
+let memoryId: string | null = null
+
 /** `?device=` wins (demo frames) and is never persisted; otherwise a stored or freshly made id. */
 export function getDeviceId(search: string, storage: Storage): string {
   const forced = new URLSearchParams(search).get('device')
   if (forced) return forced
-  let id = storage.getItem('sw:device')
+  let id: string | null = null
+  try { id = storage.getItem('sw:device') } catch { /* private mode */ }
   if (!id) {
-    id = newId()
-    storage.setItem('sw:device', id)
+    id = memoryId ??= newId()
+    try { storage.setItem('sw:device', id) } catch { /* keep the in-memory id */ }
   }
   return id
 }

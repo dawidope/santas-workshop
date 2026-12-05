@@ -21,6 +21,12 @@ describe('device', () => {
     expect(getDeviceId('', s)).toBe(a)
     expect(s.getItem('sw:device')).toBe(a)
   })
+  it('survives a storage that throws', () => {
+    const bad = { ...fakeStorage(), getItem: () => { throw new Error('x') }, setItem: () => { throw new Error('x') } } as Storage
+    const a = getDeviceId('', bad)
+    expect(a.length).toBeGreaterThan(8)
+    expect(getDeviceId('', bad)).toBe(a)
+  })
   it('uses ?device= without persisting it', () => {
     const s = fakeStorage()
     expect(getDeviceId('?device=demo-tv-ab12', s)).toBe('demo-tv-ab12')

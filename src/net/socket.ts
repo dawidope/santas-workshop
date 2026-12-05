@@ -21,6 +21,7 @@ export interface SocketOpts {
 
 const BACKOFF = [500, 1000, 2000, 4000, 8000]
 const MAX_QUEUE = 20
+const PROBE_TIMEOUT = 5000
 
 export function newCmdId(): string {
   const c = globalThis.crypto
@@ -32,7 +33,7 @@ export function defaultProbe(url: string): () => Promise<number> {
   return async () => {
     const code = url.slice(url.lastIndexOf('/') + 1)
     try {
-      return (await fetch('/api/workshops/' + code)).status
+      return (await fetch('/api/workshops/' + code, { signal: AbortSignal.timeout(5000) })).status
     } catch {
       return 0
     }
@@ -42,7 +43,7 @@ export function defaultProbe(url: string): () => Promise<number> {
 export class WorkshopSocket {
   private opts: SocketOpts
   private ws: WebSocketLike | null = null
-  private queue: { cmdId: string; data: string }[] = []
+  private pending = new Map<string, string>()
   private attempt = 0
   private timer: ReturnType<typeof setTimeout> | null = null
   private closed = false
@@ -60,11 +61,9 @@ export class WorkshopSocket {
   send(cmd: Command): string {
     const cmdId = newCmdId()
     const data = JSON.stringify({ t: 'cmd', cmdId, cmd } satisfies ClientMsg)
+    this.pending.set(cmdId, data)
+    if (this.pending.size > MAX_QUEUE) this.pending.delete(this.pending.keys().next().value as string)
     if (this.ws && this.opened) this.ws.send(data)
-    else {
-      this.queue.push({ cmdId, data })
-      if (this.queue.length > MAX_QUEUE) this.queue.shift()
-    }
     return cmdId
   }
 
@@ -114,9 +113,7 @@ export class WorkshopSocket {
     ws.onopen = () => {
       this.opened = true
       ws.send(JSON.stringify(this.opts.hello()))
-      const q = this.queue
-      this.queue = []
-      for (const c of q) ws.send(c.data)
+      for (const data of this.pending.values()) ws.send(data)
       this.setStatus('open')
     }
     ws.onmessage = (e) => {
@@ -126,6 +123,7 @@ export class WorkshopSocket {
         this.gotState = true
         this.attempt = 0
       }
+      if ((m.t === 'ack' || m.t === 'error') && m.cmdId) this.pending.delete(m.cmdId)
       this.opts.onMessage(m)
     }
     ws.onclose = (e) => this.onClosed(ws, e.code)
@@ -145,7 +143,10 @@ export class WorkshopSocket {
     if (hadState) return this.retryAfter(this.nextDelay())
     const gen = ++this.gen
     const probe = this.opts.probe ?? defaultProbe(this.opts.url)
-    probe().catch(() => 0).then((status) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<number>((r) => { timer = setTimeout(() => r(0), PROBE_TIMEOUT) })
+    Promise.race([probe().catch(() => 0), timeout]).then((status) => {
+      clearTimeout(timer)
       if (gen !== this.gen || this.closed) return
       if (status === 404 || status === 400) return this.setStatus('not_found')
       if (status === 429) {
