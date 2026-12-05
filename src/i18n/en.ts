@@ -54,6 +54,7 @@ export const en = {
   'letters.another': 'Write another letter',
   'letters.mine': 'My letters',
   'letters.full': 'Your letter is full',
+  'letters.retry': "Your letter didn't go. Try again!",
   'letters.bringing': 'Santa is bringing your gift!',
   'letters.status.written': 'On its way to the North Pole',
   'letters.status.packing': 'An elf is packing',

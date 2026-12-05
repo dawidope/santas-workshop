@@ -16,6 +16,8 @@ import type { RoleScreenProps } from './types.ts'
 const FLY_MS = 1700
 const FLY_MS_STILL = 900
 const HINT_MS = 1900
+/** How long after the envelope has gone we still wait for the server to show the new letter. */
+const CONFIRM_MS = 2500
 
 const stillMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -51,6 +53,12 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
   const [mode, setMode] = useState<'write' | 'fly' | 'track'>(() => (mine.length > 0 ? 'track' : 'write'))
   const [picked, setPicked] = useState<ToyId[]>([])
   const [fullHint, setFullHint] = useState(false)
+  // Sending: the envelope has finished flying / we stopped waiting for the letter / it did not go.
+  const [flown, setFlown] = useState(false)
+  const [gaveUp, setGaveUp] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const before = useRef<Set<string>>(new Set())
+  const giveUpTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const tray = useRef<HTMLDivElement>(null)
   const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const flyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -58,7 +66,24 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
   useEffect(() => () => {
     if (hintTimer.current) clearTimeout(hintTimer.current)
     if (flyTimer.current) clearTimeout(flyTimer.current)
+    if (giveUpTimer.current) clearTimeout(giveUpTimer.current)
   }, [])
+
+  // The child is told the letter is on its way only once the workshop really has it.
+  const landed = mode === 'fly' && mine.some((l) => !before.current.has(l.id))
+  useEffect(() => {
+    if (mode !== 'fly') return
+    if (landed && flown) {
+      if (giveUpTimer.current) clearTimeout(giveUpTimer.current)
+      setPicked([])
+      setFullHint(false)
+      setMode('track')
+    } else if (!landed && gaveUp) {
+      // It did not go: back to the letter with the toys still in it. No retry on our own.
+      setFailed(true)
+      setMode('write')
+    }
+  }, [mode, landed, flown, gaveUp])
 
   // A gift that has just landed brings the child back to the letters, whatever they were doing.
   const arrived = mine.filter((l) => letterStage(l, workshop) === 'arrived').length
@@ -69,6 +94,7 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
   }, [arrived])
 
   const toggle = (id: ToyId) => {
+    setFailed(false)
     if (picked.includes(id)) {
       setPicked(picked.filter((x) => x !== id))
       setFullHint(false)
@@ -93,12 +119,15 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
   const post = () => {
     if (picked.length === 0 || mode !== 'write') return
     send({ type: 'sendLetter', personId: person.id, toys: picked })
+    before.current = new Set(mine.map((l) => l.id))
+    setFlown(false)
+    setGaveUp(false)
+    setFailed(false)
+    setFullHint(false)
     setMode('fly')
-    flyTimer.current = setTimeout(() => {
-      setPicked([])
-      setFullHint(false)
-      setMode('track')
-    }, stillMotion() ? FLY_MS_STILL : FLY_MS)
+    const fly = stillMotion() ? FLY_MS_STILL : FLY_MS
+    flyTimer.current = setTimeout(() => setFlown(true), fly)
+    giveUpTimer.current = setTimeout(() => setGaveUp(true), fly + CONFIRM_MS)
   }
 
   const flight = workshop.flight
@@ -125,7 +154,7 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
   return (
     <div className="sw-write">
       {strip}
-      <header className="head">
+      <header className={mine.length > 0 ? 'head both' : 'head'}>
         <h1>{t('letters.dear')}</h1>
         <p>{t('letters.pick')}</p>
         {mine.length > 0 && (
@@ -145,8 +174,8 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
 
       <div className="sw-dock">
         <div className="sw-tray" ref={tray}>
-          <span className={fullHint ? 'say hint' : 'say'} role="status">
-            {fullHint ? t('letters.full') : t('letters.count', { n: picked.length })}
+          <span className={fullHint || failed ? 'say hint' : 'say'} role="status">
+            {fullHint ? t('letters.full') : failed ? t('letters.retry') : t('letters.count', { n: picked.length })}
           </span>
           {Array.from({ length: MAX_TOYS }, (_, i) => {
             const id = picked[i]
@@ -159,9 +188,9 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
       </div>
 
       {mode === 'fly' && (
-        <div className="sw-fly" role="status">
+        <div className="sw-fly" role="status" aria-busy={!landed}>
           <div className="env"><Envelope /></div>
-          <h2>{t('letters.sent')}</h2>
+          <h2 className={landed ? '' : 'wait'}>{t('letters.sent')}</h2>
         </div>
       )}
     </div>
