@@ -1,0 +1,45 @@
+/* ---------- Sleigh strip: a band of night at the bottom of the elf's and Santa's screens ---------- */
+.sw-sleigh {
+  position: relative; flex: none; display: flex; align-items: center; gap: clamp(12px, 2.4vw, 26px);
+  min-height: 124px; padding: 10px clamp(14px, 2.6vw, 28px) 12px clamp(10px, 1.6vw, 18px);
+  border-radius: 24px; background: var(--blue); color: var(--white); overflow: hidden;
+}
+.sw-sleigh :focus-visible { outline-color: var(--yel); }
+.sw-sleigh .art { width: clamp(124px, 19vw, 196px); flex: none; }
+.sw-sleigh .art > span { display: block; transform-origin: 50% 100%; }
+.sw-sleigh .art .dip { animation: sw-dip .55s cubic-bezier(.3, 1.5, .6, 1); }
+@keyframes sw-dip {
+  0% { transform: translateY(0) scale(1); }
+  28% { transform: translateY(7px) scale(1.05, .9); }
+  62% { transform: translateY(-7px) scale(.98, 1.04); }
+  100% { transform: translateY(0) scale(1); }
+}
+.sw-sleigh .txt { position: relative; flex: 1; min-width: 0; margin: 0; display: grid; gap: 5px; }
+.sw-sleigh .txt b { font: 400 clamp(23px, 3.3vw, 34px)/1.04 var(--disp); text-wrap: balance; }
+.sw-sleigh .txt b.long { font-size: clamp(20px, 2.75vw, 28px); color: var(--yel); }
+.sw-sleigh .txt small { font: 600 clamp(15px, 1.8vw, 18px)/1.2 var(--text); }
+.sw-sleigh .go { position: relative; flex: none; min-height: 76px; font-size: clamp(24px, 3vw, 30px); padding: 8px clamp(20px, 3vw, 34px) 10px; --under: var(--navy); }
+.sw-sleigh .go:disabled { background: var(--tint); opacity: .6; }
+/* The sleigh is full: the button calls for the tap. */
+.sw-sleigh.full .go { animation: sw-call 1.15s ease-in-out infinite; }
+@keyframes sw-call {
+  0%, 100% { transform: scale(1) rotate(0); box-shadow: var(--mis) var(--navy), 0 0 0 0 rgba(255, 203, 61, .55); }
+  50% { transform: scale(1.06) rotate(-1.2deg); box-shadow: var(--mis) var(--navy), 0 0 0 12px rgba(255, 203, 61, 0); }
+}
+.sw-sleigh.full .go:active { animation: none; }
+.sw-sleigh.flying .art { padding-left: 12px; }
+.sw-sleigh.flying .art > span { transform: rotate(-6deg); animation: sw-sleigh-glide 2.6s ease-in-out infinite alternate; }
+
+/* A few stars in the band. */
+.sw-sleigh .s { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: var(--yel); }
+.sw-sleigh .s.a { left: 31%; top: 16px; }
+.sw-sleigh .s.b { left: 52%; top: 22%; width: 4px; height: 4px; background: var(--white); }
+.sw-sleigh .s.c { left: 44%; bottom: 14px; width: 3px; height: 3px; background: var(--white); }
+.sw-sleigh .s.d { left: 66%; bottom: 20%; width: 4px; height: 4px; }
+
+@media (max-width: 560px) {
+  .sw-sleigh { flex-wrap: wrap; row-gap: 8px; padding: 10px 14px 14px; }
+  .sw-sleigh .art { width: 96px; }
+  .sw-sleigh .go { flex: 1 1 100%; min-height: 68px; }
+}
+@keyframes sw-sleigh-glide { from { transform: translate(-4px, 2px) rotate(-5deg); } to { transform: translate(4px, -2px) rotate(-8deg); } }

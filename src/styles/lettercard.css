@@ -1,0 +1,15 @@
+/* ---------- Letter card: the page the elf reads (tablet), also the source for the TV tickets ---------- */
+.sw-lcard {
+  container-type: inline-size;
+  display: flex; flex-direction: column; align-items: flex-start; min-width: 0;
+  background: var(--white); color: var(--navy); border-radius: 22px; padding: 22px 20px 24px;
+  transform: rotate(-1.4deg); box-shadow: var(--mis) var(--tint);
+}
+.sw-lcard .who, .sw-lcard .say { min-width: 0; max-width: 100%; }
+.sw-lcard h2 { font-size: clamp(38px, 19cqw, 54px); margin: 16px 0 5px; overflow-wrap: anywhere; }
+.sw-lcard p { font: 500 19px/1.3 var(--text); }
+.sw-lcard .av { display: block; width: 84px; height: 84px; border-radius: 50%; box-shadow: var(--mis-s) var(--navy); }
+.sw-lcard .home { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+.sw-lcard .wave { display: block; width: 100%; height: 11px; margin: 18px 0 15px; flex: none; }
+.sw-lcard .greet { font: 400 clamp(30px, 15cqw, 40px)/1.05 var(--disp); color: var(--red); text-wrap: balance; overflow-wrap: anywhere; }
+.sw-lcard .tr { margin-top: 8px; font-size: 18px; }

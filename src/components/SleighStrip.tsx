@@ -1,0 +1,66 @@
+import { useEffect, useRef, useState } from 'react'
+import { sleighCount } from '../../shared/reducer.ts'
+import type { Workshop } from '../../shared/types.ts'
+import { SleighArt } from '../art/scene.tsx'
+import { useT } from '../i18n/index.tsx'
+import type { RoleScreenProps } from '../screens/types.ts'
+import '../styles/sleighstrip.css'
+import Button from './Button.tsx'
+
+/**
+ * The sleigh at the bottom of the elf's and Santa's screens: how many gifts are in, and the
+ * "Take off!" button once there is at least one. A full sleigh makes the button pulse.
+ */
+export default function SleighStrip({ workshop, send }: { workshop: Workshop; send: RoleScreenProps['send'] }) {
+  const t = useT()
+  const n = sleighCount(workshop)
+  const m = workshop.settings.sleighSize
+  const flight = workshop.flight
+  const flying = flight !== null
+  const full = n >= m
+  const tvOn = workshop.devices.some((d) => d.online && d.role === 'board')
+
+  // A gift that has just been loaded makes the sleigh dip and bounce once.
+  const [loads, setLoads] = useState(0)
+  const seen = useRef(n)
+  useEffect(() => {
+    if (n > seen.current) setLoads((x) => x + 1)
+    seen.current = n
+  }, [n])
+
+  const count = t('sleigh.count', { n, m })
+  // With a TV on, the TV is the one that calls for the shout.
+  const shout = full && !flying && !tvOn
+  const inAir = flying ? workshop.letters.filter((l) => l.round === flight.round).length : 0
+
+  return (
+    <section className={['sw-sleigh', full && !flying ? 'full' : '', flying ? 'flying' : ''].filter(Boolean).join(' ')}>
+      <i className="s a" /><i className="s b" /><i className="s c" /><i className="s d" />
+      <span className="art">
+        <span key={loads} className={loads > 0 ? 'dip' : undefined}>
+          <SleighArt gifts={flying ? inAir : n} capacity={flying ? Math.max(inAir, 1) : m} />
+        </span>
+      </span>
+      <p className="txt" role="status">
+        {flying ? (
+          <>
+            <b>{t('sleigh.flyingNow')}</b>
+            {n > 0 && <small>{count}</small>}
+          </>
+        ) : shout ? (
+          <>
+            <b className="long">{t('sleigh.full')}</b>
+            <small>{count}</small>
+          </>
+        ) : (
+          <b>{count}</b>
+        )}
+      </p>
+      {n > 0 && (
+        <Button ink="yellow" icon="sleigh" className="go" disabled={flying} onClick={() => send({ type: 'takeOff' })}>
+          {t('sleigh.takeoff')}
+        </Button>
+      )}
+    </section>
+  )
+}
