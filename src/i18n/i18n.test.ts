@@ -74,6 +74,18 @@ describe('pl dictionary', () => {
     }
   })
 
+  it('never ends a line on a one-letter word, nor starts one with a dash', () => {
+    for (const [k, v] of Object.entries(PL)) {
+      expect(v, k).not.toMatch(/(^|[\s\u00a0])[aiouwzAIOUWZ] /)
+      expect(v, k).not.toMatch(/ —/)
+    }
+    expect(PL['letter.home']).toBe('W\u00a0domu')
+  })
+
+  it('writes no invisible characters into the source: no-break spaces come from the typesetting or an escape', () => {
+    expect(PL['sleigh.full']).toBe('Sanie są pełne! Zawołajcie: Ho\u00a0ho\u00a0ho!')
+  })
+
   it('translates every text but a few names', () => {
     for (const k of Object.keys(en)) if (!SAME_IN_BOTH.has(k)) expect(PL[k], k).not.toBe(EN[k])
   })
@@ -109,8 +121,8 @@ describe('t() plurals', () => {
   })
 
   it('falls back to the plain key when there are no plural forms', () => {
-    expect(t('pl', 'sleigh.count', { n: 2, m: 4 })).toBe('2 z 4 w saniach')
-    expect(t('pl', 'sleigh.count', { n: 25, m: 25 })).toBe('25 z 25 w saniach')
+    expect(t('pl', 'sleigh.count', { n: 2, m: 4 })).toBe('2 z\u00a04 w\u00a0saniach')
+    expect(t('pl', 'sleigh.count', { n: 25, m: 25 })).toBe('25 z\u00a025 w\u00a0saniach')
   })
 
   it('picks a form only for a numeric n', () => {
@@ -129,6 +141,10 @@ describe('t() plurals', () => {
     expect(t('pl', 'elf.findOne')).toBe('Znajdź 1 zabawkę pod choinką')
     expect(t('pl', 'santa.cookiesLeftOne', { name: 'Zosia' })).toBe('Zosia zostawia Mikołajowi 1 ciasteczko!')
     expect(t('pl', 'board.lettersOne')).toBe('1 list tej nocy')
-    for (const k of one) expect(t('pl', k, { n: 1, m: 1, name: 'Zosia' }), k).toMatch(/\b1\b/)
+    // One cookie or carrot on the thank-you plate is said in words.
+    const inWords = new Set<string>(['thanks.moreCookiesOne', 'thanks.fewerCookiesOne', 'thanks.moreCarrotsOne', 'thanks.fewerCarrotsOne'])
+    for (const k of one) expect(t('pl', k, { n: 1, m: 1, name: 'Zosia' }), k).toMatch(inWords.has(k) ? /(^|\s)jedn[oą](\s|$)/ : /\b1\b/)
+    expect(t('pl', 'thanks.moreCookiesOne')).toBe('Mikołaj chce jedno ciasteczko\u00a0— policz ze mną!')
+    expect(t('pl', 'thanks.moreCarrots', { n: 1 })).toBe('Renifer chce jedną marchewkę\u00a0— policz ze mną!')
   })
 })

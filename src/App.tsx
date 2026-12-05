@@ -27,8 +27,10 @@ function route(path: string): ReactNode {
 
 export default function App() {
   const path = usePath()
-  // Outside a workshop the device's own choice speaks, else English (the demo for judges included).
-  const lang = useDeviceLang() ?? 'en'
+  // Outside a workshop the device's own choice speaks, else English. The demo is for the judges: always English,
+  // its cover and labels as well as the workshop in its frames.
+  const device = useDeviceLang()
+  const lang = path === '/demo' ? 'en' : (device ?? 'en')
 
   // Browsers keep audio locked until the first touch.
   useEffect(() => {

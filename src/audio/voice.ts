@@ -8,7 +8,7 @@ import type { Lang } from '../../shared/types.ts'
 
 export interface VoiceLike { lang: string; name: string }
 
-/** The English the app falls back to when a device has no voice for a language. */
+/** The voice for English words. */
 export const EN_VOICE_LANG = 'en-US'
 
 const VOICE_LANG: Record<Lang, string> = { en: EN_VOICE_LANG, pl: 'pl-PL' }
@@ -42,7 +42,7 @@ export function canSpeak(): boolean {
 export interface Part {
   text: string
   lang: string
-  /** Said only when the device has a voice for `lang`; skipped otherwise instead of falling back to English. */
+  /** Said only when the device has a voice for `lang`; skipped otherwise. */
   optional?: boolean
 }
 
@@ -69,14 +69,12 @@ let latest = 0
 
 function say(synth: SpeechSynthesis, voices: SpeechSynthesisVoice[], parts: Part[]) {
   for (const part of parts) {
-    let lang = part.lang
-    let voice = pickVoice(voices, lang)
-    if (!voice) {
-      if (part.optional) continue
-      if (primary(lang) !== 'en') { lang = EN_VOICE_LANG; voice = pickVoice(voices, lang) }
-    }
+    const voice = pickVoice(voices, part.lang)
+    if (!voice && part.optional) continue
+    // With no voice listed for the language, the text is still asked for in its own language and the engine may
+    // find one; an English voice reading Polish words would only garble them.
     const u = new SpeechSynthesisUtterance(part.text)
-    u.lang = voice?.lang ?? lang
+    u.lang = voice?.lang ?? part.lang
     if (voice) u.voice = voice
     u.rate = RATE
     u.pitch = PITCH
@@ -116,7 +114,7 @@ export function primeSpeech(): void {
   globalThis.speechSynthesis.speak(u)
 }
 
-/** Says one text in `lang`. With no voice for `lang`, says it in English instead. */
+/** Says one text in `lang`. With no voice listed for `lang`, the engine is asked for `lang` anyway. */
 export function speak(text: string, lang: string): void {
   speakAll([{ text, lang }])
 }

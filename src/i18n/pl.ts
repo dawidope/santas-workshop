@@ -1,4 +1,5 @@
 import type { Key, PluralForm } from './t.ts'
+import { withPolishSpaces } from './typography.ts'
 
 /** A key's count forms; `t()` picks one by `n` and falls back to the plain key, which holds the "many" form. */
 type Forms = Partial<Record<`${Key}#${PluralForm}`, string>>
@@ -7,25 +8,26 @@ type Forms = Partial<Record<`${Key}#${PluralForm}`, string>>
  * Polish. Short, warm, and in the imperative for the children. Every `{var}` of the English text is kept.
  * Country names come from `Intl.DisplayNames` in the nominative, so they follow a colon or stand alone; names of
  * people never follow a preposition either. Where a sentence has two counts, the second one is a tally ("marchewki: 2").
+ * Written with plain spaces; `withPolishSpaces` ties one-letter words and dashes when the dictionary is built.
  */
-export const pl: Record<Key, string> & Forms = {
+const words: Record<Key, string> & Forms = {
   // start
   'start.title': 'Warsztat Mikołaja',
   'start.tagline': 'Napisz list do Mikołaja, spakuj prawdziwe zabawki spod choinki i wyślij sanie w drogę!',
   'start.open': 'Otwórz warsztat',
-  'start.join': 'Dołącz z kodem',
+  'start.join': 'Dołącz kodem',
   'start.demo': 'Wypróbuj demo',
   'start.continue': 'Wróć do warsztatu',
   'start.opening': 'Otwieram warsztat...',
   'start.failed': 'Warsztat się nie otworzył. Spróbuj jeszcze raz!',
   'start.retry': 'Spróbuj jeszcze raz',
-  'start.back': 'Wróć do {code}',
+  'start.back': 'Wróć do warsztatu {code}',
   'start.privacy': 'Imiona i listy zostają na ekranach Twojego warsztatu. Świat widzi tylko Twój kraj i liczbę spakowanych prezentów, a w ustawieniach możesz to wyłączyć.',
   'start.joinBack': 'Nie teraz',
   'start.langPl': 'Polski?',
   'start.langEn': 'English',
   // join
-  'join.title': 'Dołącz z kodem',
+  'join.title': 'Dołącz kodem',
   'join.hint': 'Wpisz kod z tablicy Bieguna Północnego',
   'join.placeholder': 'PINE-42',
   'join.go': 'Dołącz',
@@ -38,7 +40,7 @@ export const pl: Record<Key, string> & Forms = {
   'join.save': 'Zapisz',
   'join.code': 'Kod warsztatu',
   'join.scan': 'Zeskanuj telefonem i dołącz',
-  'join.orType': 'albo wpisz kod na {host}',
+  'join.orType': 'albo wpisz kod na stronie {host}',
   'join.back': 'Wróć',
   'join.loading': 'Otwieram drzwi warsztatu...',
   // role
@@ -46,7 +48,7 @@ export const pl: Record<Key, string> & Forms = {
   'role.letters': 'Pisz listy',
   'role.letters.hint': 'Wybierz zabawki i wyślij list do Mikołaja',
   'role.elf': 'Bądź elfem',
-  'role.elf.hint': 'Znajdź prawdziwe zabawki i je spakuj',
+  'role.elf.hint': 'Znajdź prawdziwe zabawki i spakuj je',
   'role.santa': 'Bądź Mikołajem',
   'role.santa.hint': 'Załaduj sanie i doręcz prezenty',
   'role.board': 'Pokaż tablicę',
@@ -92,21 +94,22 @@ export const pl: Record<Key, string> & Forms = {
   'thanks.countOneEach': 'Ciasteczka: 1, marchewki: 1',
   'thanks.give': 'Daj Mikołajowi',
   'thanks.moreCookies': 'Mikołaj chce {n} ciasteczek — policz ze mną!',
-  'thanks.moreCookies#one': 'Mikołaj chce {n} ciasteczko — policz ze mną!',
+  // One cookie or carrot is said in words ("jedno ciasteczko"), which a voice reads in the right case.
+  'thanks.moreCookies#one': 'Mikołaj chce jedno ciasteczko — policz ze mną!',
   'thanks.moreCookies#few': 'Mikołaj chce {n} ciasteczka — policz ze mną!',
-  'thanks.moreCookiesOne': 'Mikołaj chce 1 ciasteczko — policz ze mną!',
+  'thanks.moreCookiesOne': 'Mikołaj chce jedno ciasteczko — policz ze mną!',
   'thanks.fewerCookies': 'Mikołaj chce tylko {n} ciasteczek — dotknij jednego, żeby je zdjąć!',
-  'thanks.fewerCookies#one': 'Mikołaj chce tylko {n} ciasteczko — dotknij jednego, żeby je zdjąć!',
+  'thanks.fewerCookies#one': 'Mikołaj chce tylko jedno ciasteczko — dotknij jednego, żeby je zdjąć!',
   'thanks.fewerCookies#few': 'Mikołaj chce tylko {n} ciasteczka — dotknij jednego, żeby je zdjąć!',
-  'thanks.fewerCookiesOne': 'Mikołaj chce tylko 1 ciasteczko — dotknij jednego, żeby je zdjąć!',
+  'thanks.fewerCookiesOne': 'Mikołaj chce tylko jedno ciasteczko — dotknij jednego, żeby je zdjąć!',
   'thanks.moreCarrots': 'Renifery chcą {n} marchewek — policz ze mną!',
-  'thanks.moreCarrots#one': 'Renifer chce {n} marchewkę — policz ze mną!',
+  'thanks.moreCarrots#one': 'Renifer chce jedną marchewkę — policz ze mną!',
   'thanks.moreCarrots#few': 'Renifery chcą {n} marchewki — policz ze mną!',
-  'thanks.moreCarrotsOne': 'Renifer chce 1 marchewkę — policz ze mną!',
+  'thanks.moreCarrotsOne': 'Renifer chce jedną marchewkę — policz ze mną!',
   'thanks.fewerCarrots': 'Renifery chcą tylko {n} marchewek — dotknij jednej, żeby ją zdjąć!',
-  'thanks.fewerCarrots#one': 'Renifer chce tylko {n} marchewkę — dotknij jednej, żeby ją zdjąć!',
+  'thanks.fewerCarrots#one': 'Renifer chce tylko jedną marchewkę — dotknij jednej, żeby ją zdjąć!',
   'thanks.fewerCarrots#few': 'Renifery chcą tylko {n} marchewki — dotknij jednej, żeby ją zdjąć!',
-  'thanks.fewerCarrotsOne': 'Renifer chce tylko 1 marchewkę — dotknij jednej, żeby ją zdjąć!',
+  'thanks.fewerCarrotsOne': 'Renifer chce tylko jedną marchewkę — dotknij jednej, żeby ją zdjąć!',
   'thanks.full': 'Talerzyk jest pełny',
   'thanks.retry': 'Talerzyk nie dotarł do Mikołaja. Spróbuj jeszcze raz!',
   // elf (tablet)
@@ -114,7 +117,7 @@ export const pl: Record<Key, string> & Forms = {
   'elf.find#one': 'Znajdź {n} zabawkę pod choinką',
   'elf.find#few': 'Znajdź {n} zabawki pod choinką',
   'elf.packed': 'Spakowane: {n} z {m}',
-  'elf.ready': 'Gotowe do sań',
+  'elf.ready': 'Włóż do sań',
   'elf.surprise': 'Niespodzianka!',
   'elf.listen': 'Posłuchaj',
   // Every kid is 5 to 8, so "lat" is always the right word (a test keeps it so).
@@ -147,7 +150,7 @@ export const pl: Record<Key, string> & Forms = {
   'letter.xmasIn': 'Wesołych Świąt po {language}',
   // board
   'board.title': 'Biegun Północny',
-  'board.joinHint': 'Dołącz z kodem {code}',
+  'board.joinHint': 'Dołącz kodem {code}',
   'board.needsElf': 'Warsztat potrzebuje elfa!',
   'board.waiting': 'Czekamy na listy',
   'board.newLetter': '{name} przysyła nowy list!',
@@ -155,7 +158,7 @@ export const pl: Record<Key, string> & Forms = {
   'board.worldPacked': 'Prezenty spakowane dziś na całym świecie: {n}',
   'board.worldOpen': 'Warsztaty otwarte teraz: {n} w {m} krajach',
   'board.worldOpenOne': 'Warsztaty otwarte teraz: {n} w 1 kraju',
-  'board.tookOff': 'Sanie właśnie wystartowały: {country}!',
+  'board.tookOff': '{country}: sanie właśnie wystartowały!',
   'board.kidLetter': 'List: {name}, {country}',
   'board.letters': '{n} listów tej nocy',
   'board.letters#one': '{n} list tej nocy',
@@ -172,7 +175,7 @@ export const pl: Record<Key, string> & Forms = {
   // sleigh
   'sleigh.count': '{n} z {m} w saniach',
   // The TV breaks the line after the first '! '; the shout itself never splits.
-  'sleigh.full': 'Sanie są pełne! Krzyczcie: Ho ho ho!',
+  'sleigh.full': 'Sanie są pełne! Zawołajcie: Ho\u00a0ho\u00a0ho!',
   'sleigh.takeoff': 'Start!',
   'sleigh.flying': 'Sanie lecą!',
   'sleigh.flyingNow': 'W locie!',
@@ -188,7 +191,7 @@ export const pl: Record<Key, string> & Forms = {
   // santa
   'santa.title': 'Mikołaj',
   'santa.deliver': 'Doręcz prezent: {name}',
-  'santa.arrived': '{name}, Twój prezent już jest! Szukaj go w skrzyni sań',
+  'santa.arrived': '{name}, Twój prezent już jest! Znajdź go w skrzyni sań',
   'santa.gotIt': 'Mam!',
   'santa.delivered': 'Doręczone',
   'santa.hoho': 'Ho ho ho!',
@@ -229,7 +232,7 @@ export const pl: Record<Key, string> & Forms = {
   'settings.newGameConfirm': 'Zacząć nową grę? Listy znikną.',
   'settings.sound': 'Dźwięk',
   'settings.close': 'Zamknij',
-  'settings.hold': 'Dorośli: przytrzymaj, żeby otworzyć',
+  'settings.hold': 'Dla dorosłych: przytrzymaj, żeby otworzyć',
   'settings.open': 'Ustawienia, przytrzymaj, żeby otworzyć',
   'settings.less': 'Mniejsze sanie',
   'settings.more': 'Większe sanie',
@@ -255,8 +258,8 @@ export const pl: Record<Key, string> & Forms = {
   'demo.start': 'Uruchom demo',
   'demo.starting': 'Otwieram demo...',
   'demo.soundNote': 'Włącz dźwięk: telewizor dzwoni, pyka i pobrzękuje.',
-  'demo.serverDoes': 'Netlify Server prowadzi ten warsztat: zgrywa wszystkie trzy ekrany i przysyła listy od dzieci z całego świata',
-  'demo.rate': 'Za dużo dem z tego miejsca. Spróbuj znowu za kilka minut',
+  'demo.serverDoes': 'Netlify Server prowadzi ten warsztat: synchronizuje wszystkie trzy ekrany i przysyła listy od dzieci z całego świata',
+  'demo.rate': 'Za dużo prób z tego miejsca. Spróbuj jeszcze raz za kilka minut.',
   // toys
   'toy.car': 'Autko',
   'toy.teddy': 'Miś',
@@ -286,7 +289,7 @@ export const pl: Record<Key, string> & Forms = {
   'language.hi': 'hindi',
   'language.ko': 'koreańsku',
   'language.fi': 'fińsku',
-  'language.nl': 'niderlandzku',
+  'language.nl': 'holendersku',
   'language.zh': 'chińsku',
   // connection
   'conn.connecting': 'Łączę ponownie...',
@@ -295,7 +298,7 @@ export const pl: Record<Key, string> & Forms = {
   'conn.notFound.hint': 'Warsztat znika po tygodniu ciszy. Nowy otworzysz jednym dotknięciem.',
   'conn.openNew': 'Otwórz nowy',
   'conn.replaced': 'Ten warsztat jest otwarty w innej karcie',
-  'conn.replaced.hint': 'Jeden ekran gra naraz tylko w jednej karcie.',
+  'conn.replaced.hint': 'Ekran może grać tylko w jednej karcie naraz.',
   'conn.reconnect': 'Graj tutaj',
   'conn.full': 'Ten warsztat jest pełny',
   'conn.full.hint': 'Gra już dwanaście ekranów. Zamknij jeden z nich i spróbuj jeszcze raz.',
@@ -311,3 +314,5 @@ export const pl: Record<Key, string> & Forms = {
   'avatar.seal': 'Foka',
   'avatar.robin': 'Rudzik',
 }
+
+export const pl = withPolishSpaces(words)
