@@ -2,30 +2,18 @@ import { useEffect, type ReactNode } from 'react'
 import { normalizeCode } from '../shared/codes.ts'
 import { ArtDefs } from './art/defs.tsx'
 import { unlockAudio } from './audio/sfx.ts'
-import Button from './components/Button.tsx'
 import { MeltedAway } from './components/ConnBanner.tsx'
-import { LangProvider, useT } from './i18n/index.tsx'
-import { navigate, usePath } from './router.ts'
+import { LangProvider } from './i18n/index.tsx'
+import { usePath } from './router.ts'
+import Demo from './screens/Demo.tsx'
 import Lab from './screens/Lab.tsx'
 import Start from './screens/Start.tsx'
 import Workshop from './screens/Workshop.tsx'
 
-/** Stands in for the demo page until it is built. */
-function DemoSoon() {
-  const t = useT()
-  return (
-    <main className="sw-full">
-      <h1>{t('demo.title')}</h1>
-      <p>{t('demo.soon')}</p>
-      <Button ink="blue" onClick={() => navigate('/')}>{t('conn.home')}</Button>
-    </main>
-  )
-}
-
 function route(path: string): ReactNode {
   if (path === '/' || path === '') return <Start />
   if (path === '/lab') return <Lab />
-  if (path === '/demo') return <DemoSoon />
+  if (path === '/demo') return <Demo />
   const m = /^\/w\/([^/]+)\/?$/.exec(path)
   if (m) {
     let raw = m[1]

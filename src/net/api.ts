@@ -18,3 +18,16 @@ export async function findWorkshop(code: string): Promise<number> {
     return 0
   }
 }
+
+/** Opens a demo workshop: its code, 'rate' when this address has opened too many, or null when it failed. */
+export async function openDemo(): Promise<string | 'rate' | null> {
+  try {
+    const res = await fetch('/api/demo', { method: 'POST', signal: AbortSignal.timeout(10000) })
+    if (res.status === 429) return 'rate'
+    if (res.status !== 201) return null
+    const body = (await res.json()) as { code?: unknown }
+    return typeof body.code === 'string' ? body.code : null
+  } catch {
+    return null
+  }
+}

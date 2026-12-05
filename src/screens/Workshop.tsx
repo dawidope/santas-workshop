@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Role } from '../../shared/types.ts'
 import { Reindeer } from '../art/scene.tsx'
 import { fxSound } from '../audio/fxSound.ts'
-import { playSound } from '../audio/sfx.ts'
+import { playSound, setSoundSink } from '../audio/sfx.ts'
 import ConnBanner, { ConnScreen, connBlock } from '../components/ConnBanner.tsx'
 import NeedsElf from '../components/NeedsElf.tsx'
 import RoleBar from '../components/RoleBar.tsx'
@@ -41,18 +41,27 @@ export default function Workshop({ code }: { code: string }) {
     const storage = deviceStorage()
     const sound = q.get('sound')
     const frame = q.get('frame') === '1'
+    // The demo's TV frame cannot unlock its own audio, so it plays through the demo page around it.
+    const viaParent = frame && sound === 'parent' && window.parent !== window
     return {
       storage,
       deviceId: getDeviceId(location.search, storage),
       frame,
       quiet: sound === 'off',
-      loud: sound === 'all',
+      loud: sound === 'all' || viaParent,
+      viaParent,
       // Only demo frames (?frame=1) may name their seat in the URL.
       urlRole: frame ? asRole(q.get('role')) : null,
       urlPerson: frame ? q.get('person') : null,
     }
   })
   const { storage, deviceId, frame } = boot
+
+  useEffect(() => {
+    if (!boot.viaParent && !(boot.frame && boot.quiet)) return
+    setSoundSink(boot.viaParent ? 'parent' : 'off')
+    return () => setSoundSink('local')
+  }, [boot])
 
   // Until the first state arrives the URL may name the seat; after that the remembered seat mirrors the server.
   const synced = useRef(false)

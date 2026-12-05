@@ -1,5 +1,22 @@
 export type SoundId = 'bell' | 'pop' | 'stamp' | 'jingle' | 'whoosh' | 'chime' | 'hohoho' | 'tick'
 
+export const SOUND_IDS: readonly SoundId[] = ['bell', 'pop', 'stamp', 'jingle', 'whoosh', 'chime', 'hohoho', 'tick']
+export const isSoundId = (v: unknown): v is SoundId => typeof v === 'string' && (SOUND_IDS as readonly string[]).includes(v)
+
+/** Message a demo frame posts to the page around it instead of playing a sound itself. */
+export const SOUND_MESSAGE = 'sw-sound'
+export type SoundSink = 'local' | 'parent' | 'off'
+let sink: SoundSink = 'local'
+
+/**
+ * Where sounds go. A tap unlocks audio only in its own frame and the frames around it, never in a
+ * sibling frame, so the demo's TV frame hands its sounds to the demo page, which the judge has tapped.
+ * 'off' silences a frame altogether, including the sounds screens play on their own (countdown ticks).
+ */
+export function setSoundSink(next: SoundSink): void {
+  sink = next
+}
+
 let ctx: AudioContext | null = null
 let unlocked = false
 
@@ -73,6 +90,11 @@ const SOUNDS: Record<SoundId, (c: AudioContext) => void> = {
 }
 
 export function playSound(id: SoundId): void {
+  if (sink === 'parent') {
+    try { window.parent.postMessage({ type: SOUND_MESSAGE, id }, window.location.origin) } catch { /* no page around this frame */ }
+    return
+  }
+  if (sink === 'off') return
   if (!unlocked || !ctx) return
   try {
     if (ctx.state === 'suspended') void ctx.resume().catch(() => {})
