@@ -83,11 +83,14 @@ function validIndex(l: Letter, index: unknown): index is number {
   return Number.isInteger(index) && (index as number) >= 0 && (index as number) < l.items.length
 }
 
-function prune(w: Workshop): void {
-  while (w.letters.length > MAX_LETTERS_KEPT) {
-    const i = w.letters.findIndex((l) => l.status === 'thanked')
-    if (i < 0) return
-    w.letters.splice(i, 1)
+// Hard cap of MAX_LETTERS_KEPT. Evicts the oldest thanked, then delivered, then flown; never open letters.
+export function prune(w: Workshop): void {
+  for (const status of ['thanked', 'delivered', 'flown'] as const) {
+    while (w.letters.length > MAX_LETTERS_KEPT) {
+      const i = w.letters.findIndex((l) => l.status === status)
+      if (i < 0) break
+      w.letters.splice(i, 1)
+    }
   }
 }
 

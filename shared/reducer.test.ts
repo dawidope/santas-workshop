@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeElf, applyCommand, connectDevice, createWorkshop, disconnectDevice, queueCount, sleighCount } from './reducer.ts'
+import { activeElf, applyCommand, prune, connectDevice, createWorkshop, disconnectDevice, queueCount, sleighCount } from './reducer.ts'
 import { base, kidLetter, ok, why } from './testkit.ts'
 import type { Command } from './protocol.ts'
 import type { Workshop } from './types.ts'
@@ -253,19 +253,42 @@ describe('reducer', () => {
     expect([r.people, r.devices, r.settings]).toEqual([w.people, w.devices, w.settings])
   })
 
-  it('keeps at most 40 letters by dropping the oldest thanked first', () => {
+  it('prune: thanked are evicted first, oldest first', () => {
     const w = base()
     for (let i = 0; i < 39; i++) kidLetter(w, 'mateo', i % 2 ? 'thanked' : 'flown')
-    const r1 = ok(run(send(w), 'd1', { type: 'setRole', role: 'elf' })).workshop
-    expect(r1.letters).toHaveLength(40)
-    const w2 = ok(run(r1, 'd2', { type: 'sendLetter', personId: 'p_ania01', toys: ['car'] })).workshop
+    const w1 = send(w)
+    expect(w1.letters).toHaveLength(40)
+    const w2 = ok(run(w1, 'd2', { type: 'sendLetter', personId: 'p_ania01', toys: ['car'] })).workshop
     expect(w2.letters).toHaveLength(40)
     expect(w2.letters.map((l) => l.id)).not.toContain('L2')
     expect(w2.letters.map((l) => l.id)).toContain('L1')
     expect(w2.letters.at(-1)!.id).toBe('L41')
-    const noThanked = base()
-    for (let i = 0; i < 41; i++) kidLetter(noThanked, 'mateo', 'flown')
-    expect(ok(run(noThanked, 'd1', { type: 'setRole', role: 'elf' })).workshop.letters).toHaveLength(41)
+  })
+
+  it('prune: with no thanked, the oldest delivered and then flown go', () => {
+    const w = base()
+    kidLetter(w, 'mateo', 'flown')
+    kidLetter(w, 'mateo', 'delivered')
+    for (let i = 0; i < 40; i++) kidLetter(w, 'mateo', 'flown')
+    prune(w)
+    expect(w.letters).toHaveLength(40)
+    expect(w.letters.map((l) => l.id)).not.toContain('L2')
+    expect(w.letters.map((l) => l.id)).not.toContain('L1')
+    expect(w.letters.map((l) => l.id)).toContain('L3')
+    expect(w.letters.filter((l) => l.status === 'delivered')).toHaveLength(0)
+  })
+
+  it('prune: open letters are never evicted', () => {
+    const w = base()
+    for (let i = 0; i < 20; i++) kidLetter(w, 'mateo', 'written')
+    for (let i = 0; i < 25; i++) kidLetter(w, 'mateo', 'thanked')
+    const r = ok(run(w, 'd1', { type: 'setRole', role: 'elf' })).workshop
+    expect(r.letters).toHaveLength(40)
+    expect(r.letters.filter((l) => l.status === 'written')).toHaveLength(20)
+    for (let i = 0; i < 25; i++) kidLetter(w, 'mateo', 'flown')
+    prune(w)
+    expect(w.letters.filter((l) => l.status === 'written')).toHaveLength(20)
+    expect(w.letters).toHaveLength(40)
   })
 
   it('never mutates its input and bumps version only on success', () => {
