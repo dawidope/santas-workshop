@@ -4,11 +4,14 @@ import type { AvatarId, Flight, Workshop } from '../../shared/types.ts'
 import { Avatar } from '../art/avatars.tsx'
 import { INK } from '../art/defs.tsx'
 import { Flag } from '../art/flags.tsx'
+import { MAP_H, MAP_W } from '../art/project.ts'
 import { Reindeer, SleighArt } from '../art/scene.tsx'
+import { WorldMap } from '../art/WorldMap.tsx'
 import { playSound } from '../audio/sfx.ts'
 import { useT } from '../i18n/index.tsx'
 import '../styles/flight.css'
 import { flightMoment, flightPose, flightRuns, giftsDropped, type FlightMoment } from './flightMoment.ts'
+import { flightSpot, legPath, POLE, spotOf, type Spot } from './flightPath.ts'
 import { countryName } from './LetterCard.tsx'
 
 interface Props {
@@ -18,7 +21,7 @@ interface Props {
   serverNow: () => number
   /** Called once, when the clock passes `flight.endsAt`. */
   onDone?: () => void
-  /** Drawn under the sleigh and the stop cards in place of the night scenery (the world map goes here). */
+  /** Drawn on the map's sheet (2:1, the units of `project`) in place of the halftone world map. */
   background?: ReactNode
 }
 
@@ -31,11 +34,14 @@ interface StopInfo {
   names: string[]
   people: { name: string; avatar: AvatarId }[]
   gifts: number
+  /** Where the stop is on the world map. */
+  spot: Spot
 }
 
 function stopsOf(flight: Flight, w: Workshop): StopInfo[] {
   const loaded = w.letters.filter((l) => l.round === flight.round)
   return flight.stops.map((code) => {
+    const spot = spotOf(code, w.homeSpot)
     if (code === 'home') {
       const people: StopInfo['people'] = []
       let gifts = 0
@@ -46,7 +52,7 @@ function stopsOf(flight: Flight, w: Workshop): StopInfo[] {
         const person = w.people.find((x) => x.id === id)
         if (person && !people.some((x) => x.name === person.name && x.avatar === person.avatar)) people.push({ name: person.name, avatar: person.avatar })
       }
-      return { code, home: true, greeting: '', language: undefined, names: people.map((x) => x.name), people, gifts: Math.max(1, gifts) }
+      return { code, home: true, greeting: '', language: undefined, names: people.map((x) => x.name), people, gifts: Math.max(1, gifts), spot }
     }
     const kids = []
     for (const l of loaded) {
@@ -59,7 +65,7 @@ function stopsOf(flight: Flight, w: Workshop): StopInfo[] {
     const first = kids[0] ?? KIDS.find((k) => k.country === code)
     return {
       code, home: false, greeting: first?.greeting ?? '', language: first?.language,
-      names: [...new Set(kids.map((k) => k.name))], people: [], gifts: Math.max(1, kids.length),
+      names: [...new Set(kids.map((k) => k.name))], people: [], gifts: Math.max(1, kids.length), spot,
     }
   })
 }
@@ -112,58 +118,38 @@ function Gift({ i }: { i: number }) {
   )
 }
 
-const TILES = [0, 1, 2]
-const STARS: [number, number, number][] = [[120, 90, 1.5], [430, 250, 1], [700, 70, 1.2], [960, 330, 0.9], [1210, 140, 1.4], [1470, 290, 1], [300, 420, 0.8], [1090, 470, 0.8]]
-const FLAKES: [number, number, number][] = [[60, 300, 5], [250, 170, 4], [540, 420, 5], [620, 190, 4], [850, 220, 5], [1040, 110, 4], [1330, 380, 5], [1400, 60, 4], [1560, 200, 4], [180, 520, 4], [780, 520, 5], [1250, 540, 4]]
+/** Stars over the oceans, in map units: [x, y, size]. */
+const STARS: [number, number, number][] = [[66, 150, 1.5], [150, 372, 1.1], [218, 520, 1.4], [452, 196, 1], [545, 470, 1.3], [476, 352, 0.8], [800, 548, 1], [872, 440, 1.3], [1010, 560, 0.9], [1166, 176, 1.1], [1150, 330, 0.8]]
+const FLAKES: [number, number, number][] = [[36, 250, 3.4], [110, 470, 2.6], [300, 420, 3], [410, 270, 2.6], [520, 380, 3.2], [620, 540, 2.6], [790, 400, 3], [930, 500, 2.6], [1080, 250, 2.6], [1170, 470, 3.2]]
 
-/** The night the sleigh flies through: stars, far hills with firs and the snow, each sliding at its own pace. */
-function Scenery() {
+/** What is printed over the land: the night's stars, then tonight's route with the places already visited. */
+function RouteArt({ stops, index }: { stops: StopInfo[]; index: number }) {
   return (
     <>
-      <svg className="fl-moon" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
-        <circle cx="46" cy="54" r="40" fill={INK.white} />
-        <circle cx="60" cy="42" r="34" fill={INK.blue} />
-      </svg>
-      <div className="fl-strip fl-sky" aria-hidden="true">
-        {TILES.map((k) => (
-          <svg key={k} viewBox="0 0 1600 600" focusable="false">
-            <g fill={INK.yellow}>
-              {STARS.map(([x, y, s]) => <use key={x} href="#sw-starp" transform={`translate(${x} ${y}) scale(${s * 2})`} />)}
-            </g>
-            <g fill={INK.white}>
-              {FLAKES.map(([x, y, r]) => <circle key={x} cx={x} cy={y} r={r} />)}
-            </g>
-          </svg>
+      <g fill={INK.yellow}>
+        {STARS.map(([x, y, s]) => <use key={x} href="#sw-starp" transform={`translate(${x} ${y}) scale(${s * 1.5})`} />)}
+      </g>
+      <g fill={INK.white} opacity=".8">
+        {FLAKES.map(([x, y, r]) => <circle key={x} cx={x} cy={y} r={r} />)}
+      </g>
+      <g fill="none" strokeLinecap="round" strokeWidth="4.5" strokeDasharray="0.1 13">
+        {stops.map((s, i) => (
+          <path key={i} d={legPath(i === 0 ? POLE : stops[i - 1].spot, s.spot)} stroke={i <= index ? INK.yellow : INK.white} opacity={i <= index ? 1 : 0.5} />
         ))}
-      </div>
-      <div className="fl-strip fl-hills" aria-hidden="true">
-        {TILES.map((k) => (
-          <svg key={k} viewBox="0 0 1600 300" focusable="false">
-            <path d="M0 150Q200 40 400 150T800 150T1200 150T1600 150V300H0Z" fill={INK.navy} opacity=".2" />
-            <g fill={INK.green}>
-              <use href="#sw-treep" transform="translate(150 118) scale(1.7)" />
-              <use href="#sw-treep" transform="translate(232 128) scale(1.1)" />
-              <use href="#sw-treep" transform="translate(905 132) scale(1.5)" />
-              <use href="#sw-treep" transform="translate(1120 124) scale(1.2)" />
-              <use href="#sw-treep" transform="translate(1068 138) scale(.8)" />
-            </g>
-          </svg>
-        ))}
-      </div>
-      <div className="fl-strip fl-snow" aria-hidden="true">
-        {TILES.map((k) => (
-          <svg key={k} viewBox="0 0 1600 220" focusable="false">
-            <path d="M0 70Q200 24 400 70T800 70T1200 70T1600 70V220H0Z" fill={INK.paper} />
-            <path d="M0 150Q200 118 400 150T800 150T1200 150T1600 150V220H0Z" fill="url(#sw-htW)" opacity=".16" />
-          </svg>
-        ))}
-      </div>
+      </g>
+      {stops.map((s, i) => i < index && (
+        <g key={i} transform={`translate(${s.spot.x} ${s.spot.y})`}>
+          <circle r="9.5" fill={INK.navy} />
+          <circle r="6" fill={INK.yellow} />
+        </g>
+      ))}
     </>
   )
 }
 
 /**
- * The one big animation: 3-2-1, then the sleigh flies past every stop of the route and lands.
+ * The one big animation: 3-2-1, then the sleigh flies from the pole over the world map to every stop
+ * of the route and lands at home.
  * Full screen and above everything else. Time comes only from `serverNow()`, so every screen shows
  * the same instant and a screen that joins mid-flight lands in the right place.
  */
@@ -172,11 +158,12 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
   const lang = workshop.settings.lang
   const still = useReducedMotion()
   const stops = useMemo(() => stopsOf(flight, workshop), [flight, workshop])
+  const spots = useMemo(() => stops.map((s) => s.spot), [stops])
   const root = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<View>(() => viewOf(flightMoment(flight, serverNow()), stops, still))
 
-  const live = useRef({ flight, stops, still, serverNow, onDone, view })
-  live.current = { flight, stops, still, serverNow, onDone, view }
+  const live = useRef({ flight, stops, spots, still, serverNow, onDone, view })
+  live.current = { flight, stops, spots, still, serverNow, onDone, view }
   const doneFor = useRef<number | null>(null)
 
   useLayoutEffect(() => {
@@ -207,17 +194,18 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
       const el = root.current
       if (el) {
         const pose = flightPose(m, c.flight, c.still)
+        const at = flightSpot(m, c.spots, c.still)
         const s = el.style
+        // Where the sleigh is on the map's sheet, 0..1 each way; a tall screen keeps it in view.
+        s.setProperty('--mx', (at.x / MAP_W).toFixed(5))
+        s.setProperty('--my', (at.y / MAP_H).toFixed(5))
+        s.setProperty('--face', at.face.toFixed(3))
         s.setProperty('--alt', pose.alt.toFixed(4))
         s.setProperty('--bob', pose.bob.toFixed(3))
-        s.setProperty('--rot', pose.rot.toFixed(3))
+        s.setProperty('--rot', (at.tilt + pose.rot * 0.6).toFixed(3))
         s.setProperty('--gal', pose.gallop.toFixed(3))
         s.setProperty('--cx', pose.cardX.toFixed(3))
         pose.drops.forEach((d, i) => s.setProperty(`--d${i}`, d.toFixed(4)))
-        // The strips repeat every 160vh; nearer things pass faster.
-        s.setProperty('--sky', ((pose.travelled * 0.006) % 160).toFixed(3))
-        s.setProperty('--hills', ((pose.travelled * 0.024) % 160).toFixed(3))
-        s.setProperty('--snow', ((pose.travelled * 0.07) % 160).toFixed(3))
       }
       return true
     }
@@ -252,10 +240,28 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
   else if (view.phase === 'tail') spoken = t('sleigh.landed')
   else if (stop) spoken = stop.home ? `${t('flight.home')} ${t('flight.homeLine')}` : `${t('sleigh.stop', { country })}. ${stop.greeting}`
 
-  const cls = ['sw-fl', `ph-${view.phase}`, still ? 'still' : '', background ? 'custom' : ''].filter(Boolean).join(' ')
+  // The place the sleigh is at or heading for lights up; after the last stop the landing place stays lit.
+  const lit = stop ?? (view.phase === 'tail' ? stops[stops.length - 1] ?? null : null)
+  // The card keeps to the half of the map the stop is not in, and to the top when the stop is low in the middle.
+  let side = stop && stop.spot.x > MAP_W / 2 ? 'fl-west' : 'fl-east'
+  if (stop && stop.spot.y > MAP_H / 2 && Math.abs(stop.spot.x - MAP_W / 2) < MAP_W * 0.1) side += ' fl-high'
+
+  const cls = ['sw-fl', `ph-${view.phase}`, still ? 'still' : ''].filter(Boolean).join(' ')
   return (
     <div ref={root} className={cls}>
-      <div className="fl-back">{background ?? <Scenery />}</div>
+      <div className="fl-back" aria-hidden="true">
+        <svg className="fl-moon" viewBox="0 0 100 100" focusable="false">
+          <circle cx="46" cy="54" r="40" fill={INK.white} />
+          <circle cx="60" cy="42" r="34" fill={INK.blue} />
+        </svg>
+        <div className="fl-map">
+          {background ?? (
+            <WorldMap highlight={lit ? [lit.spot] : []}>
+              <RouteArt stops={stops} index={view.index} />
+            </WorldMap>
+          )}
+        </div>
+      </div>
 
       <ol className="fl-route" aria-label={t('flight.route')}>
         {stops.map((s, i) => (
@@ -273,7 +279,7 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
       )}
 
       {stop && (
-        <article key={view.index} className={stop.home ? 'fl-card fl-home' : 'fl-card'} aria-hidden="true">
+        <article key={view.index} className={`fl-card ${side}${stop.home ? ' fl-home' : ''}`} aria-hidden="true">
           <span className="fl-gifts">
             {Array.from({ length: Math.min(3, stop.gifts) }, (_, i) => <Gift key={i} i={i} />)}
           </span>

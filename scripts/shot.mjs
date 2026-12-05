@@ -3,7 +3,8 @@
 //   node scripts/shot.mjs <url> <out.png> <W>x<H> [waitMs=3000]
 // Launches headless Chrome, drives it over CDP with Node's global WebSocket, waits waitMs of
 // real time after navigation and writes a PNG of the viewport.
-// Env: CHROME (path to chrome.exe), SHOT_SCALE (device scale factor, default 1).
+// Env: CHROME (path to chrome.exe), SHOT_SCALE (device scale factor, default 1),
+//      SHOT_REDUCED=1 (the page sees prefers-reduced-motion: reduce).
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -166,6 +167,7 @@ async function main() {
 
   await ws.send('Page.enable')
   await ws.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false })
+  if (process.env.SHOT_REDUCED === '1') await ws.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
   const loaded = ws.once('Page.loadEventFired')
   const nav = await ws.send('Page.navigate', { url })
   if (nav.errorText) throw new Error(`Could not open ${url}: ${nav.errorText}`)

@@ -1,4 +1,8 @@
 import { KIDS } from '../../shared/kids.ts'
+import { createWorkshop } from '../../shared/reducer.ts'
+import { COUNTDOWN_MS, flightMs } from '../../shared/rules.ts'
+import type { Stop, Workshop } from '../../shared/types.ts'
+import FlightOverlay from '../components/FlightOverlay.tsx'
 import { AVATAR_IDS, Avatar } from '../art/avatars.tsx'
 import { INK } from '../art/defs.tsx'
 import { Flag } from '../art/flags.tsx'
@@ -57,7 +61,26 @@ html,body{margin:0;background:${INK.paper}}
 const regionNames = new Intl.DisplayNames(['en'], { type: 'region' })
 const FLAG_LIST = [...KIDS.map((k) => k.country), 'home']
 
+/**
+ * `/lab?flight=4500&stops=MX,JP,home&home=50,20`: the flight overlay frozen `flight` ms after take-off
+ * (negative is the countdown), for checking the picture at one exact instant. `home=none` has no home spot.
+ */
+function FlightLab({ query }: { query: URLSearchParams }) {
+  const at = Number(query.get('flight')) || 0
+  const stops = (query.get('stops') ?? 'MX,JP,home').split(',').filter(Boolean) as Stop[]
+  const [lat, lon] = (query.get('home') ?? '50,20').split(',').map(Number)
+  const w: Workshop = createWorkshop({ code: 'PINE-42', demo: false, country: null, homeSpot: Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null, now: 0 })
+  w.people = [{ id: 'p_ania01', name: 'Ania', avatar: 'fox' }, { id: 'p_tomek1', name: 'Tomek', avatar: 'penguin' }]
+  const from = [...stops.filter((s) => s !== 'home').map((c) => ({ kind: 'kid' as const, kidId: KIDS.find((k) => k.country === c)?.id ?? '' })), ...w.people.map((p) => ({ kind: 'person' as const, personId: p.id }))]
+  w.letters = from.map((f, i) => ({ id: `L${i + 1}`, from: f, items: [{ toy: 'car', packed: true, surprise: false }], status: 'in_sleigh', elfDeviceId: null, createdAt: 0, round: 1, reindeer: 1, thanks: null }))
+  const flight = { round: 1, startsAt: COUNTDOWN_MS, endsAt: COUNTDOWN_MS + flightMs(stops.length), stops }
+  w.flight = flight
+  return <FlightOverlay flight={flight} workshop={w} serverNow={() => COUNTDOWN_MS + at} />
+}
+
 export default function Lab() {
+  const query = new URLSearchParams(location.search)
+  if (query.has('flight')) return <FlightLab query={query} />
   return (
     <div className="lab">
       <style>{CSS}</style>

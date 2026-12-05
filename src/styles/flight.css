@@ -1,27 +1,34 @@
 /* ---------- The flight: full screen, above the role bar, the QR and the page grain; it prints its own grain ---------- */
 .sw-fl {
   --f: min(1vw, 1.7778vh); /* 1% of a 16:9 stage */
-  --team-left: 13vw;
-  --cruise: 4.5vh;
-  --ground: calc(87.5vh - var(--f) * 17.7);
-  --card-top: 42.5vh;
-  --card-w: calc(var(--f) * 74);
-  --alt: 0; --bob: 0; --rot: 0; --gal: 0; --cx: 0; --d0: 1; --d1: 1; --d2: 1; --sky: 0; --hills: 0; --snow: 0;
+  /* The map's sheet is 2:1. A wide screen shows all of it under the route flags. */
+  --mh: min(50vw, 87vh);
+  --mw: calc(var(--mh) * 2);
+  --ml: calc((100vw - var(--mw)) / 2);
+  --mt: max(11vh, calc((100vh - var(--mh)) / 2));
+  --ts: .4; /* the team's size on the map */
+  --hover: calc(var(--f) * 3.2); /* how high over a place the sleigh hangs */
+  --card-w: calc(var(--f) * 44);
+  --fall: calc(var(--f) * 13);
+  --dir: 1;
+  --mx: .5; --my: 0; --face: 1; --alt: 0; --bob: 0; --rot: 0; --gal: 0; --cx: 0; --d0: 1; --d1: 1; --d2: 1;
   position: fixed; inset: 0; z-index: 98; overflow: hidden; background: var(--blue); color: var(--white);
 }
 .sw-fl::after { content: ''; position: absolute; inset: 0; z-index: 9; pointer-events: none; opacity: .55; background-image: var(--grain); }
 .sw-fl .fl-back { position: absolute; inset: 0; }
 
-/* Scenery: three strips of the same night, repeating every 160vh and sliding at their own pace. */
-.sw-fl .fl-moon { position: absolute; left: 3vw; top: 4.5vh; width: calc(var(--f) * 8); height: auto; }
-.sw-fl .fl-strip { position: absolute; left: 0; display: flex; width: max-content; will-change: transform; }
-.sw-fl .fl-strip svg { display: block; flex: none; width: 160vh; }
-.sw-fl .fl-sky { top: 0; transform: translateX(calc(var(--sky) * -1vh)); }
-.sw-fl .fl-sky svg { height: 60vh; }
-.sw-fl .fl-hills { bottom: 11vh; transform: translateX(calc(var(--hills) * -1vh)); }
-.sw-fl .fl-hills svg { height: 30vh; }
-.sw-fl .fl-snow { bottom: 0; transform: translateX(calc(var(--snow) * -1vh)); }
-.sw-fl .fl-snow svg { height: 22vh; }
+/* The night: the moon, and the world as halftone dots with tonight's route printed over it. */
+.sw-fl .fl-moon { position: absolute; left: 2.6vw; top: 2.4vh; width: calc(var(--f) * 6.4); height: auto; }
+.sw-fl .fl-map { position: absolute; left: 0; top: var(--mt); width: var(--mw); height: var(--mh); transform: translateX(var(--ml)); will-change: transform; }
+/* The place the sleigh is heading for: its land turns yellow and a ring spreads from it. */
+.sw-fl .wm-lit { animation: sw-fl-lit .4s ease-out; }
+.sw-fl .wm-ring { transform-box: fill-box; transform-origin: center; animation: sw-fl-ring 1.8s ease-out infinite; }
+.sw-fl .wm-ring2 { animation-delay: .9s; }
+@keyframes sw-fl-lit { from { opacity: 0; } }
+@keyframes sw-fl-ring { from { transform: scale(.2); opacity: 1; } to { transform: scale(1.25); opacity: 0; } }
+.sw-fl.still .wm-lit { animation: none; }
+.sw-fl.still .wm-ring { animation: none; opacity: .9; }
+.sw-fl.still .wm-ring2 { display: none; }
 
 /* The route: every stop as a small flag, the current one ringed. */
 .sw-fl .fl-route { position: absolute; right: 3vw; top: 4vh; margin: 0; padding: 0; list-style: none; display: flex; align-items: center; gap: calc(var(--f) * 1.7); }
@@ -32,7 +39,7 @@
 .sw-fl .fl-route .fl-now { transform: scale(1.28); outline: calc(var(--f) * .42) solid var(--yel); outline-offset: calc(var(--f) * .38); }
 
 /* 3, 2, 1 */
-.sw-fl .fl-count { position: absolute; left: 0; right: 0; top: 5.5vh; text-align: center; }
+.sw-fl .fl-count { position: absolute; left: 0; right: 0; top: 26vh; text-align: center; }
 .sw-fl .fl-count p { font: 400 calc(var(--f) * 4.2) / 1 var(--disp); }
 .sw-fl .fl-count b {
   display: block; margin-top: calc(var(--f) * -.6); font: 400 calc(var(--f) * 27) / 1 var(--disp); color: var(--yel);
@@ -40,63 +47,83 @@
 }
 @keyframes sw-fl-num { from { transform: scale(1.7) rotate(-8deg); opacity: 0; } }
 .sw-fl .fl-hoho {
-  position: absolute; left: 0; right: 0; top: 15vh; text-align: center; font: 400 calc(var(--f) * 12.5) / 1 var(--disp); color: var(--yel);
+  position: absolute; left: 0; right: 0; top: 60vh; text-align: center; font: 400 calc(var(--f) * 12.5) / 1 var(--disp); color: var(--yel);
   text-shadow: calc(var(--f) * .7) calc(var(--f) * .8) 0 var(--navy); transform: rotate(-3deg); animation: sw-fl-hoho .5s cubic-bezier(.3, 1.6, .6, 1);
 }
 @keyframes sw-fl-hoho { from { transform: scale(.5) rotate(-10deg); opacity: 0; } }
 
-/* The sleigh and its two reindeer. Height, bob and tilt come from the clock. */
+/* The sleigh and its two reindeer, small over the map. Where they are, how they tilt and which way they face come from the clock. */
 .sw-fl .fl-team {
-  position: absolute; left: var(--team-left); top: calc(var(--cruise) * var(--alt) + var(--ground) * (1 - var(--alt)));
-  display: flex; align-items: flex-end; transform-origin: 28% 85%; will-change: transform, top;
-  transform: translateY(calc(var(--bob) * var(--f))) rotate(calc(var(--rot) * 1deg));
+  --u: calc(var(--f) * var(--ts));
+  --tx: clamp(var(--u) * 28, var(--ml) + var(--mx) * var(--mw), 100vw - var(--u) * 28);
+  --ty: max(var(--u) * 19, var(--mt) + var(--my) * var(--mh) - var(--alt) * var(--hover));
+  position: absolute; left: 0; top: 0; display: flex; align-items: flex-end; transform-origin: 50% 100%; will-change: transform;
+  transform: translate(var(--tx), var(--ty)) translate(-50%, -100%) translateY(calc(var(--bob) * var(--u))) scaleX(var(--face)) rotate(calc(var(--rot) * 1deg));
+  filter: drop-shadow(calc(var(--f) * .35) calc(var(--f) * .45) 0 rgba(42, 40, 123, .5));
 }
-.sw-fl .fl-team .fl-sl { display: block; width: calc(var(--f) * 30); }
-.sw-fl .fl-team .fl-rd { display: block; width: calc(var(--f) * 11.6); margin: 0 0 calc(var(--f) * .4) calc(var(--f) * -.8); transform: translateY(calc(var(--gal) * var(--f) * .55)) rotate(calc(var(--gal) * 4deg)); }
-.sw-fl .fl-team .fl-rd + .fl-rd { transform: translateY(calc(var(--gal) * var(--f) * -.55)) rotate(calc(var(--gal) * -4deg)); }
-.sw-fl .fl-team .fl-reins + .fl-rd { margin-left: calc(var(--f) * 2.6); }
+.sw-fl .fl-team .fl-sl { display: block; width: calc(var(--u) * 30); }
+.sw-fl .fl-team .fl-rd { display: block; width: calc(var(--u) * 11.6); margin: 0 0 calc(var(--u) * .4) calc(var(--u) * -.8); transform: translateY(calc(var(--gal) * var(--u) * .55)) rotate(calc(var(--gal) * 4deg)); }
+.sw-fl .fl-team .fl-rd + .fl-rd { transform: translateY(calc(var(--gal) * var(--u) * -.55)) rotate(calc(var(--gal) * -4deg)); }
+.sw-fl .fl-team .fl-reins + .fl-rd { margin-left: calc(var(--u) * 2.6); }
 .sw-fl .fl-team .fl-rd svg { display: block; width: 100%; height: auto; }
-.sw-fl .fl-team .fl-reins { position: absolute; left: calc(var(--f) * 27); bottom: calc(var(--f) * 6.4); width: calc(var(--f) * 19.5); height: calc(var(--f) * .5); border-radius: 99px; background: var(--yel); transform: rotate(-3.5deg); transform-origin: 0 50%; }
-/* In the air nothing casts a shadow on the ground. */
-.sw-fl.ph-stop .fl-team svg > ellipse:first-child { display: none; }
+.sw-fl .fl-team .fl-reins { position: absolute; left: calc(var(--u) * 27); bottom: calc(var(--u) * 6.4); width: calc(var(--u) * 19.5); height: calc(var(--u) * .5); border-radius: 99px; background: var(--yel); transform: rotate(-3.5deg); transform-origin: 0 50%; }
+/* Over the map nothing casts a shadow on the ground. */
+.sw-fl .fl-team svg > ellipse:first-child { display: none; }
 
-/* A stop: the flag, how they say Merry Christmas there, and who the gifts are for. */
+/* A stop: the flag, how they say Merry Christmas there, and who the gifts are for. It keeps to the half of the map the place is not in. */
 .sw-fl .fl-card {
-  position: absolute; left: 50%; top: var(--card-top); width: var(--card-w); margin-left: calc(var(--card-w) / -2);
-  display: grid; grid-template-columns: calc(var(--f) * 21) minmax(0, 1fr); gap: calc(var(--f) * 3); align-items: center;
-  background: var(--white); color: var(--navy); border-radius: calc(var(--f) * 2.6); padding: calc(var(--f) * 2.5) calc(var(--f) * 3);
-  box-shadow: calc(var(--f) * .8) calc(var(--f) * .9) 0 rgba(42, 40, 123, .55);
-  transform: translateX(calc(var(--cx) * 1vw)) rotate(-1.2deg); will-change: transform;
+  position: absolute; bottom: 4.5vh; width: var(--card-w);
+  display: grid; grid-template-columns: calc(var(--f) * 12) minmax(0, 1fr); gap: calc(var(--f) * 2.2); align-items: center;
+  background: var(--white); color: var(--navy); border-radius: calc(var(--f) * 2.2); padding: calc(var(--f) * 2) calc(var(--f) * 2.4);
+  box-shadow: calc(var(--f) * .7) calc(var(--f) * .8) 0 rgba(42, 40, 123, .55);
+  transform: translateX(calc(var(--cx) * var(--dir) * 1vw)) rotate(-1.2deg); will-change: transform;
 }
+.sw-fl .fl-card.fl-east { right: 2.5vw; }
+.sw-fl .fl-card.fl-west { left: 2.5vw; --dir: -1; transform: translateX(calc(var(--cx) * var(--dir) * 1vw)) rotate(1.2deg); }
+/* A place low in the middle of the map would end up under the card: there the card goes to the top. */
+.sw-fl .fl-card.fl-high { top: 13vh; bottom: auto; }
 .sw-fl .fl-card .fl-flag { display: block; }
 .sw-fl .fl-card .fl-flag svg { display: block; width: 100%; height: auto; }
-.sw-fl .fl-card .fl-over { font: 600 calc(var(--f) * 2.4) / 1.15 var(--text); }
-.sw-fl .fl-card h2 { font-size: calc(var(--f) * 5.8); line-height: 1.04; color: var(--red); margin: calc(var(--f) * .7) 0 calc(var(--f) * .9); text-wrap: balance; overflow-wrap: anywhere; }
-.sw-fl .fl-card.fl-home h2 { font-size: calc(var(--f) * 7); }
-.sw-fl .fl-card .fl-names { font: 400 calc(var(--f) * 3.8) / 1.08 var(--disp); text-wrap: balance; }
-.sw-fl .fl-card .fl-folk { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: calc(var(--f) * .9) calc(var(--f) * 2.2); }
-.sw-fl .fl-card .fl-folk li { display: flex; align-items: center; gap: calc(var(--f) * .9); font: 400 calc(var(--f) * 3.2) / 1.05 var(--disp); }
-.sw-fl .fl-card .fl-folk svg { width: calc(var(--f) * 5); height: calc(var(--f) * 5); border-radius: 50%; box-shadow: calc(var(--f) * .25) calc(var(--f) * .32) 0 var(--navy); }
+.sw-fl .fl-card .fl-over { font: 600 calc(var(--f) * 2) / 1.15 var(--text); }
+.sw-fl .fl-card h2 { font-size: calc(var(--f) * 4.2); line-height: 1.04; color: var(--red); margin: calc(var(--f) * .5) 0 calc(var(--f) * .7); text-wrap: balance; overflow-wrap: anywhere; }
+.sw-fl .fl-card.fl-home h2 { font-size: calc(var(--f) * 5.6); }
+.sw-fl .fl-card .fl-names { font: 400 calc(var(--f) * 3) / 1.08 var(--disp); text-wrap: balance; }
+.sw-fl .fl-card .fl-folk { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: calc(var(--f) * .7) calc(var(--f) * 1.8); }
+.sw-fl .fl-card .fl-folk li { display: flex; align-items: center; gap: calc(var(--f) * .7); font: 400 calc(var(--f) * 2.7) / 1.05 var(--disp); }
+.sw-fl .fl-card .fl-folk svg { width: calc(var(--f) * 4.2); height: calc(var(--f) * 4.2); border-radius: 50%; box-shadow: calc(var(--f) * .25) calc(var(--f) * .32) 0 var(--navy); }
 
-/* The gifts fall out of the sleigh and come to rest on the card's top edge. */
-.sw-fl .fl-card .fl-gifts {
-  --fall: calc(var(--card-top) - var(--cruise) - var(--f) * 9);
-  position: absolute; left: calc(var(--team-left) + var(--f) * 7 - 50vw + var(--card-w) / 2); top: calc(var(--f) * -5.9); display: flex;
-}
-.sw-fl .fl-gift { display: block; width: calc(var(--f) * 6.2); height: auto; margin-right: calc(var(--f) * -.5); }
+/* The gifts drop onto the card's top edge and come to rest there. */
+.sw-fl .fl-card .fl-gifts { position: absolute; left: calc(var(--f) * 2.4); top: calc(var(--f) * -4.6); display: flex; }
+.sw-fl .fl-gift { display: block; width: calc(var(--f) * 4.9); height: auto; margin-right: calc(var(--f) * -.4); }
 .sw-fl .fl-gift.g0 { opacity: calc(var(--d0) * 40); transform: translateY(calc((var(--d0) - 1) * var(--fall))) rotate(-7deg); }
 .sw-fl .fl-gift.g1 { opacity: calc(var(--d1) * 40); transform: translateY(calc((var(--d1) - 1) * var(--fall))) rotate(5deg); }
 .sw-fl .fl-gift.g2 { opacity: calc(var(--d2) * 40); transform: translateY(calc((var(--d2) - 1) * var(--fall))) rotate(-3deg); }
 
-/* A tall screen (the phone or tablet that pressed Take off): the same picture, stacked. */
+/* A tall screen (the phone or tablet that pressed Take off): the map is shown larger than the screen and slides so the sleigh stays in view; the card sits under it. */
 @media (max-aspect-ratio: 1/1) {
-  .sw-fl { --f: min(1.5vw, .95vh); --team-left: 2vw; --cruise: 13vh; --card-top: 42.5vh; --card-w: 90vw; }
-  .sw-fl .fl-route { right: 0; left: 0; justify-content: center; }
+  .sw-fl {
+    --f: min(1.5vw, .95vh); --mh: 46vh; --mt: 14vh; --ts: .5; --card-w: 90vw;
+    --ml: clamp(100vw - var(--mw), 50vw - var(--mx) * var(--mw), 0px);
+  }
+  .sw-fl .fl-route { right: 0; left: 0; top: 2.4vh; justify-content: center; }
   .sw-fl .fl-moon { display: none; }
-  .sw-fl .fl-count { top: 12vh; }
-  .sw-fl .fl-count b { font-size: calc(var(--f) * 40); }
-  .sw-fl .fl-card { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; gap: calc(var(--f) * 2); padding-top: calc(var(--f) * 3.4); }
-  .sw-fl .fl-card .fl-flag { width: calc(var(--f) * 24); }
+  .sw-fl .fl-count { top: 60vh; }
+  .sw-fl .fl-count b { font-size: calc(var(--f) * 32); }
+  .sw-fl .fl-card, .sw-fl .fl-card.fl-west {
+    left: 5vw; right: auto; bottom: 3.5vh; --dir: 1;
+    grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; gap: calc(var(--f) * 1.6); padding: calc(var(--f) * 3.4) calc(var(--f) * 3) calc(var(--f) * 3);
+    transform: translateX(calc(var(--cx) * 1vw)) rotate(-1.2deg);
+  }
+  .sw-fl .fl-card.fl-high { top: auto; bottom: 3.5vh; }
+  .sw-fl .fl-card .fl-flag { width: calc(var(--f) * 15); }
+  .sw-fl .fl-card .fl-over { font-size: calc(var(--f) * 2.9); }
+  .sw-fl .fl-card h2 { font-size: calc(var(--f) * 6.2); }
+  .sw-fl .fl-card.fl-home h2 { font-size: calc(var(--f) * 7.4); }
+  .sw-fl .fl-card .fl-names { font-size: calc(var(--f) * 4.2); }
   .sw-fl .fl-card .fl-folk { justify-content: center; }
-  .sw-fl .fl-hoho { top: 26vh; }
+  .sw-fl .fl-card .fl-folk li { font-size: calc(var(--f) * 3.6); }
+  .sw-fl .fl-card .fl-folk svg { width: calc(var(--f) * 5.4); height: calc(var(--f) * 5.4); }
+  .sw-fl .fl-card .fl-gifts { top: calc(var(--f) * -5.6); }
+  .sw-fl .fl-gift { width: calc(var(--f) * 6); }
+  .sw-fl .fl-hoho { top: 66vh; }
 }
