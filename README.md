@@ -26,4 +26,21 @@ Deploy from the CLI only:
 
 Never run `netlify init` or enable continuous deployment.
 
+## Netlify site
+
+- Site name: `santas-workshop-north-pole` (`santas-workshop` was taken)
+- Site id: `<site id>`
+- Production URL: https://santas-workshop-north-pole.netlify.app (not deployed yet)
+- Admin: https://app.netlify.com/projects/santas-workshop-north-pole
+- Linked locally via `netlify link --id <siteId>` (`.netlify/` is gitignored); no Git connection.
+
+Draft procedure (0 credits):
+
+```
+netlify deploy --build        # prints the Draft URL
+BASE=<draft-url> node scripts/smoke.mjs   # expects SMOKE PASSED
+```
+
+If the draft returns 401, Netlify login protection (`sso_login`) is on for the team; it must be turned off in the Netlify UI.
+
 Production deploys used: 0
