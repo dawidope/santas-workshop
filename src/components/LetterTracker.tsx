@@ -5,12 +5,13 @@ import { Icon, type IconName } from '../art/icons.tsx'
 import { Toy } from '../art/toys.tsx'
 import { useT, type Key } from '../i18n/index.tsx'
 import Button from './Button.tsx'
+import { plateKey } from './thanksHint.ts'
 
 /** How many letters the tracker shows at once. */
 export const TRACKER_MAX = 4
 
 /** Where a letter is on its trip, as the child sees it. */
-export type LetterStage = 'written' | 'packing' | 'in_sleigh' | 'flying' | 'arrived' | 'here'
+export type LetterStage = 'written' | 'packing' | 'in_sleigh' | 'flying' | 'arrived' | 'here' | 'thanked'
 
 export function letterStage(l: Letter, w: Workshop): LetterStage {
   switch (l.status) {
@@ -18,7 +19,8 @@ export function letterStage(l: Letter, w: Workshop): LetterStage {
     case 'packing': case 'ready': return 'packing'
     case 'in_sleigh': return 'in_sleigh'
     case 'flown': return w.flight !== null && w.flight.round === l.round ? 'flying' : 'arrived'
-    default: return 'here'
+    case 'delivered': return 'here'
+    default: return 'thanked'
   }
 }
 
@@ -57,10 +59,12 @@ interface Props {
   workshop: Workshop
   person: Person
   send: (cmd: Command) => string
+  /** The child wants to thank Santa for this delivered letter. */
+  onThank: (letterId: string) => void
 }
 
 /** The child's letters as small cards: the toys asked for and one line saying where the gift is now. */
-export default function LetterTracker({ workshop, person, send }: Props) {
+export default function LetterTracker({ workshop, person, send, onThank }: Props) {
   const t = useT()
   const letters = lettersOf(workshop, person.id).slice(0, TRACKER_MAX)
   const santaHere = workshop.devices.some((d) => d.online && d.role === 'santa')
@@ -70,8 +74,9 @@ export default function LetterTracker({ workshop, person, send }: Props) {
       {letters.map((l) => {
         const stage = letterStage(l, workshop)
         const packing = stage === 'packing'
+        const home = stage === 'here' || stage === 'thanked'
         return (
-          <li key={l.id} className={`sw-letter ${stage}`}>
+          <li key={l.id} className={`sw-letter ${home ? 'here' : stage}`}>
             <div className="toys">
               {l.items.map((it, i) => {
                 const toy = it.surprise ? 'surprise' : it.toy
@@ -83,7 +88,7 @@ export default function LetterTracker({ workshop, person, send }: Props) {
                   </span>
                 )
               })}
-              {stage === 'here' && <i className="sw-stampdot green"><Icon name="check" size={19} /></i>}
+              {home && <i className="sw-stampdot green"><Icon name="check" size={19} /></i>}
             </div>
 
             {stage === 'arrived' ? (
@@ -97,7 +102,25 @@ export default function LetterTracker({ workshop, person, send }: Props) {
                 )}
               </div>
             ) : stage === 'here' ? (
-              <p className="here" role="status">{t('letters.status.here')}</p>
+              <>
+                <p className="here" role="status">{t('letters.status.here')}</p>
+                <Button wide size="md" className="thankbtn" onClick={() => onThank(l.id)}>
+                  <Icon name="cookie" size={28} />
+                  {t('thanks.open')}
+                </Button>
+              </>
+            ) : stage === 'thanked' ? (
+              <>
+                <p className="here" role="status">{t('letters.status.thanked')}</p>
+                {l.thanks && (
+                  <p className="treats">
+                    <span className="sw-vh">{t(plateKey('thanks.count', l.thanks.cookies, l.thanks.carrots), { n: l.thanks.cookies, m: l.thanks.carrots })}</span>
+                    {Array.from({ length: l.thanks.cookies }, (_, i) => <Icon key={`c${i}`} name="cookie" size={24} />)}
+                    <span className="gap" />
+                    {Array.from({ length: l.thanks.carrots }, (_, i) => <Icon key={`k${i}`} name="carrot" size={24} />)}
+                  </p>
+                )}
+              </>
             ) : (
               <>
               <div className="route" aria-hidden="true">

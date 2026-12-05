@@ -9,6 +9,7 @@ import FlightOverlay from '../components/FlightOverlay.tsx'
 import { senderOf } from '../components/LetterCard.tsx'
 import Qr from '../components/Qr.tsx'
 import Ticket, { activeTickets } from '../components/Ticket.tsx'
+import { plateKey } from '../components/thanksHint.ts'
 import { useT } from '../i18n/index.tsx'
 import '../styles/board.css'
 import type { RoleScreenProps } from './types.ts'
@@ -20,7 +21,8 @@ const THANKS_MS = 3600
 const SWAP_MS = 10_000
 
 /** One thank-you that came back from a child after the landing. */
-interface Thanks { id: string; name: string; cookies: number; country: string | null; avatar: AvatarId | null }
+/** `carrots` is set for a family letter, whose child filled a plate; a far-away kid's thank-you is cookies only. */
+interface Thanks { id: string; name: string; cookies: number; carrots: number | null; country: string | null; avatar: AvatarId | null }
 
 function thanksFor(letterId: string, w: Workshop): Thanks | null {
   const l = w.letters.find((x) => x.id === letterId)
@@ -29,6 +31,7 @@ function thanksFor(letterId: string, w: Workshop): Thanks | null {
   if (!from.name) return null
   return {
     id: l.id, name: from.name, cookies: l.thanks?.cookies ?? l.items.length,
+    carrots: from.kind === 'person' ? l.thanks?.carrots ?? l.reindeer : null,
     country: from.kind === 'kid' ? from.country : null, avatar: from.kind === 'person' ? from.avatar : null,
   }
 }
@@ -144,9 +147,14 @@ export default function Board({ workshop, send, onFx, serverNow }: RoleScreenPro
             <span className="who">
               {bubble.avatar ? <Avatar id={bubble.avatar} size={96} /> : <Flag country={bubble.country ?? 'home'} width={96} />}
             </span>
-            <b>{bubble.cookies === 1 ? t('santa.cookiesLeftOne', { name: bubble.name }) : t('santa.cookiesLeft', { name: bubble.name, n: bubble.cookies })}</b>
-            <span className="cookies" aria-hidden="true">
+            {bubble.carrots === null ? (
+              <b>{bubble.cookies === 1 ? t('santa.cookiesLeftOne', { name: bubble.name }) : t('santa.cookiesLeft', { name: bubble.name, n: bubble.cookies })}</b>
+            ) : (
+              <b>{t(plateKey('santa.plateLeft', bubble.cookies, bubble.carrots), { name: bubble.name, n: bubble.cookies, m: bubble.carrots })}</b>
+            )}
+            <span className={bubble.carrots === null ? 'cookies' : 'cookies plate'} aria-hidden="true">
               {Array.from({ length: bubble.cookies }, (_, i) => <Icon key={i} name="cookie" size={30} />)}
+              {bubble.carrots !== null && Array.from({ length: bubble.carrots }, (_, i) => <Icon key={`k${i}`} name="carrot" size={30} />)}
             </span>
           </p>
         )}

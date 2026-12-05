@@ -55,6 +55,8 @@
 .sw-board .thx b { font: 400 calc(var(--u) * 2.5) / 1.06 var(--disp); text-wrap: balance; }
 .sw-board .thx .cookies { display: flex; gap: calc(var(--u) * .5); color: var(--red); }
 .sw-board .thx .cookies svg { height: calc(var(--u) * 3); width: auto; }
+/* A family plate: the cookies and the carrots lie on a plate seen from the side. */
+.sw-board .thx .cookies.plate { justify-self: start; flex-wrap: wrap; align-items: flex-end; padding: calc(var(--u) * .5) calc(var(--u) * 1.6) calc(var(--u) * .7); border-radius: calc(var(--u) * 1) calc(var(--u) * 1) calc(var(--u) * 3) calc(var(--u) * 3); background: var(--tint); box-shadow: 0 calc(var(--u) * .45) 0 var(--blue); }
 
 /* ---------- Right column: how to join, then the letters ---------- */
 .sw-board > .side { position: absolute; right: calc(var(--u) * 2.8); top: calc(var(--u) * 2.6); bottom: 10.6vh; width: calc(var(--u) * 35.5); display: flex; flex-direction: column; gap: calc(var(--u) * 1.5); }

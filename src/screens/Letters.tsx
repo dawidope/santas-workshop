@@ -8,7 +8,9 @@ import { SleighArt } from '../art/scene.tsx'
 import { Toy } from '../art/toys.tsx'
 import Button from '../components/Button.tsx'
 import LetterTracker, { letterStage, lettersOf } from '../components/LetterTracker.tsx'
+import ThanksPlate from '../components/ThanksPlate.tsx'
 import ToyTile from '../components/ToyTile.tsx'
+import { playSound } from '../audio/sfx.ts'
 import { useT, type Key } from '../i18n/index.tsx'
 import '../styles/letters.css'
 import type { RoleScreenProps } from './types.ts'
@@ -93,6 +95,16 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
     seenArrived.current = arrived
   }, [arrived])
 
+  // The plate is open for one delivered letter; it closes by itself once Santa has it (or the letter is gone).
+  const [plateFor, setPlateFor] = useState<string | null>(null)
+  const plate = plateFor === null ? null : mine.find((l) => l.id === plateFor) ?? null
+  const plateStatus = plate?.status ?? null
+  useEffect(() => {
+    if (plateFor === null || plateStatus === 'delivered') return
+    if (plateStatus === 'thanked') playSound('chime')
+    setPlateFor(null)
+  }, [plateFor, plateStatus])
+
   const toggle = (id: ToyId) => {
     setFailed(false)
     if (picked.includes(id)) {
@@ -136,13 +148,17 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
     <FlyingStrip gifts={workshop.letters.filter((l) => l.round === flight.round).length} capacity={workshop.settings.sleighSize} />
   )
 
+  if (mode === 'track' && plate && plate.status === 'delivered') {
+    return <ThanksPlate key={plate.id} letter={plate} send={send} onClose={() => setPlateFor(null)} />
+  }
+
   // With no letters left (a new game cleared them) there is nothing to follow, so the child writes.
   if (mode === 'track' && mine.length > 0) {
     return (
       <div className="sw-mail">
         {strip}
         <h1>{t('letters.mine')}</h1>
-        <LetterTracker workshop={workshop} person={person} send={send} />
+        <LetterTracker workshop={workshop} person={person} send={send} onThank={setPlateFor} />
         <div className="end">
           <Button ink="blue" icon="mail" wide onClick={() => setMode('write')}>{t('letters.another')}</Button>
         </div>
