@@ -43,4 +43,4 @@ BASE=<draft-url> node scripts/smoke.mjs   # expects SMOKE PASSED
 
 If the draft returns 401, Netlify login protection (`sso_login`) is on for the team; it must be turned off in the Netlify UI.
 
-Production deploys used: 0
+Production deploys used: 1 (2026-12-05) - https://santas-workshop-north-pole.netlify.app
