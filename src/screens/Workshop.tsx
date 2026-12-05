@@ -40,14 +40,16 @@ export default function Workshop({ code }: { code: string }) {
     const q = new URLSearchParams(location.search)
     const storage = deviceStorage()
     const sound = q.get('sound')
+    const frame = q.get('frame') === '1'
     return {
       storage,
       deviceId: getDeviceId(location.search, storage),
-      frame: q.get('frame') === '1',
+      frame,
       quiet: sound === 'off',
       loud: sound === 'all',
-      urlRole: asRole(q.get('role')), // demo frames only
-      urlPerson: q.get('person'),
+      // Only demo frames (?frame=1) may name their seat in the URL.
+      urlRole: frame ? asRole(q.get('role')) : null,
+      urlPerson: frame ? q.get('person') : null,
     }
   })
   const { storage, deviceId, frame } = boot
