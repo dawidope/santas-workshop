@@ -42,7 +42,7 @@ interface Room {
   code: string
   w: Workshop
   clients: Set<Client>
-  cmdIds: string[] // recently applied, for deduplication
+  cmdIds: string[] // recently applied `${deviceId}:${cmdId}`, for deduplication
   persistTimer: Timer | null
   dropTimer: Timer | null
   savedVersion: number
@@ -145,6 +145,11 @@ export class Hub {
       }
       if (r?.ok) this.commit(room, r.workshop, r.fx)
     }
+  }
+
+  // Whether the workshop is in memory, so the HTTP side can skip a store read.
+  hasRoom(code: string): boolean {
+    return this.rooms.has(code)
   }
 
   openRooms(): OpenRoom[] {
@@ -288,7 +293,9 @@ export class Hub {
   private command(client: Client, cmdId: string, cmd: Command): void {
     const room = client.room
     if (!room || client.deviceId === null) return
-    if (room.cmdIds.includes(cmdId)) {
+    // cmdIds are only unique per device (each client counts its own), so the key carries the device.
+    const key = `${client.deviceId}:${cmdId}`
+    if (room.cmdIds.includes(key)) {
       this.send(client, { t: 'ack', cmdId })
       return
     }
@@ -302,7 +309,7 @@ export class Hub {
       this.send(client, { t: 'error', cmdId, reason: r.reason })
       return
     }
-    room.cmdIds.push(cmdId)
+    room.cmdIds.push(key)
     if (room.cmdIds.length > RECENT_CMDS) room.cmdIds.shift()
     this.send(client, { t: 'ack', cmdId })
     this.commit(room, r.workshop, r.fx)

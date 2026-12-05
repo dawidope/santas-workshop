@@ -12,6 +12,7 @@ export interface AppDeps {
   geo: () => { country: string | null; lat: number | null; lon: number | null }
   upgrade: (req: Request) => { socket: SocketLike; response: Response }
   attach: (code: string, socket: SocketLike) => void
+  hasRoom: (code: string) => boolean // workshop already in the hub's memory
 }
 
 const snap5 = (n: number) => Math.round(n / 5) * 5
@@ -49,10 +50,18 @@ export function createApp(deps: AppDeps): Hono {
 
   app.get('/api/health', async (c) => c.json({ ok: true, blobs: await deps.store.ping() }))
 
-  app.get('/ws/:code', (c) => {
+  // Upgrades only for a live workshop. Misses count against the same per-IP budget as lookups,
+  // so the socket route is no faster way to guess codes than GET /api/workshops/:code.
+  app.get('/ws/:code', async (c) => {
     if (c.req.header('upgrade')?.toLowerCase() !== 'websocket') return c.body(null, 426)
+    const code = normalizeCode(c.req.param('code'))
+    const live = code !== null && (deps.hasRoom(code) || (await loadLive(deps.store, code, deps.now())) !== null)
+    if (!code || !live) {
+      if (!lookups.hit(deps.ip(c.req.raw))) return c.json({ error: 'rate' }, 429)
+      return c.json({ error: 'not_found' }, 404)
+    }
     const { socket, response } = deps.upgrade(c.req.raw)
-    deps.attach(normalizeCode(c.req.param('code')) ?? '', socket)
+    deps.attach(code, socket)
     return response
   })
 

@@ -49,12 +49,28 @@ function bump(w: Workshop, now: number): Workshop {
   return w
 }
 
+// Index of the offline device seen longest ago that holds no packing or ready letter, or -1.
+function evictable(w: Workshop): number {
+  const holders = new Set(w.letters.filter((l) => l.status === 'packing' || l.status === 'ready').map((l) => l.elfDeviceId))
+  let pick = -1
+  w.devices.forEach((d, i) => {
+    if (d.online || holders.has(d.id)) return
+    if (pick < 0 || d.lastSeen < w.devices[pick].lastSeen) pick = i
+  })
+  return pick
+}
+
+// A 13th device replaces the offline one seen longest ago; 'full' only when none can go.
 export function connectDevice(
   w: Workshop, hello: { deviceId: string; role: Role | null; personId: string | null }, now: number,
 ): Result {
   const next = structuredClone(w)
   const existing = next.devices.find((d) => d.id === hello.deviceId)
-  if (!existing && next.devices.length >= MAX_DEVICES) return { ok: false, reason: 'full' }
+  if (!existing && next.devices.length >= MAX_DEVICES) {
+    const i = evictable(next)
+    if (i < 0) return { ok: false, reason: 'full' }
+    next.devices.splice(i, 1)
+  }
   const personId = hello.personId !== null && next.people.some((p) => p.id === hello.personId) ? hello.personId : null
   if (existing) {
     existing.online = true

@@ -171,6 +171,19 @@ describe('Hub', () => {
     expect(again.last('state').workshop.letters).toHaveLength(1)
   })
 
+  it('deduplicates per device, so two devices may use the same cmdId', async () => {
+    await stored()
+    const elf = await join('d1', 'elf')
+    const kid = await join('d2', 'letters')
+    kid.cmd('c1', letter())
+    await settle()
+    const e0 = elf.mark()
+    elf.cmd('c1', { type: 'openLetter', letterId: 'L1' })
+    await settle()
+    expect(elf.since(e0).map((m) => m.t)).toEqual(['ack', 'state'])
+    expect(elf.last('state').workshop.letters[0]).toMatchObject({ status: 'packing', elfDeviceId: 'd1' })
+  })
+
   it('sends an error only to the sender for a rejected command', async () => {
     await stored()
     const elf = await join('d1', 'elf')
@@ -372,7 +385,9 @@ describe('Hub', () => {
     expect(get).not.toHaveBeenCalled()
     second.hangUp()
     await settle()
+    expect(hub.hasRoom('PINE-42')).toBe(true)
     await vi.advanceTimersByTimeAsync(DROP_EMPTY_MS)
+    expect(hub.hasRoom('PINE-42')).toBe(false)
     const third = await join('d1', 'elf')
     expect(get).toHaveBeenCalledTimes(1)
     // Nothing is lost on the way through the store: offline (+1), then online again (+1).

@@ -12,8 +12,15 @@ const store = new BlobsStore()
 const world = new World({ store, now })
 const hub = new Hub({ store, world, random, now })
 
-onStart(async () => { await world.load() })
-hub.start()
+onStart(async () => {
+  // A Blobs hiccup must not stop the instance from starting; the counter then starts from 0.
+  try {
+    await world.load()
+  } catch (err) {
+    console.error('[world] could not load the packed counter', err)
+  }
+  hub.start()
+})
 onShutdown(() => hub.closeAll(1012))
 
 const app = createApp({
@@ -42,6 +49,7 @@ const app = createApp({
     return { socket: socket as unknown as SocketLike, response }
   },
   attach: (code, socket) => hub.attach(code, socket),
+  hasRoom: (code) => hub.hasRoom(code),
 })
 
 export default (req: Request) => app.fetch(req)

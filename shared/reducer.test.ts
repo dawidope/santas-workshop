@@ -24,7 +24,7 @@ describe('reducer', () => {
     expect(createWorkshop({ code: 'STAR-23', demo: true, country: null, homeSpot: null, now: 0 }).people).toEqual([{ id: 'p_demoyou', name: 'You', avatar: 'penguin' }])
   })
 
-  it('connectDevice keeps the earlier role when hello has none, and rejects the 13th device', () => {
+  it('connectDevice keeps the earlier role when hello has none, and rejects a 13th device while all 12 are online', () => {
     const w = base()
     const r = ok(connectDevice(w, { deviceId: 'd1', role: null, personId: null }, 50))
     expect(r.workshop.devices.find((d) => d.id === 'd1')).toMatchObject({ role: 'elf', online: true, lastSeen: 50 })
@@ -38,6 +38,34 @@ describe('reducer', () => {
     expect(cur.devices).toHaveLength(12)
     expect(why(connectDevice(cur, { deviceId: 'x13', role: null, personId: null }, 1))).toBe('full')
     expect(ok(connectDevice(cur, { deviceId: 'x1', role: null, personId: null }, 1)).workshop.devices).toHaveLength(12)
+  })
+
+  it('connectDevice evicts the offline device seen longest ago to make room for a 13th', () => {
+    let cur = base()
+    for (let i = 0; i < 10; i++) cur = ok(connectDevice(cur, { deviceId: 'x' + i, role: null, personId: null }, 10 + i)).workshop
+    cur = disconnectDevice(cur, 'x3', 100)
+    cur = disconnectDevice(cur, 'x7', 50)
+    cur = disconnectDevice(cur, 'x8', 70)
+    const r = ok(connectDevice(cur, { deviceId: 'new', role: 'letters', personId: 'p_ania01' }, 200)).workshop
+    expect(r.devices).toHaveLength(12)
+    expect(r.devices.map((d) => d.id)).not.toContain('x7')
+    expect(r.devices.map((d) => d.id)).toEqual(expect.arrayContaining(['x3', 'x8']))
+    expect(r.devices.at(-1)).toMatchObject({ id: 'new', role: 'letters', personId: 'p_ania01', online: true, lastSeen: 200 })
+  })
+
+  it('connectDevice never evicts an offline elf holding a packing or ready letter', () => {
+    let cur = base()
+    for (let i = 0; i < 10; i++) cur = ok(connectDevice(cur, { deviceId: 'x' + i, role: null, personId: null }, 10 + i)).workshop
+    kidLetter(cur, 'yuki', 'packing', { elfDeviceId: 'd1' })
+    kidLetter(cur, 'mateo', 'ready', { elfDeviceId: 'x4' })
+    kidLetter(cur, 'lukas', 'in_sleigh', { elfDeviceId: 'x5' })
+    cur = disconnectDevice(cur, 'd1', 20)
+    cur = disconnectDevice(cur, 'x4', 30)
+    expect(why(connectDevice(cur, { deviceId: 'new', role: null, personId: null }, 200))).toBe('full')
+    cur = disconnectDevice(cur, 'x5', 90)
+    const r = ok(connectDevice(cur, { deviceId: 'new', role: null, personId: null }, 200)).workshop
+    expect(r.devices.map((d) => d.id)).not.toContain('x5')
+    expect(r.devices.map((d) => d.id)).toEqual(expect.arrayContaining(['d1', 'x4', 'new']))
   })
 
   it('disconnectDevice marks the device offline', () => {
