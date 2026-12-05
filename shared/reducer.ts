@@ -165,7 +165,8 @@ export function applyCommand(w: Workshop, deviceId: string, cmd: Command, now: n
       if (l.status === 'written') {
         l.status = 'packing'
         l.elfDeviceId = deviceId
-      } else if (l.status === 'packing') {
+      } else if (l.status === 'packing' || l.status === 'ready') {
+        // A letter whose elf has left can be taken over; a ready one stays ready.
         if (l.elfDeviceId === deviceId) break
         if (activeElf(next, l.elfDeviceId)) return fail('held')
         l.elfDeviceId = deviceId

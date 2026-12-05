@@ -152,6 +152,19 @@ describe('reducer', () => {
     expect(ok(run(w2, 'd2', { type: 'openLetter', letterId: 'L1' })).workshop.letters[0].elfDeviceId).toBe('d2')
   })
 
+  it('openLetter: an orphaned ready letter is taken over and stays ready; an active holder still gets held', () => {
+    let w = pack(send(base(), ['car', 'ball']), 'L1')
+    w = ok(connectDevice(w, { deviceId: 'd3', role: 'elf', personId: null }, 1)).workshop
+    expect(w.letters[0]).toMatchObject({ status: 'ready', elfDeviceId: 'd1' })
+    expect(why(run(w, 'd3', { type: 'openLetter', letterId: 'L1' }))).toBe('held')
+    expect(ok(run(w, 'd1', { type: 'openLetter', letterId: 'L1' })).workshop.letters[0]).toMatchObject({ status: 'ready', elfDeviceId: 'd1' })
+    w = disconnectDevice(w, 'd1', 5)
+    const taken = ok(run(w, 'd3', { type: 'openLetter', letterId: 'L1' })).workshop
+    expect(taken.letters[0]).toMatchObject({ status: 'ready', elfDeviceId: 'd3' })
+    expect(taken.letters[0].items.every((i) => i.packed)).toBe(true)
+    expect(ok(run(taken, 'd3', { type: 'markReady', letterId: 'L1' })).workshop.letters[0].status).toBe('in_sleigh')
+  })
+
   it('togglePacked: all items packed → ready; untoggle → packing; a non-holder gets held', () => {
     let w = send(base(), ['car', 'ball'])
     w = ok(run(w, 'd1', { type: 'openLetter', letterId: 'L1' })).workshop

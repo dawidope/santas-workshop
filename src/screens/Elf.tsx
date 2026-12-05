@@ -15,6 +15,8 @@ import '../styles/elf.css'
 import type { RoleScreenProps } from './types.ts'
 
 const TOAST_MS = 1800
+/** A second press on the same toy this soon is a child's double tap, not a change of mind. */
+const DOUBLE_TAP_MS = 300
 
 const held = (l: Letter) => l.status === 'packing' || l.status === 'ready'
 const oldestFirst = (a: Letter, b: Letter) => a.createdAt - b.createdAt || a.id.localeCompare(b.id, undefined, { numeric: true })
@@ -24,8 +26,8 @@ function desk(w: Workshop, deviceId: string) {
   const open = w.letters.filter((l) => l.status === 'written' || held(l)).sort(oldestFirst)
   const mine = open.find((l) => held(l) && l.elfDeviceId === deviceId) ?? null
   const others = open.filter((l) => held(l) && l.elfDeviceId !== deviceId && activeElf(w, l.elfDeviceId))
-  // A letter whose elf has left the workshop mid-packing can be picked up again.
-  const free = open.filter((l) => l.status === 'written' || (l.status === 'packing' && l.elfDeviceId !== deviceId && !activeElf(w, l.elfDeviceId)))
+  // A letter whose elf has left the workshop, mid-packing or all packed, can be picked up again.
+  const free = open.filter((l) => l.status === 'written' || (held(l) && l.elfDeviceId !== deviceId && !activeElf(w, l.elfDeviceId)))
   return { mine, free, others }
 }
 
@@ -85,6 +87,13 @@ function Bench({ letter, workshop, more, sleighFull, send }: {
   const m = letter.items.length
   const n = letter.items.filter((i) => i.packed).length
   const ready = letter.status === 'ready'
+  const pressedAt = useRef<Record<number, number>>({})
+  const once = (index: number, act: () => void) => {
+    const now = performance.now()
+    if (now - (pressedAt.current[index] ?? -Infinity) < DOUBLE_TAP_MS) return
+    pressedAt.current[index] = now
+    act()
+  }
   return (
     <div className="sw-bench">
       <aside className="side">
@@ -100,12 +109,12 @@ function Bench({ letter, workshop, more, sleighFull, send }: {
                 toy={item.surprise ? 'surprise' : item.toy}
                 label={t((item.surprise ? 'toy.surprise' : `toy.${item.toy}`) as Key)}
                 size="lg" selected={item.packed} stamp={item.packed ? 'check' : null} stampInk="green"
-                onPress={() => send({ type: 'togglePacked', letterId: letter.id, index })}
+                onPress={() => once(index, () => send({ type: 'togglePacked', letterId: letter.id, index }))}
               >
                 {item.packed ? t('elf.done') : <><i className="ring" />{t('elf.tap')}</>}
               </ToyTile>
               {!item.packed && (
-                <button type="button" className="sw-swap" onClick={() => send({ type: 'useSurprise', letterId: letter.id, index })}>
+                <button type="button" className="sw-swap" onClick={() => once(index, () => send({ type: 'useSurprise', letterId: letter.id, index }))}>
                   <Toy id="surprise" size={44} />
                   <span>{t('elf.noToy')}<b>{t('elf.surprise')}</b></span>
                 </button>
