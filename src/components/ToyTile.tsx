@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import type { ToyId } from '../../shared/types.ts'
 import { Icon } from '../art/icons.tsx'
 import { Toy } from '../art/toys.tsx'
+import { primeSpeech } from '../audio/voice.ts'
 import '../styles/toytile.css'
 
 interface Props {
@@ -33,6 +34,7 @@ export default function ToyTile({ toy, label, selected, stamp, stampInk = 'pink'
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
   const hold = onHold && {
     onPointerDown: () => {
+      primeSpeech()
       held.current = false
       if (timer.current) clearTimeout(timer.current)
       timer.current = setTimeout(() => { held.current = true; onHold() }, HOLD_MS)

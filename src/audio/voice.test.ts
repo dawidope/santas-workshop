@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { canSpeak, pickVoice } from './voice.ts'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { canSpeak, pickVoice, speak } from './voice.ts'
 
 const vs = [{ lang: 'es-ES', name: 'A' }, { lang: 'es-MX', name: 'B' }, { lang: 'en-US', name: 'C' }]
 
@@ -21,5 +21,34 @@ describe('pickVoice', () => {
 describe('canSpeak', () => {
   it('is false where there is no speech synthesis', () => {
     expect(canSpeak()).toBe(false)
+  })
+})
+
+describe('speak', () => {
+  const fake = (busy: boolean) => {
+    const calls: string[] = []
+    vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(public text: string) {} })
+    vi.stubGlobal('speechSynthesis', {
+      speaking: busy, pending: false, getVoices: () => [{ lang: 'en-US', name: 'En' }],
+      cancel: () => calls.push('cancel'), resume: () => calls.push('resume'),
+      speak: (u: { text: string }) => calls.push('speak:' + u.text),
+    })
+    return calls
+  }
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+
+  it('speaks at once, without cancelling, when nothing is speaking', () => {
+    const calls = fake(false)
+    speak('Hi', 'en-US')
+    expect(calls).toEqual(['speak:Hi'])
+  })
+
+  it('cancels what is speaking, then still speaks the new text', () => {
+    vi.useFakeTimers()
+    const calls = fake(true)
+    speak('Hi', 'en-US')
+    expect(calls).toEqual(['cancel', 'resume'])
+    vi.runAllTimers()
+    expect(calls).toEqual(['cancel', 'resume', 'speak:Hi'])
   })
 })

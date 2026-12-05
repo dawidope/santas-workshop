@@ -12,6 +12,7 @@ export const EN_VOICE_LANG = 'en-US'
 const VOICES_WAIT_MS = 1000
 const RATE = 0.95
 const PITCH = 1.1
+const CANCEL_GAP_MS = 60
 
 const norm = (tag: string) => tag.trim().replace(/_/g, '-').toLowerCase()
 const primary = (tag: string) => norm(tag).split('-')[0]
@@ -79,10 +80,31 @@ export function speakAll(parts: Part[]): void {
   if (!canSpeak() || parts.length === 0) return
   const synth = globalThis.speechSynthesis
   const mine = ++latest
-  synth.cancel()
-  const voices = synth.getVoices()
-  if (voices.length > 0) { say(synth, voices, parts); return }
-  void loadedVoices(synth).then((list) => { if (mine === latest) say(synth, list, parts) })
+  // Chrome can drop an utterance spoken in the same tick as cancel(), e.g. on a double tap. So only cancel what is
+  // really talking, and then give it a moment. With nothing talking, speak at once: iOS wants it inside the tap.
+  const busy = synth.speaking || synth.pending
+  if (busy) { synth.cancel(); synth.resume?.() }
+  const go = () => {
+    const voices = synth.getVoices()
+    if (voices.length > 0) { say(synth, voices, parts); return }
+    void loadedVoices(synth).then((list) => { if (mine === latest) say(synth, list, parts) })
+  }
+  if (busy) setTimeout(() => { if (mine === latest) go() }, CANCEL_GAP_MS)
+  else go()
+}
+
+let primed = false
+
+/**
+ * Call from a tap that may lead to speech later, from a timer (a long press). iOS Safari allows the first speech
+ * on a page only inside a gesture, so say one silent, empty utterance now. Once per page.
+ */
+export function primeSpeech(): void {
+  if (primed || !canSpeak()) return
+  primed = true
+  const u = new SpeechSynthesisUtterance('')
+  u.volume = 0
+  globalThis.speechSynthesis.speak(u)
 }
 
 /** Says one text in `lang`. With no voice for `lang`, says it in English instead. */
