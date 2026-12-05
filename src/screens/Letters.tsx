@@ -1,15 +1,176 @@
+import { useEffect, useRef, useState } from 'react'
+import { TOYS } from '../../shared/catalog.ts'
+import { MAX_TOYS } from '../../shared/rules.ts'
+import type { Person, ToyId } from '../../shared/types.ts'
+import { INK } from '../art/defs.tsx'
 import { Icon } from '../art/icons.tsx'
-import { useT } from '../i18n/index.tsx'
+import { SleighArt } from '../art/scene.tsx'
+import { Toy } from '../art/toys.tsx'
+import Button from '../components/Button.tsx'
+import LetterTracker, { letterStage, lettersOf } from '../components/LetterTracker.tsx'
+import ToyTile from '../components/ToyTile.tsx'
+import { useT, type Key } from '../i18n/index.tsx'
+import '../styles/letters.css'
 import type { RoleScreenProps } from './types.ts'
 
-/** Placeholder until the real letters screen lands; it only names the role. */
-export default function Letters(_props: RoleScreenProps) {
+const FLY_MS = 1700
+const FLY_MS_STILL = 900
+const HINT_MS = 1900
+
+const stillMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** The letter, sealed. Drawn here because only this screen posts it. */
+function Envelope() {
+  return (
+    <svg viewBox="0 0 224 164" width="224" height="164" aria-hidden="true" focusable="false" style={{ display: 'block' }}>
+      <rect x="16" y="22" width="202" height="136" rx="16" fill={INK.navy} />
+      <rect x="6" y="10" width="202" height="136" rx="16" fill={INK.white} />
+      <path d="M12 140L84 84M202 140L130 84" fill="none" stroke={INK.tint} strokeWidth="6" strokeLinecap="round" />
+      <path d="M22 10H192Q210 10 200 24L122 92Q107 104 92 92L14 24Q4 10 22 10Z" fill={INK.pink} />
+      <circle cx="107" cy="96" r="19" fill={INK.yellow} />
+      <path d="M107 84L110.500 92.500L119 96L110.500 99.500L107 108L103.500 99.500L95 96L103.500 92.500Z" fill={INK.navy} />
+    </svg>
+  )
+}
+
+/** While the sleigh is in the air and no TV is on to show it, the phone says so itself. */
+function FlyingStrip({ gifts, capacity }: { gifts: number; capacity: number }) {
   const t = useT()
   return (
-    <div className="sw-soon">
-      <span className="sw-disc"><Icon name="mail" size={44} /></span>
-      <h1>{t('role.letters')}</h1>
-      <p>{t('role.soon')}</p>
+    <div className="sw-flying" role="status">
+      <i className="s a" /><i className="s b" /><i className="s c" />
+      <b>{t('letters.status.flying')}</b>
+      <span className="sl"><SleighArt gifts={gifts} capacity={capacity} /></span>
     </div>
   )
+}
+
+function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Person }) {
+  const t = useT()
+  const mine = lettersOf(workshop, person.id)
+  const [mode, setMode] = useState<'write' | 'fly' | 'track'>(() => (mine.length > 0 ? 'track' : 'write'))
+  const [picked, setPicked] = useState<ToyId[]>([])
+  const [fullHint, setFullHint] = useState(false)
+  const tray = useRef<HTMLDivElement>(null)
+  const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const flyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => () => {
+    if (hintTimer.current) clearTimeout(hintTimer.current)
+    if (flyTimer.current) clearTimeout(flyTimer.current)
+  }, [])
+
+  // A gift that has just landed brings the child back to the letters, whatever they were doing.
+  const arrived = mine.filter((l) => letterStage(l, workshop) === 'arrived').length
+  const seenArrived = useRef(arrived)
+  useEffect(() => {
+    if (arrived > seenArrived.current) setMode((m) => (m === 'write' ? 'track' : m))
+    seenArrived.current = arrived
+  }, [arrived])
+
+  const toggle = (id: ToyId) => {
+    if (picked.includes(id)) {
+      setPicked(picked.filter((x) => x !== id))
+      setFullHint(false)
+      return
+    }
+    if (picked.length < MAX_TOYS) {
+      setPicked([...picked, id])
+      return
+    }
+    // The letter is full: the tray shakes its head and says why. Nothing is lost.
+    setFullHint(true)
+    if (hintTimer.current) clearTimeout(hintTimer.current)
+    hintTimer.current = setTimeout(() => setFullHint(false), HINT_MS)
+    if (!stillMotion()) {
+      tray.current?.animate(
+        [0, -7, 6, -4, 3, 0].map((x) => ({ transform: `translateX(${x}px)` })),
+        { duration: 420, easing: 'ease-out' },
+      )
+    }
+  }
+
+  const post = () => {
+    if (picked.length === 0 || mode !== 'write') return
+    send({ type: 'sendLetter', personId: person.id, toys: picked })
+    setMode('fly')
+    flyTimer.current = setTimeout(() => {
+      setPicked([])
+      setFullHint(false)
+      setMode('track')
+    }, stillMotion() ? FLY_MS_STILL : FLY_MS)
+  }
+
+  const flight = workshop.flight
+  const boardOn = workshop.devices.some((d) => d.online && d.role === 'board')
+  const strip = flight !== null && !boardOn && (
+    <FlyingStrip gifts={workshop.letters.filter((l) => l.round === flight.round).length} capacity={workshop.settings.sleighSize} />
+  )
+
+  // With no letters left (a new game cleared them) there is nothing to follow, so the child writes.
+  if (mode === 'track' && mine.length > 0) {
+    return (
+      <div className="sw-mail">
+        {strip}
+        <h1>{t('letters.mine')}</h1>
+        <LetterTracker workshop={workshop} person={person} send={send} />
+        <div className="end">
+          <Button ink="blue" icon="mail" wide onClick={() => setMode('write')}>{t('letters.another')}</Button>
+        </div>
+      </div>
+    )
+  }
+
+  const full = picked.length >= MAX_TOYS
+  return (
+    <div className="sw-write">
+      {strip}
+      <header className="head">
+        <h1>{t('letters.dear')}</h1>
+        <p>{t('letters.pick')}</p>
+        {mine.length > 0 && (
+          <button type="button" className="sw-chip back" onClick={() => setMode('track')}>
+            <span className="sw-disc"><Icon name="mail" size={20} /></span>
+            <span className="lbl">{t('letters.mine')}</span>
+          </button>
+        )}
+      </header>
+
+      <div className={full ? 'sw-cat full' : 'sw-cat'}>
+        {TOYS.map(({ id }) => {
+          const on = picked.includes(id)
+          return <ToyTile key={id} toy={id} label={t(`toy.${id}` as Key)} selected={on} stamp={on ? 'check' : null} onPress={() => toggle(id)} />
+        })}
+      </div>
+
+      <div className="sw-dock">
+        <div className="sw-tray" ref={tray}>
+          <span className={fullHint ? 'say hint' : 'say'} role="status">
+            {fullHint ? t('letters.full') : t('letters.count', { n: picked.length })}
+          </span>
+          {Array.from({ length: MAX_TOYS }, (_, i) => {
+            const id = picked[i]
+            return id
+              ? <i key={id} className="slot"><Toy id={id} size={42} /></i>
+              : <i key={i} className="slot empty" />
+          })}
+        </div>
+        <Button wide disabled={picked.length === 0} onClick={post}>{t('letters.send')}</Button>
+      </div>
+
+      {mode === 'fly' && (
+        <div className="sw-fly" role="status">
+          <div className="env"><Envelope /></div>
+          <h2>{t('letters.sent')}</h2>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** The phone: pick up to three toys, post the letter to Santa, then follow it until the gift is in your hands. */
+export default function Letters(props: RoleScreenProps) {
+  if (!props.person) return null
+  // Keyed by person, so one child's half-written letter never shows up under another name.
+  return <LettersFor key={props.person.id} {...props} person={props.person} />
 }

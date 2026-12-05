@@ -1,0 +1,96 @@
+/* ---------- Letters (phone): write the letter ---------- */
+.sw-write { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: 640px; margin: 0 auto; }
+.sw-write .head { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 10px; padding: 2px var(--pad) 14px; }
+.sw-write .head h1 { font-size: clamp(38px, 10.6vw, 48px); grid-column: 1 / -1; }
+.sw-write .head p { font: 500 19px/1.2 var(--text); margin-top: 5px; }
+/* Sits where the sub line has room, without making the header taller. */
+.sw-write .head .back { margin: -18px 0 -12px; padding: 0; }
+.sw-write .head .back .sw-disc { width: 40px; height: 40px; }
+
+.sw-cat { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 0 var(--pad) 18px; }
+.sw-cat .sw-toy:nth-child(even).on { transform: rotate(1.3deg); }
+.sw-cat.full .sw-toy:not(.on) { opacity: .68; }
+@media (min-width: 560px) { .sw-cat { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; } }
+
+/* The tray and the send button stay under the thumb while the toys scroll behind them. */
+.sw-dock { position: sticky; bottom: 0; z-index: 5; margin-top: auto; display: grid; gap: 12px; padding: 12px var(--pad) 18px; background: var(--paper); }
+.sw-dock::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 22px; pointer-events: none; background: linear-gradient(to top, var(--paper), rgba(241, 240, 234, 0)); }
+.sw-tray { display: flex; align-items: center; gap: 8px; min-height: 52px; }
+.sw-tray .say { margin-right: auto; max-width: 8.2em; font: 600 16px/1.15 var(--text); text-wrap: balance; }
+.sw-tray .say.hint { background: var(--yel); border-radius: 12px; padding: 7px 11px 8px; margin-left: -4px; max-width: 9em; }
+.sw-tray .slot { width: 52px; height: 52px; flex: none; border-radius: 15px; background: var(--tint); display: grid; place-items: center; }
+.sw-tray .slot:not(.empty) { animation: sw-drop .22s cubic-bezier(.3, 1.5, .6, 1); }
+.sw-tray .slot.empty { background: none; border: 3px dashed var(--blue); }
+@keyframes sw-drop { from { transform: translateY(-14px) scale(.6); opacity: 0; } }
+
+/* The letter leaves: the envelope lands, takes a breath and flies off to the north. */
+.sw-fly { position: fixed; inset: 0; z-index: 70; display: grid; place-content: center; justify-items: center; gap: 26px; padding: 24px var(--pad); background: var(--paper); text-align: center; overflow: hidden; animation: sw-fade .18s ease-out; }
+.sw-fly h2 { font-size: clamp(30px, 8.4vw, 40px); max-width: 9em; }
+.sw-fly .env { animation: sw-post 1.7s cubic-bezier(.5, 0, .4, 1) both; }
+@keyframes sw-fade { from { opacity: 0; } }
+@keyframes sw-post {
+  0% { transform: translateY(46vh) rotate(-8deg) scale(.7); }
+  26% { transform: translateY(0) rotate(3deg) scale(1.04); }
+  36% { transform: translateY(0) rotate(-3deg) scale(1); }
+  58% { transform: translate(-10px, 12px) rotate(-7deg) scale(1); }
+  100% { transform: translate(72vw, -72vh) rotate(20deg) scale(.42); }
+}
+@media (prefers-reduced-motion: reduce) { .sw-fly .env { transform: rotate(-4deg); } }
+
+/* ---------- Letters (phone): follow the letter ---------- */
+.sw-mail { flex: 1; display: flex; flex-direction: column; gap: 16px; padding: 2px var(--pad) 22px; width: 100%; max-width: 560px; margin: 0 auto; }
+.sw-mail > h1 { font-size: clamp(38px, 10.6vw, 48px); }
+.sw-mail .end { margin-top: auto; padding-top: 8px; }
+
+.sw-track { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+.sw-letter { position: relative; display: grid; gap: 10px; padding: 12px; border-radius: 22px; background: var(--white); box-shadow: var(--mis) var(--tint); }
+.sw-letter:nth-child(odd) { transform: rotate(-.6deg); }
+.sw-letter:nth-child(even) { transform: rotate(.5deg); }
+.sw-letter .toys { display: flex; gap: 8px; }
+.sw-letter .slot { position: relative; width: 56px; height: 56px; border-radius: 15px; background: var(--tint); display: grid; place-items: center; }
+.sw-letter .tick { position: absolute; right: -5px; top: -5px; width: 22px; height: 22px; border-radius: 50%; background: var(--green); color: var(--white); display: grid; place-items: center; box-shadow: 1.5px 2px 0 var(--yel); }
+/* The trip as four stops; the dashed road between them fills in as the letter moves on. */
+.sw-letter .route { display: flex; align-items: center; padding: 2px 2px 0; }
+.sw-letter .leg { display: flex; align-items: center; flex: 1; }
+.sw-letter .leg:first-child { flex: none; }
+.sw-letter .leg:not(:first-child)::before { content: ''; flex: 1; height: 0; margin: 0 5px; border-top: 3px dashed var(--tint); }
+.sw-letter .leg:has(.done)::before, .sw-letter .leg:has(.now)::before { border-top: 3px solid var(--blue); }
+.sw-letter .route i { width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; color: var(--blue); box-shadow: inset 0 0 0 3px var(--tint); }
+.sw-letter .route i.done { background: var(--blue); color: var(--white); box-shadow: none; }
+.sw-letter .route i.now { width: 40px; height: 40px; background: var(--navy); color: var(--white); box-shadow: 2px 3px 0 var(--yel); transform: rotate(-6deg); }
+.sw-letter .leg.fly { flex: 2.2; }
+.sw-letter .bar { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 14px 8px; border-radius: 14px; font: 400 clamp(17px, 4.9vw, 20px)/1.05 var(--disp); background: var(--ink, var(--blue)); color: var(--on, var(--white)); }
+.sw-letter .bar > span:first-of-type { flex: 1; }
+.sw-letter.written .bar { --ink: var(--yel); --on: var(--navy); }
+.sw-letter.in_sleigh .bar { --ink: var(--green); }
+.sw-letter.flying .bar { --ink: var(--pink); }
+.sw-letter .pips { display: flex; gap: 4px; flex: none; }
+.sw-letter .pips i { width: 16px; height: 16px; border-radius: 5px; border: 2.5px solid var(--white); }
+.sw-letter .pips i.on { background: var(--yel); border-color: var(--yel); }
+
+/* Landed: the card turns into the gift tag. */
+.sw-letter.arrived { background: var(--blue); color: var(--white); box-shadow: var(--mis) var(--navy); padding: 14px 14px 18px; gap: 12px; }
+.sw-letter.arrived :focus-visible { outline-color: var(--yel); }
+.sw-letter.arrived .slot { background: var(--white); }
+.sw-letter .arrive { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px 12px; }
+.sw-letter .arrive p { font: 400 clamp(21px, 5.9vw, 26px)/1.08 var(--disp); text-wrap: balance; }
+.sw-letter .arrive .sw-btn { grid-column: 1 / -1; }
+.sw-letter .arrive .sw-btn.md { justify-self: start; }
+.sw-letter .arrive .gift { animation: sw-hop .5s cubic-bezier(.3, 1.5, .6, 1); }
+@keyframes sw-hop { from { transform: translateY(-18px) rotate(-10deg) scale(.7); opacity: 0; } }
+
+.sw-letter.here { background: var(--tint); box-shadow: none; grid-template-columns: 1fr; }
+.sw-letter.here .slot { background: var(--white); }
+.sw-letter.here .sw-stampdot { right: 10px; top: 16px; }
+.sw-letter .here { font: 400 clamp(20px, 5.6vw, 24px)/1.05 var(--disp); padding: 0 2px 2px; }
+
+/* ---------- The sleigh is up and there is no TV to watch it on ---------- */
+.sw-flying { position: relative; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 64px; margin: 0 var(--pad) 14px; padding: 0 12px 0 18px; border-radius: 18px; background: var(--blue); color: var(--white); overflow: hidden; }
+.sw-mail .sw-flying { margin: 0 0 -2px; }
+.sw-flying b { font: 400 24px/1 var(--disp); padding-bottom: 2px; }
+.sw-flying .sl { width: 92px; flex: none; transform: rotate(-5deg); animation: sw-glide 2.6s ease-in-out infinite alternate; }
+.sw-flying .s { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: var(--yel); }
+.sw-flying .s.a { left: 44%; top: 14px; }
+.sw-flying .s.b { left: 57%; top: 40px; width: 4px; height: 4px; background: var(--white); }
+.sw-flying .s.c { left: 36%; top: 46px; width: 3px; height: 3px; background: var(--white); }
+@keyframes sw-glide { from { transform: translate(-5px, 2px) rotate(-5deg); } to { transform: translate(3px, -2px) rotate(-8deg); } }

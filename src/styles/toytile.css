@@ -1,0 +1,19 @@
+/* ---------- Toy tile: shared by the letter (phone) and the packing table (tablet) ---------- */
+.sw-toy {
+  position: relative; width: 100%; min-width: 0; min-height: 118px;
+  display: grid; justify-items: center; align-content: center; gap: 1px;
+  padding: 6px 6px 11px; border-radius: var(--r-card); background: var(--white); color: var(--navy); text-align: center;
+  transition: transform .11s ease-out, box-shadow .11s ease-out, background-color .11s ease-out, opacity .15s;
+}
+.sw-toy b { font: 600 17px/1.1 var(--text); }
+.sw-toy .note { font: 500 15px/1.15 var(--text); margin-top: 3px; }
+.sw-toy.on { background: var(--tint); box-shadow: 4px 5px 0 var(--navy); transform: rotate(-1.5deg); }
+button.sw-toy:active:not(:disabled) { transform: translate(2px, 3px) scale(.985); box-shadow: none; }
+.sw-toy:disabled { cursor: default; opacity: .55; }
+.sw-toy .sw-stampdot { width: 42px; height: 42px; animation: sw-stamp .2s cubic-bezier(.3, 1.6, .6, 1); }
+.sw-stampdot.green { background: var(--green); box-shadow: 3px 3px 0 var(--yel); }
+@keyframes sw-stamp { from { transform: rotate(-10deg) scale(1.7); opacity: 0; } }
+
+.sw-toy.lg { min-height: 178px; padding: 10px 8px 14px; gap: 3px; }
+.sw-toy.lg b { font-size: 20px; }
+.sw-toy.lg .sw-stampdot { width: 48px; height: 48px; }
