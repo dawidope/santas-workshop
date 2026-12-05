@@ -44,6 +44,14 @@ export class World {
     }, PERSIST_DEBOUNCE_MS)
   }
 
+  // Writes a pending (debounced) counter now, for shutdown.
+  async flush(): Promise<void> {
+    if (!this.timer) return
+    clearTimeout(this.timer)
+    this.timer = null
+    await this.store.putCounter(this.key, this.packed)
+  }
+
   recordTakeoff(room: OpenRoom): void {
     if (!room.showOnMap || !room.country) return
     this.recent.unshift({ country: room.country, at: this.now() })

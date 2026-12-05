@@ -1,0 +1,399 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Command, ServerMsg } from '../shared/protocol.ts'
+import {
+  DEMO_TTL_MS, DROP_EMPTY_MS, HELLO_TIMEOUT_MS, MAX_MSG_BYTES, PERSIST_DEBOUNCE_MS, WORLD_EVERY_MS,
+} from '../shared/rules.ts'
+import { base, kidLetter } from '../shared/testkit.ts'
+import type { Role, Workshop } from '../shared/types.ts'
+import { Hub } from './hub.ts'
+import type { SocketLike } from './hub.ts'
+import { MemoryStore } from './store.ts'
+import { World } from './world.ts'
+
+type Msg<T extends ServerMsg['t']> = Extract<ServerMsg, { t: T }>
+
+class FakeSocket implements SocketLike {
+  sent: ServerMsg[] = []
+  closed: number | null = null
+  private messageFns: ((e: { data: unknown }) => void)[] = []
+  private closeFns: (() => void)[] = []
+
+  send(data: string): void {
+    if (this.closed === null) this.sent.push(JSON.parse(data) as ServerMsg)
+  }
+  close(code = 1000): void {
+    if (this.closed !== null) return
+    this.closed = code
+    // Like a real socket, the close event arrives a little later.
+    void Promise.resolve().then(() => { for (const fn of this.closeFns) fn() })
+  }
+  addEventListener(type: 'message' | 'close', fn: ((e: { data: unknown }) => void) | (() => void)): void {
+    if (type === 'message') this.messageFns.push(fn)
+    else this.closeFns.push(fn as () => void)
+  }
+
+  // Client side
+  receive(data: unknown): void {
+    const raw = typeof data === 'string' || data instanceof Uint8Array || data instanceof ArrayBuffer ? data : JSON.stringify(data)
+    for (const fn of this.messageFns) fn({ data: raw })
+  }
+  hello(deviceId: string, role: Role | null = null, personId: string | null = null): void {
+    this.receive({ t: 'hello', deviceId, role, personId })
+  }
+  cmd(cmdId: string, cmd: Command): void { this.receive({ t: 'cmd', cmdId, cmd }) }
+  hangUp(): void { this.close(1001) }
+
+  of<T extends ServerMsg['t']>(t: T): Msg<T>[] { return this.sent.filter((m): m is Msg<T> => m.t === t) }
+  last<T extends ServerMsg['t']>(t: T): Msg<T> { return this.of(t)[this.of(t).length - 1] }
+  mark(): number { return this.sent.length }
+  since(i: number): ServerMsg[] { return this.sent.slice(i) }
+}
+
+const T0 = Date.UTC(2026, 11, 5, 12, 0, 0)
+const settle = () => vi.advanceTimersByTimeAsync(0)
+const online = (s: FakeSocket, id: string) => s.last('state').workshop.devices.find((d) => d.id === id)?.online
+
+let store: MemoryStore
+let world: World
+let hub: Hub
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(T0)
+  store = new MemoryStore()
+  world = new World({ store, now: () => Date.now() })
+  hub = new Hub({ store, world, random: () => 0.5 })
+})
+afterEach(() => {
+  hub.stop()
+  vi.useRealTimers()
+})
+
+// PINE-42 from the testkit stamped at T0, with bots quiet. The stored copy has d1 (elf) and d2 (letters) online.
+async function stored(edit?: (w: Workshop) => void): Promise<Workshop> {
+  const w = base()
+  w.createdAt = T0
+  w.updatedAt = T0
+  w.settings.worldLetters = 'off'
+  edit?.(w)
+  await store.put(w)
+  return w
+}
+
+async function join(deviceId: string, role: Role | null = null, code = 'PINE-42'): Promise<FakeSocket> {
+  const s = new FakeSocket()
+  hub.attach(code, s)
+  s.hello(deviceId, role)
+  await settle()
+  return s
+}
+
+const letter = (): Command => ({ type: 'sendLetter', personId: 'p_ania01', toys: ['car', 'ball'] })
+
+describe('Hub', () => {
+  it('closes with 4000 when no hello arrives in 5 s', async () => {
+    await stored()
+    const silent = new FakeSocket()
+    const polite = new FakeSocket()
+    hub.attach('PINE-42', silent)
+    hub.attach('PINE-42', polite)
+    await vi.advanceTimersByTimeAsync(HELLO_TIMEOUT_MS - 1000)
+    polite.hello('d1', 'elf')
+    await vi.advanceTimersByTimeAsync(999)
+    expect(silent.closed).toBeNull()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(silent.closed).toBe(4000)
+    expect(silent.sent).toEqual([])
+    expect(polite.closed).toBeNull()
+    expect(online(polite, 'd1')).toBe(true)
+  })
+
+  it('closes 4004 for an unknown code', async () => {
+    await stored((w) => { w.code = 'STAR-22'; w.demo = true; w.updatedAt = T0 - DEMO_TTL_MS - 1 })
+    for (const code of ['MINT-77', 'STAR-22', '']) {
+      const s = await join('d1', 'elf', code)
+      expect(s.sent).toEqual([{ t: 'error', reason: 'not_found' }])
+      expect(s.closed).toBe(4004)
+    }
+    expect(await store.get('STAR-22')).toBeNull()
+  })
+
+  it('broadcasts state with server now after hello', async () => {
+    await stored()
+    const elf = await join('d1', 'elf')
+    expect(elf.sent.map((m) => m.t)).toEqual(['state'])
+    expect(elf.last('state').now).toBe(T0)
+    expect(elf.last('state').workshop.devices.map((d) => [d.id, d.online])).toEqual([['d1', true], ['d2', false]])
+    vi.advanceTimersByTime(1500)
+    const santa = await join('d3', 'santa')
+    expect(santa.last('state').now).toBe(T0 + 1500)
+    expect(elf.last('state')).toEqual(santa.last('state'))
+    expect(elf.last('state').workshop.devices[2]).toMatchObject({ id: 'd3', role: 'santa', online: true })
+  })
+
+  it('applies a command, acks it, broadcasts state then fx', async () => {
+    await stored()
+    const elf = await join('d1', 'elf')
+    const kid = await join('d2', 'letters')
+    const e0 = elf.mark()
+    const k0 = kid.mark()
+    kid.cmd('c1', letter())
+    await settle()
+    expect(kid.since(k0).map((m) => m.t)).toEqual(['ack', 'state', 'fx'])
+    expect(kid.since(k0)[0]).toEqual({ t: 'ack', cmdId: 'c1' })
+    expect(elf.since(e0).map((m) => m.t)).toEqual(['state', 'fx'])
+    expect(elf.last('fx').fx).toEqual([{ kind: 'newLetter', letterId: 'L1' }])
+    expect(elf.last('state').workshop.letters).toMatchObject([{ id: 'L1', status: 'written' }])
+    const k1 = kid.mark()
+    kid.cmd('c2', { type: 'selectPerson', personId: 'p_ania01' })
+    await settle()
+    expect(kid.since(k1).map((m) => m.t)).toEqual(['ack', 'state'])
+  })
+
+  it('acks a duplicate cmdId without applying it twice', async () => {
+    await stored()
+    const elf = await join('d1', 'elf')
+    const kid = await join('d2', 'letters')
+    kid.cmd('c1', letter())
+    await settle()
+    const e1 = elf.mark()
+    const k1 = kid.mark()
+    kid.cmd('c1', letter())
+    await settle()
+    expect(kid.since(k1)).toEqual([{ t: 'ack', cmdId: 'c1' }])
+    expect(elf.since(e1)).toEqual([])
+    // The same tap retried from a fresh connection of the device is still applied once.
+    const again = await join('d2', 'letters')
+    const a1 = again.mark()
+    again.cmd('c1', letter())
+    await settle()
+    expect(again.since(a1)).toEqual([{ t: 'ack', cmdId: 'c1' }])
+    expect(again.last('state').workshop.letters).toHaveLength(1)
+  })
+
+  it('sends an error only to the sender for a rejected command', async () => {
+    await stored()
+    const elf = await join('d1', 'elf')
+    const kid = await join('d2', 'letters')
+    const e0 = elf.mark()
+    const k0 = kid.mark()
+    elf.cmd('c9', { type: 'openLetter', letterId: 'L99' })
+    await settle()
+    expect(elf.since(e0)).toEqual([{ t: 'error', cmdId: 'c9', reason: 'not_found' }])
+    expect(kid.since(k0)).toEqual([])
+  })
+
+  it('two takeOff commands from two devices start one flight', async () => {
+    await stored((w) => { kidLetter(w, 'yuki', 'in_sleigh') })
+    const elf = new FakeSocket()
+    const kid = new FakeSocket()
+    hub.attach('PINE-42', elf)
+    hub.attach('PINE-42', kid)
+    // Both devices tap at once, while the workshop is still loading from the store.
+    elf.hello('d1', 'elf')
+    kid.hello('d2', 'letters')
+    elf.cmd('t1', { type: 'takeOff' })
+    kid.cmd('t2', { type: 'takeOff' })
+    await settle()
+    expect(elf.of('ack')).toEqual([{ t: 'ack', cmdId: 't1' }])
+    expect(elf.of('error')).toEqual([])
+    expect(kid.of('ack')).toEqual([])
+    expect(kid.of('error')).toEqual([{ t: 'error', cmdId: 't2', reason: 'flying' }])
+    const w = kid.last('state').workshop
+    expect(w.flight?.round).toBe(1)
+    expect(w.round).toBe(2)
+    expect(kid.of('fx').flatMap((m) => m.fx)).toEqual([{ kind: 'takeoff' }])
+  })
+
+  it('keeps the socket open after bad JSON and closes 1009 for a 5 KB message', async () => {
+    await stored()
+    const elf = await join('d1', 'elf')
+    const kid = await join('d2', 'letters')
+    const e0 = elf.mark()
+    elf.receive('{not json')
+    elf.receive({ t: 'shout' })
+    elf.receive({ t: 'cmd', cmd: { type: 'takeOff' } })
+    elf.receive({ t: 'hello', deviceId: 'd1', role: 'elf', personId: null })
+    await settle()
+    expect(elf.since(e0)).toEqual(Array(4).fill({ t: 'error', reason: 'bad_message' }))
+    expect(elf.closed).toBeNull()
+    // Binary frames are UTF-8 text; exactly MAX_MSG_BYTES is still fine.
+    const text = (cmdId: string) => JSON.stringify({ t: 'cmd', cmdId, cmd: { type: 'setRole', role: 'elf' } })
+    const padded = text('b4').replace('}}', `}, "pad": "${'x'.repeat(MAX_MSG_BYTES - text('b4').length - 11)}"}`)
+    expect(Buffer.byteLength(padded)).toBe(MAX_MSG_BYTES)
+    const e1 = elf.mark()
+    elf.receive(new TextEncoder().encode(text('b1')))
+    elf.receive(Buffer.from(text('b2')))
+    elf.receive(new TextEncoder().encode(text('b3')).buffer)
+    elf.receive(padded)
+    await settle()
+    expect(elf.since(e1).filter((m) => m.t !== 'state')).toEqual(['b1', 'b2', 'b3', 'b4'].map((cmdId) => ({ t: 'ack', cmdId })))
+    // Size is measured in bytes: 2100 two-byte characters are 4200 bytes.
+    elf.receive('ż'.repeat(2100))
+    await settle()
+    expect(elf.closed).toBe(1009)
+    expect(online(kid, 'd1')).toBe(false)
+    const big = await join('d1', 'elf')
+    big.receive(Buffer.alloc(5 * 1024, 'x'))
+    expect(big.closed).toBe(1009)
+  })
+
+  it('replaces an older socket of the same device with 4001', async () => {
+    await stored()
+    const old = await join('d1', 'elf')
+    const kid = await join('d2', 'letters')
+    const fresh = await join('d1', 'elf')
+    expect(old.closed).toBe(4001)
+    expect(fresh.closed).toBeNull()
+    await settle()
+    expect(online(kid, 'd1')).toBe(true)
+    expect(kid.last('state').workshop.devices).toHaveLength(2)
+    const k0 = kid.mark()
+    old.cmd('x1', { type: 'setRole', role: 'santa' })
+    await settle()
+    expect(kid.since(k0)).toEqual([])
+    fresh.cmd('x2', { type: 'setRole', role: 'santa' })
+    await settle()
+    expect(fresh.of('ack')).toEqual([{ t: 'ack', cmdId: 'x2' }])
+    fresh.hangUp()
+    await settle()
+    expect(online(kid, 'd1')).toBe(false)
+  })
+
+  it('persists 2 s after the last change and on closeAll, which closes sockets with 1012', async () => {
+    await stored()
+    const saved = async () => (await store.get('PINE-42'))!.version
+    const kid = await join('d2', 'letters')
+    await vi.advanceTimersByTimeAsync(PERSIST_DEBOUNCE_MS)
+    expect(await saved()).toBe(kid.last('state').workshop.version)
+    const v0 = await saved()
+    kid.cmd('c1', letter())
+    await vi.advanceTimersByTimeAsync(1000)
+    kid.cmd('c2', { type: 'sendLetter', personId: 'p_ania01', toys: ['doll'] })
+    await vi.advanceTimersByTimeAsync(PERSIST_DEBOUNCE_MS - 1)
+    expect(await saved()).toBe(v0)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await saved()).toBe(kid.last('state').workshop.version)
+    const elf = await join('d1', 'elf')
+    elf.cmd('c3', { type: 'openLetter', letterId: 'L1' })
+    await settle()
+    world.addPacked(1)
+    await hub.closeAll()
+    expect(await saved()).toBe(elf.last('state').workshop.version)
+    expect((await store.get('PINE-42'))!.letters[0].status).toBe('packing')
+    expect(await store.getCounter('packed-2026-12-05')).toBe(1)
+    expect([kid.closed, elf.closed]).toEqual([1012, 1012])
+    const late = new FakeSocket()
+    hub.attach('PINE-42', late)
+    expect(late.closed).toBe(1012)
+  })
+
+  it('restores a workshop from the store with devices offline and still lands the flight', async () => {
+    await stored((w) => {
+      kidLetter(w, 'yuki', 'flown', { round: 1 })
+      kidLetter(w, 'mateo', 'packing', { elfDeviceId: 'd1' })
+      w.round = 2
+      w.flight = { round: 1, startsAt: T0 - 1000, endsAt: T0 + 4000, stops: ['JP'] }
+    })
+    const kid = await join('d2', 'letters')
+    const w = kid.last('state').workshop
+    expect(w.devices.map((d) => [d.id, d.online])).toEqual([['d1', false], ['d2', true]])
+    expect(w.letters[1]).toMatchObject({ id: 'L2', status: 'packing', elfDeviceId: 'd1' })
+    expect(w.flight).toMatchObject({ round: 1, endsAt: T0 + 4000 })
+    const k0 = kid.mark()
+    hub.tick()
+    expect(kid.since(k0)).toEqual([])
+    vi.advanceTimersByTime(4000)
+    hub.tick()
+    expect(kid.since(k0).map((m) => m.t)).toEqual(['state', 'fx'])
+    expect(kid.last('state').workshop.flight).toBeNull()
+    expect(kid.last('state').workshop.letters[0].status).toBe('thanked')
+    expect(kid.last('fx').fx).toEqual([{ kind: 'landed' }, { kind: 'thanked', letterId: 'L1' }])
+  })
+
+  it('ticks bots only for rooms with sockets and broadcasts their changes', async () => {
+    await stored((w) => { w.settings.worldLetters = 'many' })
+    await stored((w) => { w.code = 'STAR-22'; w.country = 'US'; w.settings.worldLetters = 'many' })
+    const elf = await join('d1', 'elf')
+    const gone = await join('d1', 'elf', 'STAR-22')
+    gone.hangUp()
+    await settle()
+    expect(hub.openRooms()).toEqual([{ country: 'PL', showOnMap: true }])
+    const e0 = elf.mark()
+    hub.tick()
+    expect(elf.since(e0).map((m) => m.t)).toEqual(['state'])
+    expect(elf.last('state').workshop.nextKidAt).toBe(T0 + 6000)
+    vi.advanceTimersByTime(6000)
+    const e1 = elf.mark()
+    hub.tick()
+    expect(elf.since(e1).map((m) => m.t)).toEqual(['state', 'fx'])
+    expect(elf.last('fx').fx).toEqual([{ kind: 'newLetter', letterId: 'L1' }])
+    expect(elf.last('state').workshop.letters[0].from.kind).toBe('kid')
+    // STAR-22 stayed in memory without sockets and was never ticked.
+    const back = await join('d2', 'letters', 'STAR-22')
+    expect(back.last('state').workshop.nextKidAt).toBeNull()
+    expect(back.last('state').workshop.letters).toEqual([])
+  })
+
+  it('sends world every 5 s to board sockets only', async () => {
+    await stored()
+    world.addPacked(2)
+    const board = await join('d3', 'board')
+    const elf = await join('d1', 'elf')
+    expect(board.sent.map((m) => m.t)).toEqual(['state', 'world', 'state'])
+    expect(board.last('world').world).toEqual({ packedToday: 2, open: null, countries: null, recent: [] })
+    hub.start()
+    await vi.advanceTimersByTimeAsync(WORLD_EVERY_MS - 1)
+    expect(board.of('world')).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(board.of('world')).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(WORLD_EVERY_MS)
+    expect(board.of('world')).toHaveLength(3)
+    expect(elf.of('world')).toHaveLength(0)
+    hub.stop()
+    await vi.advanceTimersByTimeAsync(3 * WORLD_EVERY_MS)
+    expect(board.of('world')).toHaveLength(3)
+    // The server remembers the role, so a board that reconnects without one still gets the world.
+    const again = await join('d3')
+    expect(again.of('world')).toHaveLength(1)
+  })
+
+  it('drops an empty room from memory 60 s after the last socket closes', async () => {
+    await stored()
+    const get = vi.spyOn(store, 'get')
+    const first = await join('d1', 'elf')
+    expect(get).toHaveBeenCalledTimes(1)
+    first.hangUp()
+    await settle()
+    expect((await store.get('PINE-42'))!.devices[0]).toMatchObject({ id: 'd1', online: false })
+    await vi.advanceTimersByTimeAsync(DROP_EMPTY_MS - 1)
+    get.mockClear()
+    const second = await join('d1', 'elf')
+    expect(get).not.toHaveBeenCalled()
+    second.hangUp()
+    await settle()
+    await vi.advanceTimersByTimeAsync(DROP_EMPTY_MS)
+    const third = await join('d1', 'elf')
+    expect(get).toHaveBeenCalledTimes(1)
+    // Nothing is lost on the way through the store: offline (+1), then online again (+1).
+    expect(third.last('state').workshop.version).toBe(second.last('state').workshop.version + 2)
+  })
+
+  it('counts packed gifts and takeoffs into the world', async () => {
+    await stored((w) => {
+      kidLetter(w, 'yuki', 'ready', { elfDeviceId: 'd1', items: [{ toy: 'car', packed: true, surprise: false }] })
+    })
+    const elf = await join('d1', 'elf')
+    elf.cmd('r1', { type: 'markReady', letterId: 'L1' })
+    await settle()
+    expect(world.view([]).packedToday).toBe(1)
+    elf.cmd('r1', { type: 'markReady', letterId: 'L1' })
+    await settle()
+    expect(world.view([]).packedToday).toBe(1)
+    expect(world.view([]).recent).toEqual([])
+    vi.advanceTimersByTime(500)
+    elf.cmd('t1', { type: 'takeOff' })
+    await settle()
+    expect(world.view([]).recent).toEqual([{ country: 'PL', at: T0 + 500 }])
+  })
+})

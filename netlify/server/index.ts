@@ -1,16 +1,47 @@
-import { getStore } from '@netlify/blobs'
+import { getContext, onShutdown, onStart, upgradeWebSocket } from '@netlify/server'
 import type { Config } from '@netlify/server'
-import { Hono } from 'hono'
+import { createApp } from '../../server/app.ts'
+import { Hub } from '../../server/hub.ts'
+import type { SocketLike } from '../../server/hub.ts'
+import { BlobsStore } from '../../server/store.ts'
+import { World } from '../../server/world.ts'
 
-const app = new Hono()
+const now = () => Date.now()
+const random = () => Math.random()
+const store = new BlobsStore()
+const world = new World({ store, now })
+const hub = new Hub({ store, world, random, now })
 
-app.get('/api/health', async (c) => {
-  // getStore is called lazily so importing this module never needs a Netlify context.
-  const store = getStore({ name: 'workshops', consistency: 'strong' })
-  const stamp = String(Date.now())
-  await store.set('health/ping', stamp)
-  const back = await store.get('health/ping', { type: 'text' })
-  return c.json({ ok: true, blobs: back === stamp })
+onStart(async () => { await world.load() })
+hub.start()
+onShutdown(() => hub.closeAll(1012))
+
+const app = createApp({
+  store,
+  now,
+  random,
+  ip: (req) => {
+    try {
+      const ip = getContext().ip
+      if (ip) return ip
+    } catch { /* outside a request */ }
+    return req.headers.get('x-nf-client-connection-ip') ?? 'unknown'
+  },
+  geo: () => {
+    try {
+      const geo = getContext().geo
+      return { country: geo?.country?.code ?? null, lat: geo?.latitude ?? null, lon: geo?.longitude ?? null }
+    } catch {
+      return { country: null, lat: null, lon: null }
+    }
+  },
+  upgrade: (req) => {
+    const { socket, response } = upgradeWebSocket(req, { idleTimeout: 30 })
+    socket.binaryType = 'arraybuffer' // binary frames arrive as ArrayBuffer (decoded as UTF-8), not Blob
+    // A browser-style WebSocket: its events carry `data` and fire 'close', but EventTarget's typing is wider.
+    return { socket: socket as unknown as SocketLike, response }
+  },
+  attach: (code, socket) => hub.attach(code, socket),
 })
 
 export default (req: Request) => app.fetch(req)

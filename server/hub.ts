@@ -1,6 +1,408 @@
+import { botTick } from '../shared/bots.ts'
+import type { ClientMsg, Command, Fx, ServerMsg } from '../shared/protocol.ts'
+import { applyCommand, connectDevice, disconnectDevice } from '../shared/reducer.ts'
+import type { Result } from '../shared/reducer.ts'
+import {
+  DROP_EMPTY_MS, HELLO_TIMEOUT_MS, MAX_MSG_BYTES, PERSIST_DEBOUNCE_MS, WORLD_EVERY_MS,
+} from '../shared/rules.ts'
+import type { Role, Workshop } from '../shared/types.ts'
+import { loadLive } from './store.ts'
+import type { Store } from './store.ts'
+import type { OpenRoom, World } from './world.ts'
+
 export interface SocketLike {
   send(data: string): void
   close(code?: number, reason?: string): void
   addEventListener(type: 'message', fn: (e: { data: unknown }) => void): void
   addEventListener(type: 'close', fn: () => void): void
+}
+
+export interface HubDeps { store: Store; world: World; random: () => number; now?: () => number }
+
+const TICK_MS = 1000
+const RECENT_CMDS = 100
+const ROLES: readonly string[] = ['letters', 'elf', 'santa', 'board']
+const DEVICE_ID = /^[A-Za-z0-9_-]{1,64}$/
+const ID_MAX = 64
+
+type Timer = ReturnType<typeof setTimeout>
+type Hello = Extract<ClientMsg, { t: 'hello' }>
+
+interface Client {
+  socket: SocketLike
+  code: string
+  helloTimer: Timer | null
+  greeted: boolean // a valid hello arrived (joining is queued)
+  closed: boolean // closed by either side: nothing more is read from it or sent to it
+  room: Room | null // set while joined; cleared on leave or when replaced by a newer socket
+  deviceId: string | null
+}
+
+interface Room {
+  code: string
+  w: Workshop
+  clients: Set<Client>
+  cmdIds: string[] // recently applied, for deduplication
+  persistTimer: Timer | null
+  dropTimer: Timer | null
+  savedVersion: number
+  saving: Promise<void> // writes run one after another, never out of order
+}
+
+const utf8 = new TextDecoder()
+
+function readFrame(data: unknown): { text: string; bytes: number } | null {
+  if (typeof data === 'string') return { text: data, bytes: Buffer.byteLength(data, 'utf8') }
+  let view: Uint8Array | null = null
+  if (data instanceof ArrayBuffer) view = new Uint8Array(data)
+  else if (ArrayBuffer.isView(data)) view = new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+  if (!view) return null
+  return { text: view.byteLength > MAX_MSG_BYTES ? '' : utf8.decode(view), bytes: view.byteLength }
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+function parse(text: string): ClientMsg | null {
+  let m: unknown
+  try { m = JSON.parse(text) } catch { return null }
+  if (!isRecord(m)) return null
+  if (m.t === 'hello') {
+    const { deviceId, role = null, personId = null } = m
+    if (typeof deviceId !== 'string' || !DEVICE_ID.test(deviceId)) return null
+    if (role !== null && (typeof role !== 'string' || !ROLES.includes(role))) return null
+    if (personId !== null && (typeof personId !== 'string' || personId.length > ID_MAX)) return null
+    return { t: 'hello', deviceId, role: role as Role | null, personId }
+  }
+  if (m.t === 'cmd') {
+    const { cmdId, cmd } = m
+    if (typeof cmdId !== 'string' || cmdId.length < 1 || cmdId.length > ID_MAX) return null
+    if (!isRecord(cmd) || typeof cmd.type !== 'string') return null
+    return { t: 'cmd', cmdId, cmd: cmd as unknown as Command }
+  }
+  return null
+}
+
+export class Hub {
+  private store: Store
+  private world: World
+  private random: () => number
+  private now: () => number
+  private rooms = new Map<string, Room>()
+  private clients = new Set<Client>() // every attached socket that is not closed yet
+  private queues = new Map<string, Promise<void>>()
+  private tickTimer: ReturnType<typeof setInterval> | null = null
+  private worldTimer: ReturnType<typeof setInterval> | null = null
+  private closing: number | null = null
+
+  constructor(deps: HubDeps) {
+    this.store = deps.store
+    this.world = deps.world
+    this.random = deps.random
+    this.now = deps.now ?? (() => Date.now())
+  }
+
+  attach(code: string, socket: SocketLike): void {
+    const client: Client = { socket, code, helloTimer: null, greeted: false, closed: false, room: null, deviceId: null }
+    if (this.closing !== null) {
+      client.closed = true
+      try { socket.close(this.closing) } catch { /* already closed */ }
+      return
+    }
+    this.clients.add(client)
+    client.helloTimer = setTimeout(() => {
+      client.helloTimer = null
+      if (!client.greeted) this.kick(client, 4000)
+    }, HELLO_TIMEOUT_MS)
+    socket.addEventListener('message', (e) => this.onMessage(client, e.data))
+    socket.addEventListener('close', () => this.gone(client))
+  }
+
+  start(): void {
+    if (this.tickTimer) return
+    this.tickTimer = setInterval(() => this.tick(), TICK_MS)
+    this.worldTimer = setInterval(() => this.broadcastWorld(), WORLD_EVERY_MS)
+  }
+
+  stop(): void {
+    if (this.tickTimer) clearInterval(this.tickTimer)
+    if (this.worldTimer) clearInterval(this.worldTimer)
+    this.tickTimer = null
+    this.worldTimer = null
+  }
+
+  // Bots run only where someone is watching. Pure and synchronous, so it never interleaves with a command.
+  tick(): void {
+    if (this.closing !== null) return
+    const now = this.now()
+    for (const room of this.rooms.values()) {
+      if (room.clients.size === 0) continue
+      let r: Result | null
+      try {
+        r = botTick(room.w, now, this.random)
+      } catch (err) {
+        console.error(`[hub] botTick failed in ${room.code}`, err)
+        continue
+      }
+      if (r?.ok) this.commit(room, r.workshop, r.fx)
+    }
+  }
+
+  openRooms(): OpenRoom[] {
+    const open: OpenRoom[] = []
+    for (const room of this.rooms.values()) {
+      if (![...room.clients].some((c) => !c.closed)) continue
+      open.push({ country: room.w.country, showOnMap: room.w.settings.showOnMap })
+    }
+    return open
+  }
+
+  async closeAll(code = 1012): Promise<void> {
+    this.closing = code
+    this.stop()
+    // Let loads and commands already queued finish, so what they changed gets saved.
+    while (this.queues.size > 0) await Promise.all([...this.queues.values()])
+    const rooms = [...this.rooms.values()]
+    for (const room of rooms) {
+      if (room.dropTimer) clearTimeout(room.dropTimer)
+      room.dropTimer = null
+    }
+    await Promise.all(rooms.map((room) => this.persist(room)))
+    try {
+      await this.world.flush()
+    } catch (err) {
+      console.error('[hub] could not save the world counter', err)
+    }
+    // Close only after saving: clients reconnect at once and may land on a fresh instance.
+    for (const client of [...this.clients]) this.kick(client, code)
+  }
+
+  // --- sockets ---
+
+  private onMessage(client: Client, data: unknown): void {
+    if (client.closed || this.closing !== null) return
+    const frame = readFrame(data)
+    if (frame && frame.bytes > MAX_MSG_BYTES) {
+      this.kick(client, 1009)
+      return
+    }
+    const msg = frame ? parse(frame.text) : null
+    if (!msg || (msg.t === 'hello') === client.greeted) {
+      this.send(client, { t: 'error', reason: 'bad_message' })
+      return
+    }
+    if (msg.t === 'hello') {
+      client.greeted = true
+      this.clearHelloTimer(client)
+      void this.run(client.code, () => this.join(client, msg))
+    } else {
+      void this.run(client.code, () => this.command(client, msg.cmdId, msg.cmd))
+    }
+  }
+
+  // Server-side close. The socket's own close event later finds the client already gone.
+  private kick(client: Client, code: number): void {
+    const open = !client.closed
+    this.gone(client)
+    if (open) {
+      try { client.socket.close(code) } catch { /* already closed */ }
+    }
+  }
+
+  private gone(client: Client): void {
+    if (client.closed) return
+    client.closed = true
+    this.clearHelloTimer(client)
+    this.clients.delete(client)
+    // Queued behind this socket's own commands, so a tap sent just before closing still counts.
+    if (client.greeted && this.closing === null) void this.run(client.code, () => this.leave(client))
+  }
+
+  private clearHelloTimer(client: Client): void {
+    if (client.helloTimer) clearTimeout(client.helloTimer)
+    client.helloTimer = null
+  }
+
+  private send(client: Client, msg: ServerMsg): void {
+    this.sendRaw(client, JSON.stringify(msg))
+  }
+
+  private sendRaw(client: Client, data: string): void {
+    if (client.closed) return
+    try { client.socket.send(data) } catch { /* socket gone */ }
+  }
+
+  // --- per-room work, one task at a time ---
+
+  // Everything a socket does to a room runs in order through one promise chain per code,
+  // because the first hello waits for the store.
+  private run(code: string, task: () => void | Promise<void>): Promise<void> {
+    const next = (this.queues.get(code) ?? Promise.resolve())
+      .then(task)
+      .catch((err: unknown) => { console.error(`[hub] task failed in ${code || '(no code)'}`, err) })
+    this.queues.set(code, next)
+    void next.then(() => { if (this.queues.get(code) === next) this.queues.delete(code) })
+    return next
+  }
+
+  private async join(client: Client, hello: Hello): Promise<void> {
+    let room = this.rooms.get(client.code)
+    if (!room) {
+      let w: Workshop | null
+      try {
+        w = client.code ? await loadLive(this.store, client.code, this.now()) : null
+      } catch (err) {
+        console.error(`[hub] could not load ${client.code}`, err)
+        this.kick(client, 1011)
+        return
+      }
+      if (!w) {
+        this.send(client, { t: 'error', reason: 'not_found' })
+        this.kick(client, 4004)
+        return
+      }
+      room = this.restore(client.code, w)
+    }
+    for (const other of room.clients) {
+      if (other.deviceId !== hello.deviceId) continue
+      room.clients.delete(other)
+      other.room = null
+      this.kick(other, 4001)
+    }
+    const r = connectDevice(room.w, hello, this.now())
+    if (!r.ok) {
+      this.send(client, { t: 'error', reason: r.reason })
+      this.kick(client, 1008)
+      if (room.clients.size === 0) this.emptied(room)
+      return
+    }
+    // A socket that closed while the room loaded still joins; its queued leave follows right after.
+    client.room = room
+    client.deviceId = hello.deviceId
+    room.clients.add(client)
+    if (room.dropTimer) clearTimeout(room.dropTimer)
+    room.dropTimer = null
+    this.commit(room, r.workshop, r.fx)
+    if (this.roleOf(room, client) === 'board') this.send(client, { t: 'world', world: this.world.view(this.openRooms()) })
+  }
+
+  private command(client: Client, cmdId: string, cmd: Command): void {
+    const room = client.room
+    if (!room || client.deviceId === null) return
+    if (room.cmdIds.includes(cmdId)) {
+      this.send(client, { t: 'ack', cmdId })
+      return
+    }
+    let r: Result
+    try {
+      r = applyCommand(room.w, client.deviceId, cmd, this.now())
+    } catch {
+      r = { ok: false, reason: 'invalid' }
+    }
+    if (!r.ok) {
+      this.send(client, { t: 'error', cmdId, reason: r.reason })
+      return
+    }
+    room.cmdIds.push(cmdId)
+    if (room.cmdIds.length > RECENT_CMDS) room.cmdIds.shift()
+    this.send(client, { t: 'ack', cmdId })
+    this.commit(room, r.workshop, r.fx)
+  }
+
+  private leave(client: Client): void {
+    const room = client.room
+    if (!room || client.deviceId === null) return
+    client.room = null
+    room.clients.delete(client)
+    this.commit(room, disconnectDevice(room.w, client.deviceId, this.now()), [])
+    if (room.clients.size === 0) this.emptied(room)
+  }
+
+  // --- room state ---
+
+  // A workshop from the store: nobody is connected to this instance yet.
+  private restore(code: string, w: Workshop): Room {
+    const room: Room = {
+      code,
+      w: { ...w, devices: w.devices.map((d) => ({ ...d, online: false })) },
+      clients: new Set(),
+      cmdIds: [],
+      persistTimer: null,
+      dropTimer: null,
+      savedVersion: w.version,
+      saving: Promise.resolve(),
+    }
+    this.rooms.set(code, room)
+    return room
+  }
+
+  private commit(room: Room, workshop: Workshop, fx: Fx[]): void {
+    room.w = workshop
+    const state = JSON.stringify({ t: 'state', now: this.now(), workshop } satisfies ServerMsg)
+    for (const c of room.clients) this.sendRaw(c, state)
+    if (fx.length > 0) {
+      const msg = JSON.stringify({ t: 'fx', fx } satisfies ServerMsg)
+      for (const c of room.clients) this.sendRaw(c, msg)
+    }
+    for (const f of fx) {
+      if (f.kind === 'inSleigh') this.world.addPacked(1)
+      else if (f.kind === 'takeoff') this.world.recordTakeoff({ country: workshop.country, showOnMap: workshop.settings.showOnMap })
+    }
+    this.schedulePersist(room)
+  }
+
+  private roleOf(room: Room, client: Client): Role | null {
+    return room.w.devices.find((d) => d.id === client.deviceId)?.role ?? null
+  }
+
+  private broadcastWorld(): void {
+    let msg: string | null = null
+    for (const room of this.rooms.values()) {
+      for (const c of room.clients) {
+        if (c.closed || this.roleOf(room, c) !== 'board') continue
+        msg ??= JSON.stringify({ t: 'world', world: this.world.view(this.openRooms()) } satisfies ServerMsg)
+        this.sendRaw(c, msg)
+      }
+    }
+  }
+
+  private schedulePersist(room: Room): void {
+    if (room.persistTimer) clearTimeout(room.persistTimer)
+    room.persistTimer = setTimeout(() => {
+      room.persistTimer = null
+      void this.persist(room)
+    }, PERSIST_DEBOUNCE_MS)
+  }
+
+  // Saves the current state unless that version is already saved. Resolves false if the write failed.
+  private persist(room: Room): Promise<boolean> {
+    if (room.persistTimer) clearTimeout(room.persistTimer)
+    room.persistTimer = null
+    const w = room.w
+    const job = room.saving.then(async () => {
+      if (w.version <= room.savedVersion) return true
+      try {
+        await this.store.put(w)
+        room.savedVersion = w.version
+        return true
+      } catch (err) {
+        console.error(`[hub] could not save ${room.code}`, err)
+        return false
+      }
+    })
+    room.saving = job.then(() => undefined)
+    return job
+  }
+
+  private emptied(room: Room): void {
+    void this.persist(room)
+    if (room.dropTimer) return
+    room.dropTimer = setTimeout(() => {
+      room.dropTimer = null
+      void this.run(room.code, async () => {
+        if (room.clients.size > 0 || this.rooms.get(room.code) !== room) return
+        if (await this.persist(room)) this.rooms.delete(room.code)
+        else this.emptied(room)
+      })
+    }, DROP_EMPTY_MS)
+  }
 }
