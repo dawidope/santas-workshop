@@ -8,7 +8,7 @@ import { Reindeer, SleighArt } from '../art/scene.tsx'
 import { playSound } from '../audio/sfx.ts'
 import { useT } from '../i18n/index.tsx'
 import '../styles/flight.css'
-import { flightMoment, flightPose, giftsDropped, type FlightMoment } from './flightMoment.ts'
+import { flightMoment, flightPose, flightRuns, giftsDropped, type FlightMoment } from './flightMoment.ts'
 import { countryName } from './LetterCard.tsx'
 
 interface Props {
@@ -181,9 +181,17 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
 
   useLayoutEffect(() => {
     let raf = 0
-    const draw = () => {
+    let slow: ReturnType<typeof setInterval> | null = null
+    const stop = () => {
+      cancelAnimationFrame(raf)
+      if (slow !== null) clearInterval(slow)
+      slow = null
+    }
+    /** Draws one instant; false once the flight is over and there is nothing left to draw. */
+    const draw = (): boolean => {
       const c = live.current
-      const m = flightMoment(c.flight, c.serverNow())
+      const now = c.serverNow()
+      const m = flightMoment(c.flight, now)
       const next = viewOf(m, c.stops, c.still)
       if (!sameView(next, c.view)) {
         c.view = next
@@ -194,8 +202,8 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
           doneFor.current = c.flight.round
           c.onDone?.()
         }
-        return
       }
+      if (!flightRuns(c.flight, now)) return false
       const el = root.current
       if (el) {
         const pose = flightPose(m, c.flight, c.still)
@@ -211,19 +219,18 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
         s.setProperty('--hills', ((pose.travelled * 0.024) % 160).toFixed(3))
         s.setProperty('--snow', ((pose.travelled * 0.07) % 160).toFixed(3))
       }
+      return true
     }
+    // After the landing nothing is scheduled any more; a new flight starts the loop again.
     const loop = () => {
-      draw()
-      raf = requestAnimationFrame(loop)
+      if (draw()) raf = requestAnimationFrame(loop)
+      else stop()
     }
-    loop()
     // A hidden tab stops animation frames; the interval still moves the phases on and reports the landing.
-    const slow = setInterval(draw, 250)
-    return () => {
-      cancelAnimationFrame(raf)
-      clearInterval(slow)
-    }
-  }, [])
+    slow = setInterval(() => { if (!draw()) stop() }, 250)
+    loop()
+    return stop
+  }, [flight.round, flight.startsAt, flight.endsAt])
 
   // One tick for each number of the countdown this screen shows.
   const ticking = view.phase === 'countdown' ? view.count : 0

@@ -63,16 +63,14 @@ export default function Board({ workshop, send, onFx, serverNow }: RoleScreenPro
   const live = useRef(workshop)
   live.current = workshop
   const [thanks, setThanks] = useState<Thanks[]>([])
-  const [swap, setSwap] = useState(false)
+  // Counts the landings: each one shows the nudge afresh.
+  const [swap, setSwap] = useState(0)
   useEffect(() => {
-    let swapTimer: ReturnType<typeof setTimeout> | null = null
-    const off = onFx((list) => {
+    return onFx((list) => {
       const fresh: Thanks[] = []
       for (const fx of list) {
         if (fx.kind === 'landed') {
-          setSwap(true)
-          if (swapTimer) clearTimeout(swapTimer)
-          swapTimer = setTimeout(() => setSwap(false), SWAP_MS)
+          setSwap((x) => Math.abs(x) + 1)
         } else if (fx.kind === 'thanked' && fx.letterId) {
           const one = thanksFor(fx.letterId, live.current)
           if (one) fresh.push(one)
@@ -80,13 +78,19 @@ export default function Board({ workshop, send, onFx, serverNow }: RoleScreenPro
       }
       if (fresh.length > 0) setThanks((q) => [...q, ...fresh.filter((f) => !q.some((x) => x.id === f.id))])
     })
-    return () => {
-      off()
-      if (swapTimer) clearTimeout(swapTimer)
-    }
   }, [onFx])
+  // Both clocks start only once the board is back in view (the state's `flight: null` can trail the fx),
+  // and each timer belongs to what it hides, so a re-subscription never strands it.
+  const landed = flight === null
+  const swapOn = swap > 0 && landed
+  useEffect(() => {
+    if (!swapOn) return
+    // A negative count is a landing whose nudge has been shown.
+    const timer = setTimeout(() => setSwap((x) => -Math.abs(x)), SWAP_MS)
+    return () => clearTimeout(timer)
+  }, [swapOn, swap])
   const bubble = thanks[0] ?? null
-  const bubbleId = bubble?.id ?? null
+  const bubbleId = landed ? bubble?.id ?? null : null
   useEffect(() => {
     if (bubbleId === null) return
     const timer = setTimeout(() => setThanks((q) => q.slice(1)), THANKS_MS)
@@ -126,7 +130,7 @@ export default function Board({ workshop, send, onFx, serverNow }: RoleScreenPro
             <Icon name="sleigh" size={40} />
             {t('sleigh.takeoff')}
           </button>
-        ) : swap && flight === null ? (
+        ) : swapOn ? (
           <p className="swap" role="status">
             <Icon name="swap" size={34} />
             {t('board.swap')}
@@ -135,7 +139,7 @@ export default function Board({ workshop, send, onFx, serverNow }: RoleScreenPro
       </div>
 
       <div className="thanks" aria-live="polite">
-        {bubble && flight === null && (
+        {bubble && landed && (
           <p key={bubble.id} className="thx">
             <span className="who">
               {bubble.avatar ? <Avatar id={bubble.avatar} size={96} /> : <Flag country={bubble.country ?? 'home'} width={96} />}

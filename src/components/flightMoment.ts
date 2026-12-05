@@ -26,6 +26,11 @@ export function flightMoment(flight: Flight, now: number): FlightMoment {
   return { phase: 'tail', q: Math.min(1, (elapsed - tailStart) / tailMs), elapsed }
 }
 
+/** Whether a screen still has anything to draw for this flight; once false, its loop and timers stop. */
+export function flightRuns(flight: Flight, now: number): boolean {
+  return flightMoment(flight, now).phase !== 'done'
+}
+
 /** When each gift of a stop leaves the sleigh, as a share of the stop; at most three are drawn. */
 export const DROP_AT = [0.22, 0.3, 0.38]
 export const DROP_LEN = 0.22

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { FLIGHT_STOP_MS, flightMs } from '../../shared/rules.ts'
 import type { Flight } from '../../shared/types.ts'
-import { flightMoment, flightPose, giftsDropped } from './flightMoment.ts'
+import { flightMoment, flightPose, flightRuns, giftsDropped } from './flightMoment.ts'
 
 const T = 1_000_000
 const flight: Flight = { round: 1, startsAt: T, endsAt: T + flightMs(2), stops: ['MX', 'home'] }
@@ -20,6 +20,16 @@ describe('flightMoment', () => {
     expect(flightMoment(flight, T + FLIGHT_STOP_MS * 1.5)).toMatchObject({ phase: 'stop', index: 1, p: 0.5 })
     expect(flightMoment(flight, T + FLIGHT_STOP_MS * 2 + 1000)).toMatchObject({ phase: 'tail', q: 0.5 })
     expect(flightMoment(flight, flight.endsAt)).toEqual({ phase: 'done' })
+  })
+})
+
+describe('flightRuns', () => {
+  it('is true from the countdown to the last instant of the tail, then false for good', () => {
+    expect(flightRuns(flight, T - 3000)).toBe(true)
+    expect(flightRuns(flight, T + FLIGHT_STOP_MS)).toBe(true)
+    expect(flightRuns(flight, flight.endsAt - 1)).toBe(true)
+    expect(flightRuns(flight, flight.endsAt)).toBe(false)
+    expect(flightRuns(flight, flight.endsAt + 60_000)).toBe(false)
   })
 })
 
