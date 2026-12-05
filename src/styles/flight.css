@@ -90,7 +90,7 @@
 
 /* A tall screen (the phone or tablet that pressed Take off): the same picture, stacked. */
 @media (max-aspect-ratio: 1/1) {
-  .sw-fl { --f: 1.5vw; --team-left: 2vw; --cruise: 13vh; --card-top: 42.5vh; --card-w: 90vw; }
+  .sw-fl { --f: min(1.5vw, .95vh); --team-left: 2vw; --cruise: 13vh; --card-top: 42.5vh; --card-w: 90vw; }
   .sw-fl .fl-route { right: 0; left: 0; justify-content: center; }
   .sw-fl .fl-moon { display: none; }
   .sw-fl .fl-count { top: 12vh; }

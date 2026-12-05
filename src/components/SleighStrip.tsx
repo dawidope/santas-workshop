@@ -4,6 +4,7 @@ import type { Workshop } from '../../shared/types.ts'
 import { SleighArt } from '../art/scene.tsx'
 import { useT } from '../i18n/index.tsx'
 import type { RoleScreenProps } from '../screens/types.ts'
+import { markLocalTakeoff } from '../useLocalFlight.ts'
 import '../styles/sleighstrip.css'
 import Button from './Button.tsx'
 
@@ -27,6 +28,12 @@ export default function SleighStrip({ workshop, send }: { workshop: Workshop; se
     if (n > seen.current) setLoads((x) => x + 1)
     seen.current = n
   }, [n])
+
+  // Remember that this screen pressed the button: with no TV in the room it plays the flight itself.
+  const takeOff = () => {
+    markLocalTakeoff(workshop.round)
+    send({ type: 'takeOff' })
+  }
 
   const count = t('sleigh.count', { n, m })
   // With a TV on, the TV is the one that calls for the shout.
@@ -57,7 +64,7 @@ export default function SleighStrip({ workshop, send }: { workshop: Workshop; se
         )}
       </p>
       {n > 0 && (
-        <Button ink="yellow" icon="sleigh" className="go" disabled={flying} onClick={() => send({ type: 'takeOff' })}>
+        <Button ink="yellow" icon="sleigh" className="go" disabled={flying} onClick={takeOff}>
           {t('sleigh.takeoff')}
         </Button>
       )}

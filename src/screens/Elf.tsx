@@ -8,6 +8,7 @@ import { Reindeer } from '../art/scene.tsx'
 import { Toy } from '../art/toys.tsx'
 import Button from '../components/Button.tsx'
 import LetterCard, { senderOf } from '../components/LetterCard.tsx'
+import LocalFlight from '../components/LocalFlight.tsx'
 import SleighStrip from '../components/SleighStrip.tsx'
 import ToyTile from '../components/ToyTile.tsx'
 import { useT, type Key } from '../i18n/index.tsx'
@@ -138,7 +139,7 @@ function Bench({ letter, workshop, more, sleighFull, send }: {
 }
 
 /** The tablet: read the letter, find the real toys under the tree, stamp each one packed, load the sleigh. */
-export default function Elf({ workshop, deviceId, send, onFx }: RoleScreenProps) {
+export default function Elf({ workshop, deviceId, send, onFx, serverNow }: RoleScreenProps) {
   const t = useT()
   const { mine, free, others } = desk(workshop, deviceId)
   const sleighFull = workshop.letters.filter((l) => l.status === 'in_sleigh').length >= workshop.settings.sleighSize
@@ -186,6 +187,7 @@ export default function Elf({ workshop, deviceId, send, onFx }: RoleScreenProps)
       {body}
       {toast && <p className="sw-toast" role="status"><Icon name="sleigh" size={24} />{t('elf.sentToSleigh')}</p>}
       <SleighStrip workshop={workshop} send={send} />
+      <LocalFlight workshop={workshop} deviceId={deviceId} serverNow={serverNow} />
     </div>
   )
 }

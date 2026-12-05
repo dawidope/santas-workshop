@@ -137,6 +137,13 @@ export const en = {
   'santa.carrots': 'Carrots for the reindeer',
   'santa.thanks': 'Thank you!',
   'santa.nothing': 'Nothing to deliver yet',
+  'santa.toys': '{n} toys',
+  'santa.toysOne': '1 toy',
+  'santa.list': 'Gifts to deliver',
+  'santa.allDone': 'All gifts delivered!',
+  'santa.allDoneHint': 'Well done, Santa!',
+  'santa.loading': 'The elves are packing your sleigh',
+  'santa.ready': 'Your sleigh is ready, Santa!',
   'santa.greeting': '{name} says: {greeting}',
   // settings
   'settings.title': 'Settings',
