@@ -11,6 +11,10 @@ export function LangProvider({ lang, children }: { lang: Lang; children: ReactNo
   return <LangContext.Provider value={lang}>{children}</LangContext.Provider>
 }
 
+export function useLang(): Lang {
+  return useContext(LangContext)
+}
+
 export function useT(): (key: Key, vars?: Vars) => string {
   const lang = useContext(LangContext)
   return useCallback((key, vars) => t(lang, key, vars), [lang])

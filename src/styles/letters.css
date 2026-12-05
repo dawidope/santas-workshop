@@ -96,3 +96,8 @@
 .sw-flying .s.b { left: 57%; top: 40px; width: 4px; height: 4px; background: var(--white); }
 .sw-flying .s.c { left: 36%; top: 46px; width: 3px; height: 3px; background: var(--white); }
 @keyframes sw-glide { from { transform: translate(-5px, 2px) rotate(-5deg); } to { transform: translate(3px, -2px) rotate(-8deg); } }
+
+.sw-write .head .ask { grid-column: 1; display: flex; align-items: center; gap: 12px; margin-top: 5px; }
+.sw-write .head .ask p { margin-top: 0; }
+.sw-speaker { width: 64px; height: 64px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--blue); color: var(--white); box-shadow: var(--mis-s) var(--navy); }
+.sw-speaker:active { transform: translate(2px, 3px); box-shadow: 1px 1px 0 var(--navy); }

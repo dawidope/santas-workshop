@@ -11,6 +11,7 @@ import LetterTracker, { letterStage, lettersOf } from '../components/LetterTrack
 import ThanksPlate from '../components/ThanksPlate.tsx'
 import ToyTile from '../components/ToyTile.tsx'
 import { playSound } from '../audio/sfx.ts'
+import { EN_VOICE_LANG, canSpeak, speak } from '../audio/voice.ts'
 import { useT, type Key } from '../i18n/index.tsx'
 import '../styles/letters.css'
 import type { RoleScreenProps } from './types.ts'
@@ -167,12 +168,20 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
   }
 
   const full = picked.length >= MAX_TOYS
+  const speech = canSpeak()
   return (
     <div className="sw-write">
       {strip}
       <header className={mine.length > 0 ? 'head both' : 'head'}>
         <h1>{t('letters.dear')}</h1>
-        <p>{t('letters.pick')}</p>
+        <div className="ask">
+          <p>{t('letters.pick')}</p>
+          {speech && (
+            <button type="button" className="sw-speaker" aria-label={t('letters.hear')} onClick={() => speak(t('letters.pick'), EN_VOICE_LANG)}>
+              <Icon name="speak" size={30} />
+            </button>
+          )}
+        </div>
         {mine.length > 0 && (
           <button type="button" className="sw-chip back" onClick={() => setMode('track')}>
             <span className="sw-disc"><Icon name="mail" size={20} /></span>
@@ -184,7 +193,7 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
       <div className={full ? 'sw-cat full' : 'sw-cat'}>
         {TOYS.map(({ id }) => {
           const on = picked.includes(id)
-          return <ToyTile key={id} toy={id} label={t(`toy.${id}` as Key)} selected={on} stamp={on ? 'check' : null} onPress={() => toggle(id)} />
+          return <ToyTile key={id} toy={id} label={t(`toy.${id}` as Key)} selected={on} stamp={on ? 'check' : null} onPress={() => toggle(id)} onHold={speech ? () => speak(t(`toy.${id}` as Key), EN_VOICE_LANG) : undefined} />
         })}
       </div>
 

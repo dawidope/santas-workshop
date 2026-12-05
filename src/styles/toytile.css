@@ -17,3 +17,5 @@ button.sw-toy:active:not(:disabled) { transform: translate(2px, 3px) scale(.985)
 .sw-toy.lg { min-height: 178px; padding: 10px 8px 14px; gap: 3px; }
 .sw-toy.lg b { font-size: 20px; }
 .sw-toy.lg .sw-stampdot { width: 48px; height: 48px; }
+
+.sw-toy { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }

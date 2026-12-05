@@ -48,6 +48,7 @@ export const en = {
   // letters (phone)
   'letters.dear': 'Dear Santa,',
   'letters.pick': 'Pick up to 3 toys',
+  'letters.hear': 'Hear it',
   'letters.count': '{n} of 3 toys in your letter',
   'letters.send': 'Send to Santa',
   'letters.sent': 'Your letter is on its way!',
@@ -93,6 +94,8 @@ export const en = {
   'elf.ready': 'Ready for the sleigh',
   'elf.surprise': 'Surprise!',
   'elf.listen': 'Listen',
+  'speech.kid': '{name}, age {age}, from {country}. {name} wants: {toys}.',
+  'speech.person': 'A letter from {name}. {name} wants: {toys}.',
   'elf.pickLetter': 'Pick a letter to pack',
   'elf.noLetters': 'No letters yet. Wait for the bell!',
   'elf.letterFrom': 'Letter from {name}',

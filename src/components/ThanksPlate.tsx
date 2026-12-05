@@ -6,6 +6,7 @@ import { Icon } from '../art/icons.tsx'
 import { Reindeer } from '../art/scene.tsx'
 import { Toy } from '../art/toys.tsx'
 import { playSound } from '../audio/sfx.ts'
+import { EN_VOICE_LANG, canSpeak, speak } from '../audio/voice.ts'
 import { useT, type Key } from '../i18n/index.tsx'
 import '../styles/thanks.css'
 import Button from './Button.tsx'
@@ -94,7 +95,12 @@ export default function ThanksPlate({ letter, send, onClose }: Props) {
     if (waiting) return
     quiet()
     const off = thanksHint(letter, cookies, carrots)
-    if (off) { setHint(off); return }
+    if (off) {
+      setHint(off)
+      // Said only because the child just tapped Give; the same words are on the screen.
+      if (canSpeak()) { const n = hintNeeds(letter, off); speak(t(hintKey(off, n), { n }), EN_VOICE_LANG) }
+      return
+    }
     send({ type: 'thank', letterId: letter.id, cookies, carrots })
     setWaiting(true)
     // The plate closes when the letter comes back thanked. If it does not, the child may simply try again.

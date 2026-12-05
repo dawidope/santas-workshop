@@ -12,6 +12,7 @@ import LocalFlight from '../components/LocalFlight.tsx'
 import SleighStrip from '../components/SleighStrip.tsx'
 import ToyTile from '../components/ToyTile.tsx'
 import { useT, type Key } from '../i18n/index.tsx'
+import { useAfterFirstTap, useWakeLock } from '../useWakeLock.ts'
 import '../styles/elf.css'
 import type { RoleScreenProps } from './types.ts'
 
@@ -141,6 +142,7 @@ function Bench({ letter, workshop, more, sleighFull, send }: {
 /** The tablet: read the letter, find the real toys under the tree, stamp each one packed, load the sleigh. */
 export default function Elf({ workshop, deviceId, send, onFx, serverNow }: RoleScreenProps) {
   const t = useT()
+  useWakeLock(useAfterFirstTap())
   const { mine, free, others } = desk(workshop, deviceId)
   const sleighFull = workshop.letters.filter((l) => l.status === 'in_sleigh').length >= workshop.settings.sleighSize
 

@@ -3,7 +3,10 @@ import type { AvatarId, Lang, Letter, Workshop } from '../../shared/types.ts'
 import { Avatar } from '../art/avatars.tsx'
 import { INK } from '../art/defs.tsx'
 import { Flag } from '../art/flags.tsx'
-import { useT, type Key } from '../i18n/index.tsx'
+import { useLang, useT, type Key } from '../i18n/index.tsx'
+import { EN_VOICE_LANG, canSpeak, speakAll } from '../audio/voice.ts'
+import Button from './Button.tsx'
+import { letterSpeech } from './letterSpeech.ts'
 import { countryName } from './worldLines.ts'
 import '../styles/lettercard.css'
 
@@ -37,7 +40,15 @@ function Wave() {
 /** The letter as the elf reads it: who it is from, where they live and how they say Merry Christmas. */
 export default function LetterCard({ letter, workshop }: { letter: Letter; workshop: Workshop }) {
   const t = useT()
+  const lang = useLang()
   const from = senderOf(letter, workshop)
+  // Speech starts only from this tap. The greeting is skipped when the device has no voice for it.
+  const listen = canSpeak() && (
+    <Button ink="blue" icon="speak" className="listen" onClick={() => {
+      const s = letterSpeech(letter, workshop, t, lang)
+      speakAll([{ text: s.text, lang: EN_VOICE_LANG }, ...(s.greeting ? [{ ...s.greeting, optional: true }] : [])])
+    }}>{t('elf.listen')}</Button>
+  )
 
   if (from.kind === 'person') {
     return (
@@ -51,6 +62,7 @@ export default function LetterCard({ letter, workshop }: { letter: Letter; works
         <div className="say">
           <p className="greet">{t('letters.dear')}</p>
         </div>
+        {listen}
       </article>
     )
   }
@@ -69,6 +81,7 @@ export default function LetterCard({ letter, workshop }: { letter: Letter; works
           <p className="tr">{t('letter.xmasIn', { language: t(`language.${from.language}` as Key) })}</p>
         )}
       </div>
+      {listen}
     </article>
   )
 }
