@@ -7,12 +7,14 @@ Vite + React SPA, Netlify Server (Hono, WebSockets), Netlify Blobs.
 
 ```
 npm install
-npm run dev     # netlify dev --port 8892 (app + server + local Blobs)
+npm run dev     # netlify dev --port 8893 (Netlify Server + local Blobs sandbox, Vite started on 5174)
 npm test        # vitest run
 npm run build   # tsc -b && vite build
 ```
 
-Ports: Netlify dev on 8892, Vite on 5174 (8888 is taken by Docker/WSL on the dev machine).
+Open **http://localhost:5174** (Vite), not 8893. `netlify dev` (CLI 27) sends every path that is not a static file in `dist` to the Netlify Server handler, so on 8893 the UI and deep links (`/w/PINE-42`, `/demo`, `/lab`) return the server's 404. Vite serves the SPA and its fallback for deep links on 5174, and `vite.config.ts` proxies `/api` and `/ws` (WebSockets included) to the real server on 8893 (override with `NETLIFY_DEV_URL`). The production rewrites in `netlify.toml` are unaffected.
+
+Ports: 8888 and 8892 are held by Docker/WSL on the dev machine, hence `--port 8893`; Vite uses 5174.
 
 ## Deploy rule
 
