@@ -1,0 +1,170 @@
+import type { ClientMsg, Command, ServerMsg } from '../../shared/protocol.ts'
+
+export type ConnStatus = 'connecting' | 'open' | 'offline' | 'not_found' | 'replaced'
+export interface WebSocketLike {
+  readyState: number
+  send(d: string): void
+  close(): void
+  onopen: (() => void) | null
+  onmessage: ((e: { data: string }) => void) | null
+  onclose: ((e: { code: number }) => void) | null
+}
+export interface SocketOpts {
+  url: string
+  hello: () => ClientMsg
+  onMessage: (m: ServerMsg) => void
+  onStatus: (s: ConnStatus) => void
+  create?: (url: string) => WebSocketLike
+  /** Asks the server about the workshop after a socket died without any state; resolves to an HTTP status (0 = network error). */
+  probe?: () => Promise<number>
+}
+
+const BACKOFF = [500, 1000, 2000, 4000, 8000]
+const MAX_QUEUE = 20
+
+export function newCmdId(): string {
+  const c = globalThis.crypto
+  return typeof c?.randomUUID === 'function' ? c.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)
+}
+
+/** Default probe: ask the REST endpoint about the code in the socket URL. */
+export function defaultProbe(url: string): () => Promise<number> {
+  return async () => {
+    const code = url.slice(url.lastIndexOf('/') + 1)
+    try {
+      return (await fetch('/api/workshops/' + code)).status
+    } catch {
+      return 0
+    }
+  }
+}
+
+export class WorkshopSocket {
+  private opts: SocketOpts
+  private ws: WebSocketLike | null = null
+  private queue: { cmdId: string; data: string }[] = []
+  private attempt = 0
+  private timer: ReturnType<typeof setTimeout> | null = null
+  private closed = false
+  private opened = false
+  private gotState = false
+  private gen = 0
+  private lastStatus: ConnStatus | null = null
+
+  constructor(opts: SocketOpts) {
+    this.opts = opts
+    this.setStatus('connecting')
+    this.connect()
+  }
+
+  send(cmd: Command): string {
+    const cmdId = newCmdId()
+    const data = JSON.stringify({ t: 'cmd', cmdId, cmd } satisfies ClientMsg)
+    if (this.ws && this.opened) this.ws.send(data)
+    else {
+      this.queue.push({ cmdId, data })
+      if (this.queue.length > MAX_QUEUE) this.queue.shift()
+    }
+    return cmdId
+  }
+
+  reconnectNow(): void {
+    if (this.closed || (this.ws && this.opened)) return
+    this.clearTimer()
+    this.gen++
+    this.detach()
+    if (this.lastStatus === 'not_found' || this.lastStatus === 'replaced') return
+    this.attempt = 0
+    this.setStatus('connecting')
+    this.connect()
+  }
+
+  close(): void {
+    this.closed = true
+    this.gen++
+    this.clearTimer()
+    this.detach()
+  }
+
+  private setStatus(s: ConnStatus) {
+    this.lastStatus = s
+    this.opts.onStatus(s)
+  }
+
+  private clearTimer() {
+    if (this.timer) clearTimeout(this.timer)
+    this.timer = null
+  }
+
+  private detach() {
+    const ws = this.ws
+    this.ws = null
+    this.opened = false
+    if (!ws) return
+    ws.onopen = ws.onmessage = ws.onclose = null
+    try { ws.close() } catch { /* already closed */ }
+  }
+
+  private connect() {
+    if (this.closed) return
+    const ws = (this.opts.create ?? ((u) => new WebSocket(u) as unknown as WebSocketLike))(this.opts.url)
+    this.ws = ws
+    this.opened = false
+    this.gotState = false
+    ws.onopen = () => {
+      this.opened = true
+      ws.send(JSON.stringify(this.opts.hello()))
+      const q = this.queue
+      this.queue = []
+      for (const c of q) ws.send(c.data)
+      this.setStatus('open')
+    }
+    ws.onmessage = (e) => {
+      let m: ServerMsg
+      try { m = JSON.parse(e.data) } catch { return }
+      if (m.t === 'state') {
+        this.gotState = true
+        this.attempt = 0
+      }
+      this.opts.onMessage(m)
+    }
+    ws.onclose = (e) => this.onClosed(ws, e.code)
+  }
+
+  private onClosed(ws: WebSocketLike, code: number) {
+    if (ws !== this.ws || this.closed) return
+    const hadState = this.gotState
+    this.detach()
+    if (code === 4004) return this.setStatus('not_found')
+    if (code === 4001) return this.setStatus('replaced')
+    if (code === 1012) {
+      this.setStatus('connecting')
+      return this.connect()
+    }
+    this.setStatus('offline')
+    if (hadState) return this.retryAfter(this.nextDelay())
+    const gen = ++this.gen
+    const probe = this.opts.probe ?? defaultProbe(this.opts.url)
+    probe().catch(() => 0).then((status) => {
+      if (gen !== this.gen || this.closed) return
+      if (status === 404 || status === 400) return this.setStatus('not_found')
+      if (status === 429) {
+        this.attempt = BACKOFF.length
+        return this.retryAfter(BACKOFF[BACKOFF.length - 1])
+      }
+      this.retryAfter(this.nextDelay())
+    })
+  }
+
+  private nextDelay(): number {
+    return BACKOFF[Math.min(this.attempt++, BACKOFF.length - 1)]
+  }
+
+  private retryAfter(ms: number) {
+    this.clearTimer()
+    this.timer = setTimeout(() => {
+      this.timer = null
+      this.connect()
+    }, ms)
+  }
+}

@@ -1,0 +1,83 @@
+export type SoundId = 'bell' | 'pop' | 'stamp' | 'jingle' | 'whoosh' | 'chime' | 'hohoho' | 'tick'
+
+let ctx: AudioContext | null = null
+let unlocked = false
+
+function getCtx(): AudioContext | null {
+  if (ctx) return ctx
+  const AC: typeof AudioContext | undefined =
+    typeof window === 'undefined' ? undefined : window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+  if (!AC) return null
+  try { ctx = new AC() } catch { return null }
+  return ctx
+}
+
+/** Call from the first tap: creates the context lazily and resumes it. */
+export function unlockAudio(): void {
+  const c = getCtx()
+  if (!c) return
+  unlocked = true
+  if (c.state === 'suspended') void c.resume().catch(() => {})
+}
+
+function tone(c: AudioContext, o: { f: number; at?: number; dur: number; type?: OscillatorType; gain?: number; f2?: number }) {
+  const t0 = c.currentTime + (o.at ?? 0)
+  const osc = c.createOscillator()
+  const g = c.createGain()
+  osc.type = o.type ?? 'sine'
+  osc.frequency.setValueAtTime(o.f, t0)
+  if (o.f2) osc.frequency.exponentialRampToValueAtTime(o.f2, t0 + o.dur)
+  const peak = o.gain ?? 0.2
+  g.gain.setValueAtTime(0.0001, t0)
+  g.gain.exponentialRampToValueAtTime(peak, t0 + 0.01)
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + o.dur)
+  osc.connect(g).connect(c.destination)
+  osc.start(t0)
+  osc.stop(t0 + o.dur + 0.02)
+}
+
+function noise(c: AudioContext, o: { at?: number; dur: number; f: number; f2?: number; q?: number; gain?: number; type?: BiquadFilterType }) {
+  const t0 = c.currentTime + (o.at ?? 0)
+  const len = Math.max(1, Math.floor(c.sampleRate * o.dur))
+  const buf = c.createBuffer(1, len, c.sampleRate)
+  const d = buf.getChannelData(0)
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1
+  const src = c.createBufferSource()
+  src.buffer = buf
+  const filter = c.createBiquadFilter()
+  filter.type = o.type ?? 'bandpass'
+  filter.Q.value = o.q ?? 1
+  filter.frequency.setValueAtTime(o.f, t0)
+  if (o.f2) filter.frequency.exponentialRampToValueAtTime(o.f2, t0 + o.dur)
+  const g = c.createGain()
+  g.gain.setValueAtTime(0.0001, t0)
+  g.gain.exponentialRampToValueAtTime(o.gain ?? 0.2, t0 + o.dur * 0.2)
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + o.dur)
+  src.connect(filter).connect(g).connect(c.destination)
+  src.start(t0)
+}
+
+const SOUNDS: Record<SoundId, (c: AudioContext) => void> = {
+  bell: (c) => { tone(c, { f: 880, dur: 0.9 }); tone(c, { f: 1320, dur: 0.7, gain: 0.1 }) },
+  pop: (c) => noise(c, { dur: 0.12, f: 900, q: 4, gain: 0.3 }),
+  stamp: (c) => { tone(c, { f: 140, f2: 60, dur: 0.18, gain: 0.35 }); noise(c, { dur: 0.06, f: 400, gain: 0.15 }) },
+  jingle: (c) => [1760, 2093, 2637].forEach((f, i) => tone(c, { f, at: i * 0.14, dur: 0.5, gain: 0.12 })),
+  whoosh: (c) => noise(c, { dur: 1.1, f: 300, f2: 3000, q: 2, gain: 0.25 }),
+  chime: (c) => [523, 659, 784, 1047].forEach((f, i) => tone(c, { f, at: i * 0.12, dur: 0.6, gain: 0.14 })),
+  hohoho: (c) =>
+    [0, 0.35, 0.7].forEach((at) => {
+      tone(c, { f: 130, f2: 100, at, dur: 0.25, type: 'sawtooth', gain: 0.12 })
+      noise(c, { at, dur: 0.25, f: 500, q: 6, gain: 0.08 })
+    }),
+  tick: (c) => tone(c, { f: 1800, dur: 0.03, type: 'square', gain: 0.08 }),
+}
+
+export function playSound(id: SoundId): void {
+  if (!unlocked || !ctx) return
+  try {
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => {})
+    SOUNDS[id](ctx)
+  } catch {
+    /* audio is a nicety; never throw */
+  }
+}
