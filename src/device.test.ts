@@ -42,4 +42,11 @@ describe('device', () => {
     expect(lastWorkshop(s, 'd1')).toBe('FIR-11')
     expect(lastWorkshop(s, 'd2')).toBeNull()
   })
+  it('never throws from seat memory when storage throws', () => {
+    const boom = () => { throw new Error('x') }
+    const bad = { ...fakeStorage(), getItem: boom, setItem: boom } as Storage
+    expect(() => rememberSeat(bad, 'd1', 'PINE-42', { role: 'elf', personId: null })).not.toThrow()
+    expect(recallSeat(bad, 'd1', 'PINE-42')).toBeNull()
+    expect(lastWorkshop(bad, 'd1')).toBeNull()
+  })
 })

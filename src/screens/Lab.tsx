@@ -1,24 +1,18 @@
-import '@fontsource/bagel-fat-one/latin-400.css'
-import '@fontsource/jost/500.css'
-import '@fontsource/jost/600.css'
 import { KIDS } from '../../shared/kids.ts'
 import { AVATAR_IDS, Avatar } from '../art/avatars.tsx'
-import { ArtDefs, INK } from '../art/defs.tsx'
+import { INK } from '../art/defs.tsx'
 import { Flag } from '../art/flags.tsx'
 import { ICON_NAMES, Icon } from '../art/icons.tsx'
 import { NightSky, Reindeer, SleighArt } from '../art/scene.tsx'
 import { TOY_KINDS, Toy } from '../art/toys.tsx'
 
 // Developer gallery of every drawing, used to check the art by eye. Not part of the game.
-
-const GRAIN =
-  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .95 0 0 0 0 .94 0 0 0 0 .92 3.2 0 0 0 -1.75'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)'/%3E%3C/svg%3E\")"
+// Fonts, <ArtDefs/> and the print grain come from main.tsx and App.tsx.
 
 const CSS = `
 html,body{margin:0;background:${INK.paper}}
 .lab{position:relative;min-height:100vh;box-sizing:border-box;padding:22px 40px 36px;background:${INK.paper};color:${INK.navy};font:500 15px/1.3 'Jost',sans-serif}
 .lab *{box-sizing:border-box}
-.lab-grain{position:fixed;inset:0;pointer-events:none;z-index:9;opacity:.55;background-image:${GRAIN}}
 .lab-top{display:flex;align-items:flex-end;justify-content:space-between;gap:24px}
 .lab h1{font:400 46px/1 'Bagel Fat One',sans-serif;margin:0}
 .lab-top p{margin:6px 0 0;font-size:17px}
@@ -67,7 +61,6 @@ export default function Lab() {
   return (
     <div className="lab">
       <style>{CSS}</style>
-      <ArtDefs />
 
       <div className="lab-top">
         <div>
@@ -181,7 +174,6 @@ export default function Lab() {
         </div>
       </div>
 
-      <div className="lab-grain" />
     </div>
   )
 }

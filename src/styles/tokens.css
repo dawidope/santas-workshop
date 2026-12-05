@@ -1,0 +1,23 @@
+/* Direction A, "Trzy farby": three inks, their overprints and the paper. Nothing else is printed. */
+:root {
+  --blue: #2A6FDB;
+  --pink: #FF5D8F;
+  --yel: #FFCB3D;
+  --paper: #F1F0EA;
+  --red: #FF4A22; /* pink over yellow */
+  --green: #2A5834; /* blue over yellow */
+  --navy: #2A287B; /* blue over pink; the text colour */
+  --tint: #D6E4F8; /* blue at 20% */
+  --white: #FBFBF8;
+
+  --disp: 'Bagel Fat One', 'Jost', sans-serif;
+  --text: 'Jost', system-ui, sans-serif;
+
+  --tap: 64px; /* smallest touch target on phones and tablets */
+  --mis: 5px 6px 0; /* the misregistered second plate under buttons and cards */
+  --mis-s: 3px 4px 0;
+  --r-card: 20px;
+  --pad: clamp(16px, 4.4vw, 28px);
+
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .95 0 0 0 0 .94 0 0 0 0 .92 3.2 0 0 0 -1.75'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)'/%3E%3C/svg%3E");
+}

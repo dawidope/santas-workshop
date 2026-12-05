@@ -22,15 +22,18 @@ export function getDeviceId(search: string, storage: Storage): string {
   return id
 }
 
+/** Storage may throw (private mode, blocked cookies, full quota): a seat that cannot be saved is simply forgotten. */
 export function rememberSeat(storage: Storage, deviceId: string, code: string, seat: Seat): void {
-  storage.setItem(`sw:seat:${deviceId}:${code}`, JSON.stringify(seat))
-  storage.setItem(`sw:last:${deviceId}`, code)
+  try {
+    storage.setItem(`sw:seat:${deviceId}:${code}`, JSON.stringify(seat))
+    storage.setItem(`sw:last:${deviceId}`, code)
+  } catch { /* nothing to remember with */ }
 }
 
 export function recallSeat(storage: Storage, deviceId: string, code: string): Seat | null {
-  const raw = storage.getItem(`sw:seat:${deviceId}:${code}`)
-  if (!raw) return null
   try {
+    const raw = storage.getItem(`sw:seat:${deviceId}:${code}`)
+    if (!raw) return null
     const s = JSON.parse(raw)
     return { role: s.role ?? null, personId: s.personId ?? null }
   } catch {
@@ -39,5 +42,28 @@ export function recallSeat(storage: Storage, deviceId: string, code: string): Se
 }
 
 export function lastWorkshop(storage: Storage, deviceId: string): string | null {
-  return storage.getItem(`sw:last:${deviceId}`)
+  try {
+    return storage.getItem(`sw:last:${deviceId}`)
+  } catch {
+    return null
+  }
+}
+
+const memory = new Map<string, string>()
+const memoryStorage: Storage = {
+  getItem: (k) => memory.get(k) ?? null,
+  setItem: (k, v) => void memory.set(k, String(v)),
+  removeItem: (k) => void memory.delete(k),
+  clear: () => memory.clear(),
+  key: (i) => [...memory.keys()][i] ?? null,
+  get length() { return memory.size },
+}
+
+/** localStorage, or a per-tab stand-in where even touching it throws (blocked site data). */
+export function deviceStorage(): Storage {
+  try {
+    return window.localStorage ?? memoryStorage
+  } catch {
+    return memoryStorage
+  }
 }

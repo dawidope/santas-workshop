@@ -1,0 +1,20 @@
+/** Opens a new private workshop and returns its code, or null when the server could not do it. */
+export async function openWorkshop(): Promise<string | null> {
+  try {
+    const res = await fetch('/api/workshops', { method: 'POST', signal: AbortSignal.timeout(10000) })
+    if (res.status !== 201) return null
+    const body = (await res.json()) as { code?: unknown }
+    return typeof body.code === 'string' ? body.code : null
+  } catch {
+    return null
+  }
+}
+
+/** HTTP status of the workshop lookup; 0 when the network failed. */
+export async function findWorkshop(code: string): Promise<number> {
+  try {
+    return (await fetch('/api/workshops/' + encodeURIComponent(code), { signal: AbortSignal.timeout(10000) })).status
+  } catch {
+    return 0
+  }
+}

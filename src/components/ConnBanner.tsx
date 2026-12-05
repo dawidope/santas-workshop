@@ -1,0 +1,97 @@
+import { useState } from 'react'
+import type { ErrorReason } from '../../shared/protocol.ts'
+import { INK } from '../art/defs.tsx'
+import { Icon } from '../art/icons.tsx'
+import { useT } from '../i18n/index.tsx'
+import { openWorkshop } from '../net/api.ts'
+import type { ConnStatus } from '../net/socket.ts'
+import { navigate } from '../router.ts'
+import Button from './Button.tsx'
+
+export type ConnBlock = 'melted' | 'replaced' | 'full'
+
+/** Which full-screen notice, if any, replaces the workshop. */
+export function connBlock(status: ConnStatus, lastError: ErrorReason | null, hasWorkshop: boolean): ConnBlock | null {
+  if (status === 'not_found') return 'melted'
+  if (status === 'replaced') return 'replaced'
+  if (lastError === 'full' && !hasWorkshop) return 'full'
+  return null
+}
+
+/** What is left of a snowman: a puddle, a hat, two coals and a carrot. */
+function MeltedArt() {
+  return (
+    <svg className="art" viewBox="0 0 300 170" aria-hidden="true" focusable="false">
+      <ellipse cx="150" cy="150" rx="128" ry="11" fill="url(#sw-htA)" opacity=".45" />
+      <path d="M22 126C22 104 58 98 84 100C96 78 130 70 156 84C176 70 214 76 222 100C252 96 280 108 278 128C276 148 236 152 150 152S22 150 22 126Z" fill={INK.tint} />
+      <path d="M70 124C70 100 104 84 146 84S222 98 222 122C222 138 190 142 146 142S70 140 70 124Z" fill={INK.white} />
+      <g transform="rotate(-14 118 62)">
+        <rect x="94" y="30" width="48" height="40" rx="5" fill={INK.navy} />
+        <rect x="82" y="64" width="72" height="11" rx="5.5" fill={INK.navy} />
+        <rect x="94" y="52" width="48" height="9" fill={INK.pink} />
+      </g>
+      <circle cx="128" cy="106" r="5" fill={INK.navy} />
+      <circle cx="160" cy="102" r="5" fill={INK.navy} />
+      <path d="M172 118L226 126L174 134Z" fill={INK.red} stroke={INK.red} strokeWidth="5" strokeLinejoin="round" />
+      <path d="M112 124Q126 133 142 126" fill="none" stroke={INK.navy} strokeWidth="4.5" strokeLinecap="round" />
+      <g fill={INK.yellow}>
+        <use href="#sw-starp" transform="translate(40 60) scale(1.3)" />
+        <use href="#sw-starp" transform="translate(252 44) scale(1)" />
+        <use href="#sw-starp" transform="translate(206 22) scale(.7)" />
+      </g>
+    </svg>
+  )
+}
+
+/** "This workshop has melted away", with a way straight into a new one. Also used for codes that cannot exist. */
+export function MeltedAway() {
+  const t = useT()
+  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const open = async () => {
+    setState('busy')
+    const code = await openWorkshop()
+    if (code) navigate(`/w/${code}`)
+    else setState('failed')
+  }
+  return (
+    <main className="sw-full">
+      <MeltedArt />
+      <h1>{t('conn.notFound')}</h1>
+      <p>{t('conn.notFound.hint')}</p>
+      {state === 'failed' && <p className="sw-note err" role="alert">{t('start.failed')}</p>}
+      <Button onClick={open} disabled={state === 'busy'}>
+        {state === 'busy' ? t('start.opening') : t('conn.openNew')}
+      </Button>
+      <Button ink="plain" onClick={() => navigate('/')}>{t('conn.home')}</Button>
+    </main>
+  )
+}
+
+export function ConnScreen({ kind }: { kind: ConnBlock }) {
+  const t = useT()
+  if (kind === 'melted') return <MeltedAway />
+  const replaced = kind === 'replaced'
+  return (
+    <main className="sw-full">
+      <span className="sw-disc" style={replaced ? undefined : { background: INK.pink }}>
+        <Icon name={replaced ? 'swap' : 'house'} size={46} />
+      </span>
+      <h1>{t(replaced ? 'conn.replaced' : 'conn.full')}</h1>
+      <p>{t(replaced ? 'conn.replaced.hint' : 'conn.full.hint')}</p>
+      <Button ink="blue" onClick={() => location.reload()}>{t(replaced ? 'conn.reconnect' : 'start.retry')}</Button>
+      <Button ink="plain" onClick={() => navigate('/')}>{t('conn.home')}</Button>
+    </main>
+  )
+}
+
+/** The quiet pill shown while the socket is finding its way back. */
+export default function ConnBanner({ status }: { status: ConnStatus }) {
+  const t = useT()
+  if (status !== 'connecting' && status !== 'offline') return null
+  return (
+    <div className="sw-pill" role="status">
+      <i />
+      {t(status === 'offline' ? 'conn.offline' : 'conn.connecting')}
+    </div>
+  )
+}
