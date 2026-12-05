@@ -1,0 +1,60 @@
+import { Hono } from 'hono'
+import { makeCode, normalizeCode } from '../shared/codes.ts'
+import { createWorkshop } from '../shared/reducer.ts'
+import { RateLimiter } from './ratelimit.ts'
+import type { SocketLike } from './hub.ts'
+import { loadLive } from './store.ts'
+import type { Store } from './store.ts'
+
+export interface AppDeps {
+  store: Store; now: () => number; random: () => number
+  ip: (req: Request) => string
+  geo: () => { country: string | null; lat: number | null; lon: number | null }
+  upgrade: (req: Request) => { socket: SocketLike; response: Response }
+  attach: (code: string, socket: SocketLike) => void
+}
+
+const snap5 = (n: number) => Math.round(n / 5) * 5
+
+export function createApp(deps: AppDeps): Hono {
+  const app = new Hono()
+  const creation = new RateLimiter(20, 3_600_000, deps.now)
+  const lookups = new RateLimiter(30, 600_000, deps.now)
+
+  async function create(req: Request, demo: boolean): Promise<Response> {
+    if (!creation.hit(deps.ip(req))) return Response.json({ error: 'rate' }, { status: 429 })
+    const now = deps.now()
+    for (let i = 0; i < 20; i++) {
+      const code = makeCode(deps.random)
+      if (await loadLive(deps.store, code, now)) continue
+      const { country, lat, lon } = deps.geo()
+      const homeSpot = typeof lat === 'number' && typeof lon === 'number' ? { lat: snap5(lat), lon: snap5(lon) } : null
+      await deps.store.put(createWorkshop({ code, demo, country, homeSpot, now }))
+      return Response.json({ code }, { status: 201 })
+    }
+    return Response.json({ error: 'busy' }, { status: 503 })
+  }
+
+  app.post('/api/workshops', (c) => create(c.req.raw, false))
+  app.post('/api/demo', (c) => create(c.req.raw, true))
+
+  app.get('/api/workshops/:code', async (c) => {
+    const code = normalizeCode(c.req.param('code'))
+    if (!code) return c.json({ error: 'bad_code' }, 400)
+    const w = await loadLive(deps.store, code, deps.now())
+    if (w) return c.json({ code: w.code, demo: w.demo })
+    if (!lookups.hit(deps.ip(c.req.raw))) return c.json({ error: 'rate' }, 429)
+    return c.json({ error: 'not_found' }, 404)
+  })
+
+  app.get('/api/health', async (c) => c.json({ ok: true, blobs: await deps.store.ping() }))
+
+  app.get('/ws/:code', (c) => {
+    if (c.req.header('upgrade')?.toLowerCase() !== 'websocket') return c.body(null, 426)
+    const { socket, response } = deps.upgrade(c.req.raw)
+    deps.attach(normalizeCode(c.req.param('code')) ?? '', socket)
+    return response
+  })
+
+  return app
+}
