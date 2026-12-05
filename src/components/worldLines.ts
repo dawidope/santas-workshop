@@ -21,7 +21,7 @@ export function countryName(lang: Lang, code: string): string {
 /** What the world bar has to say, in order. `now` is the server's clock, like `recent[].at`. */
 export function worldItems(world: WorldView, lang: Lang, now: number): WorldItem[] {
   const items: WorldItem[] = [{ kind: 'packed', text: t(lang, 'board.worldPacked', { n: world.packedToday }) }]
-  if (world.open !== null) items.push({ kind: 'open', text: t(lang, 'board.worldOpen', { n: world.open, m: world.countries ?? 0 }) })
+  if (world.open !== null) items.push({ kind: 'open', text: t(lang, world.countries === 1 ? 'board.worldOpenOne' : 'board.worldOpen', { n: world.open, m: world.countries ?? 0 }) })
   // Newest first: only the latest takeoff is news, an older one never comes back.
   const latest = world.recent[0]
   if (latest && now - latest.at < TAKEOFF_NEWS_MS) {

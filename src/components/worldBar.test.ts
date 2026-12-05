@@ -11,6 +11,11 @@ describe('worldLines', () => {
       .toEqual(['Gifts packed today in all workshops: 3', 'Workshops open right now: 14 in 6 countries', 'A sleigh just took off from Canada!'])
   })
 
+  it('says "1 country" when all the open workshops share one', () => {
+    expect(worldLines({ packedToday: 3, open: 2, countries: 1, recent: [] }, 'en', 0))
+      .toEqual(['Gifts packed today in all workshops: 3', 'Workshops open right now: 2 in 1 country'])
+  })
+
   it('hides takeoffs older than 2 minutes', () => {
     const world = { packedToday: 3, open: null, countries: null, recent: [{ country: 'CA', at: 60_000 }] }
     expect(worldLines(world, 'en', 60_000 + 119_999)).toHaveLength(2)

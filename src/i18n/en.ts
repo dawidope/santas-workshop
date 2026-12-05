@@ -123,6 +123,7 @@ export const en = {
   'board.packing': 'Packing',
   'board.worldPacked': 'Gifts packed today in all workshops: {n}',
   'board.worldOpen': 'Workshops open right now: {n} in {m} countries',
+  'board.worldOpenOne': 'Workshops open right now: {n} in 1 country',
   'board.tookOff': 'A sleigh just took off from {country}!',
   'board.kidLetter': 'A letter from {name} in {country}',
   'board.letters': '{n} letters tonight',
