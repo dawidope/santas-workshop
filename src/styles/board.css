@@ -1,0 +1,123 @@
+/* ---------- North Pole board (TV). One unit is 1% of a 16:9 screen's width, so 720p and 1080p match. ---------- */
+.sw-board { --u: min(1vw, 1.7778vh); position: absolute; inset: 0; overflow: hidden; color: var(--white); }
+.sw-board > .bg { position: absolute; inset: 0; }
+.sw-board :focus-visible { outline-color: var(--yel); }
+
+.sw-board > .head { position: absolute; left: calc(var(--u) * 4.2); top: calc(var(--u) * 3); }
+.sw-board > .head h1 { font-size: calc(var(--u) * 5.7); line-height: 1; }
+.sw-board > .head p { font: 600 calc(var(--u) * 2.15) / 1 var(--text); color: var(--yel); margin-top: calc(var(--u) * 1.1); }
+
+/* The sleigh stands on the snow of the scene, which sits at a fixed share of the height. */
+.sw-board > .sled { position: absolute; left: calc(var(--u) * 2.6); bottom: 11.4vh; width: calc(var(--u) * 40); }
+.sw-board > .sled > span { display: block; transform-origin: 50% 100%; }
+.sw-board > .sled .dip { animation: sw-board-dip .55s cubic-bezier(.3, 1.5, .6, 1); }
+@keyframes sw-board-dip {
+  0% { transform: translateY(0) scale(1); }
+  28% { transform: translateY(1.2%) scale(1.04, .92); }
+  62% { transform: translateY(-1.6%) scale(.985, 1.03); }
+  100% { transform: translateY(0) scale(1); }
+}
+.sw-board > .count { position: absolute; left: calc(var(--u) * 4.2); bottom: 6.6vh; color: var(--navy); font: 400 calc(var(--u) * 3.3) / 1 var(--disp); white-space: nowrap; }
+.sw-board > .world { position: absolute; left: 0; right: 0; bottom: 0; height: 6.2vh; }
+
+/* The sleigh is full: the news, the call, and one big round button beside the sleigh's nose. */
+.sw-board > .shout { position: absolute; left: calc(var(--u) * 4.2); top: calc(var(--u) * 15.2); max-width: calc(var(--u) * 54); font-family: var(--disp); line-height: 1.02; transform: rotate(-1.2deg); transform-origin: 0 50%; }
+.sw-board > .shout span { display: block; font-size: calc(var(--u) * 3.1); }
+.sw-board > .shout strong { display: block; font-weight: 400; font-size: calc(var(--u) * 4.5); color: var(--yel); margin-top: calc(var(--u) * .5); text-shadow: calc(var(--u) * .28) calc(var(--u) * .34) 0 var(--navy); }
+.sw-board > .spot { position: absolute; left: calc(var(--u) * 44.6); bottom: 13.5vh; width: calc(var(--u) * 14.6); height: calc(var(--u) * 14.6); }
+.sw-board .go, .sw-board .swap {
+  width: 100%; height: 100%; margin: 0; border-radius: 50%; display: grid; place-content: center; justify-items: center; gap: calc(var(--u) * .5);
+  font: 400 calc(var(--u) * 2.9) / .98 var(--disp); text-align: center; padding: 0 calc(var(--u) * 1.4) calc(var(--u) * .5);
+  box-shadow: calc(var(--u) * .5) calc(var(--u) * .6) 0 var(--navy);
+}
+.sw-board .go svg, .sw-board .swap svg { height: calc(var(--u) * 3.3); width: auto; }
+.sw-board .go { background: var(--yel); color: var(--navy); animation: sw-board-call 1.15s ease-in-out infinite; }
+.sw-board .go:active { animation: none; transform: translate(calc(var(--u) * .3), calc(var(--u) * .4)); box-shadow: calc(var(--u) * .2) calc(var(--u) * .2) 0 var(--navy); }
+@keyframes sw-board-call {
+  0%, 100% { transform: scale(1) rotate(0); box-shadow: calc(var(--u) * .5) calc(var(--u) * .6) 0 var(--navy), 0 0 0 0 rgba(255, 203, 61, .55); }
+  50% { transform: scale(1.07) rotate(-3deg); box-shadow: calc(var(--u) * .5) calc(var(--u) * .6) 0 var(--navy), 0 0 0 calc(var(--u) * 1.6) rgba(255, 203, 61, 0); }
+}
+.sw-board .swap { background: var(--pink); color: var(--white); transform: rotate(7deg); animation: sw-board-pop .4s cubic-bezier(.3, 1.6, .6, 1); }
+@keyframes sw-board-pop { from { transform: scale(.4) rotate(-12deg); opacity: 0; } }
+
+/* A thank-you from a child, spoken over the empty sleigh. */
+.sw-board > .thanks { position: absolute; left: calc(var(--u) * 9); bottom: calc(11.4vh + var(--u) * 17.5); width: calc(var(--u) * 37); }
+.sw-board .thx {
+  position: relative; display: grid; grid-template-columns: calc(var(--u) * 6.4) minmax(0, 1fr); gap: calc(var(--u) * .5) calc(var(--u) * 1.5); align-items: center;
+  background: var(--white); color: var(--navy); border-radius: calc(var(--u) * 2.2); padding: calc(var(--u) * 1.3) calc(var(--u) * 1.8) calc(var(--u) * 1.4) calc(var(--u) * 1.5);
+  transform: rotate(-1.6deg); transform-origin: 20% 100%; box-shadow: calc(var(--u) * .5) calc(var(--u) * .6) 0 rgba(42, 40, 123, .55);
+  animation: sw-board-say .42s cubic-bezier(.3, 1.5, .6, 1);
+}
+@keyframes sw-board-say { from { transform: scale(.5) rotate(-6deg); opacity: 0; } }
+.sw-board .thx::after { content: ''; position: absolute; left: calc(var(--u) * 6); bottom: calc(var(--u) * -1.9); width: calc(var(--u) * 3.2); height: calc(var(--u) * 2); background: var(--white); clip-path: polygon(0 0, 100% 0, 22% 100%); }
+.sw-board .thx .who { grid-row: 1 / 3; display: block; }
+.sw-board .thx .who svg { display: block; width: 100%; height: auto; }
+.sw-board .thx b { font: 400 calc(var(--u) * 2.5) / 1.06 var(--disp); text-wrap: balance; }
+.sw-board .thx .cookies { display: flex; gap: calc(var(--u) * .5); color: var(--red); }
+.sw-board .thx .cookies svg { height: calc(var(--u) * 3); width: auto; }
+
+/* ---------- Right column: how to join, then the letters ---------- */
+.sw-board > .side { position: absolute; right: calc(var(--u) * 2.8); top: calc(var(--u) * 2.6); bottom: 10.6vh; width: calc(var(--u) * 35.5); display: flex; flex-direction: column; gap: calc(var(--u) * 1.5); }
+.sw-board .join { flex: none; display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 1.6); }
+.sw-board .join p { display: grid; justify-items: start; gap: calc(var(--u) * .8); font: 500 calc(var(--u) * 1.9) / 1 var(--text); }
+.sw-board .join .sw-code { font-size: calc(var(--u) * 3.5); padding: calc(var(--u) * .8) calc(var(--u) * 1.6) calc(var(--u) * .95); transform: rotate(-1.5deg); box-shadow: calc(var(--u) * .35) calc(var(--u) * .4) 0 var(--navy); }
+.sw-board .join small { font: 600 calc(var(--u) * 1.55) / 1.1 var(--text); color: var(--yel); margin-top: calc(var(--u) * .3); }
+/* Above the print grain (z 90): specks on the modules can stop a phone camera reading the code. */
+.sw-board .qr { position: relative; z-index: 95; flex: none; width: calc(var(--u) * 10.4); background: var(--white); border-radius: calc(var(--u) * 1.3); transform: rotate(1.6deg); box-shadow: calc(var(--u) * .4) calc(var(--u) * .5) 0 rgba(42, 40, 123, .55); }
+
+.sw-board .tix { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: calc(var(--u) * 1.2); }
+.sw-board .tix.compact { gap: calc(var(--u) * 1); }
+.sw-board .tix-empty { display: flex; align-items: center; gap: calc(var(--u) * 1.4); border: calc(var(--u) * .32) dashed var(--white); border-radius: calc(var(--u) * 1.8); padding: calc(var(--u) * 2) calc(var(--u) * 2); font: 400 calc(var(--u) * 2.5) / 1.08 var(--disp); text-wrap: balance; }
+.sw-board .tix-empty svg { height: calc(var(--u) * 3.4); width: auto; }
+
+.sw-tk {
+  --rot: -1deg;
+  flex: none; display: grid; grid-template-columns: calc(var(--u) * 5.6) minmax(0, 1fr); column-gap: calc(var(--u) * 1.3); align-items: center;
+  background: var(--white); color: var(--navy); border-radius: calc(var(--u) * 1.7); padding: calc(var(--u) * .85) calc(var(--u) * 1.2) calc(var(--u) * .95);
+  transform: rotate(var(--rot)); box-shadow: calc(var(--u) * .5) calc(var(--u) * .6) 0 rgba(42, 40, 123, .55);
+  animation: sw-tk-in .34s cubic-bezier(.3, 1.4, .6, 1);
+}
+@keyframes sw-tk-in { from { transform: translateX(18%) rotate(3deg); opacity: 0; } }
+.sw-tk:nth-child(3n+2) { --rot: .8deg; }
+.sw-tk:nth-child(3n) { --rot: -.5deg; }
+.sw-tk .fl { grid-column: 1; grid-row: 1 / 3; display: block; }
+.sw-tk .fl svg { display: block; width: 100%; height: auto; }
+.sw-tk b { grid-column: 2; grid-row: 1; font: 400 calc(var(--u) * 2.9) / 1.1 var(--disp); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sw-tk em { grid-column: 2; grid-row: 2; font: 500 calc(var(--u) * 1.6) / 1.2 var(--text); font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sw-tk .st {
+  grid-column: 1 / -1; grid-row: 3; margin-top: calc(var(--u) * .65); height: calc(var(--u) * 3.2); border-radius: calc(var(--u) * 1);
+  display: flex; align-items: center; gap: calc(var(--u) * .9); padding: 0 calc(var(--u) * 1.2); font: 600 calc(var(--u) * 1.95) / 1 var(--text); white-space: nowrap;
+  background: var(--yel); color: var(--navy);
+}
+.sw-tk .st > svg { height: calc(var(--u) * 2.1); width: auto; }
+.sw-tk .st .w { padding-bottom: calc(var(--u) * .1); }
+.sw-tk.s-packing .st { background: var(--blue); color: var(--white); }
+.sw-tk.s-in_sleigh .st { background: var(--green); color: var(--white); }
+.sw-tk.s-flying .st { background: var(--pink); color: var(--navy); }
+.sw-tk.s-waiting .st { background: var(--navy); color: var(--white); }
+.sw-tk.s-delivered .st { background: var(--tint); color: var(--navy); }
+.sw-tk .pips { margin-left: auto; display: flex; gap: calc(var(--u) * .5); }
+.sw-tk .pips i { width: calc(var(--u) * 1.6); height: calc(var(--u) * 1.6); border-radius: calc(var(--u) * .4); border: calc(var(--u) * .22) solid var(--white); }
+.sw-tk .pips i.on { background: var(--yel); border-color: var(--yel); }
+.sw-tk .end { margin-left: auto; }
+.sw-tk .end svg { display: block; height: calc(var(--u) * 1.9); width: auto; }
+
+/* Four or five letters: the status moves up beside the name. */
+.sw-tk.compact { grid-template-columns: calc(var(--u) * 4.5) minmax(0, 1fr) auto; column-gap: calc(var(--u) * 1.1); padding: calc(var(--u) * .65) calc(var(--u) * 1) calc(var(--u) * .7); border-radius: calc(var(--u) * 1.4); }
+.sw-tk.compact b { font-size: calc(var(--u) * 2.6); }
+.sw-tk.compact em { grid-column: 2 / -1; font-size: calc(var(--u) * 1.45); }
+.sw-tk.compact .st { grid-column: 3; grid-row: 1; margin: 0; height: calc(var(--u) * 2.7); border-radius: 99px; padding: 0 calc(var(--u) * 1) 0 calc(var(--u) * .8); gap: calc(var(--u) * .6); font-size: calc(var(--u) * 1.5); }
+.sw-tk.compact .st > svg { height: calc(var(--u) * 1.6); }
+.sw-tk.compact .pips, .sw-tk.compact .end { display: none; }
+
+/* ---------- The shell's own pieces, moved for the TV picture ---------- */
+/* The elf banner hangs under the title, clear of the sleigh count and of the world bar's strip. */
+.sw-shell .sw-needs.tv {
+  --u: min(1vw, 1.7778vh);
+  left: calc(var(--u) * 4.2); top: calc(var(--u) * 15.4); bottom: auto; transform: rotate(-.8deg); transform-origin: 0 50%;
+  gap: calc(var(--u) * 1.1); padding: calc(var(--u) * 1) calc(var(--u) * 2.2) calc(var(--u) * 1.05) calc(var(--u) * 1.2); border-radius: calc(var(--u) * 1.5);
+}
+.sw-shell .sw-needs.tv b { font-size: calc(var(--u) * 2.5); }
+.sw-shell .sw-needs.tv .sw-disc { width: calc(var(--u) * 3.6); height: calc(var(--u) * 3.6); }
+/* A full sleigh needs a shout, not an elf: the call for take-off takes the banner's place. */
+.sw-shell:has(.sw-board.full) .sw-needs.tv { display: none; }
