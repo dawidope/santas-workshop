@@ -2,7 +2,8 @@ import { useState } from 'react'
 import type { ErrorReason } from '../../shared/protocol.ts'
 import { INK } from '../art/defs.tsx'
 import { Icon } from '../art/icons.tsx'
-import { useT } from '../i18n/index.tsx'
+import { startInLang } from '../i18n/deviceLang.ts'
+import { useLang, useT } from '../i18n/index.tsx'
 import { openWorkshop } from '../net/api.ts'
 import type { ConnStatus } from '../net/socket.ts'
 import { navigate } from '../router.ts'
@@ -46,10 +47,12 @@ function MeltedArt() {
 /** "This workshop has melted away", with a way straight into a new one. Also used for codes that cannot exist. */
 export function MeltedAway() {
   const t = useT()
+  const lang = useLang()
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
   const open = async () => {
     setState('busy')
     const code = await openWorkshop()
+    if (code) startInLang(code, lang)
     if (code) navigate(`/w/${code}`)
     else setState('failed')
   }

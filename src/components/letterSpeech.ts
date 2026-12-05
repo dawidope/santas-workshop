@@ -1,11 +1,14 @@
 import { KIDS } from '../../shared/kids.ts'
 import type { Lang, Letter, Workshop } from '../../shared/types.ts'
+import { voiceLang } from '../audio/voice.ts'
 import type { Key, Vars } from '../i18n/t.ts'
 import { countryName } from './worldLines.ts'
 
 export interface LetterSpeech {
-  /** The letter in English: who wrote it and which toys they want. */
+  /** The letter in the workshop's language: who wrote it and which toys they want. */
   text: string
+  /** The voice for `text`: pl-PL in a Polish workshop, else English. */
+  lang: string
   /** The child's own greeting, to be said only if the device has a voice for it. */
   greeting: { text: string; lang: string } | null
 }
@@ -19,11 +22,12 @@ export function letterSpeech(letter: Letter, workshop: Workshop, t: (key: Key, v
     if (kid) {
       return {
         text: t('speech.kid', { name: kid.name, age: kid.age, country: countryName(lang, kid.country), toys }),
+        lang: voiceLang(lang),
         greeting: { text: kid.speak ?? kid.greeting, lang: kid.speechLang },
       }
     }
   }
   const from = letter.from
   const person = from.kind === 'person' ? workshop.people.find((p) => p.id === from.personId) : undefined
-  return { text: t('speech.person', { name: person?.name ?? '', toys }), greeting: null }
+  return { text: t('speech.person', { name: person?.name ?? '', toys }), lang: voiceLang(lang), greeting: null }
 }

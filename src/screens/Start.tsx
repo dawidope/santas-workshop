@@ -4,7 +4,8 @@ import { Icon } from '../art/icons.tsx'
 import { NightSky, Reindeer, SleighArt } from '../art/scene.tsx'
 import Button from '../components/Button.tsx'
 import { deviceStorage, getDeviceId, lastWorkshop } from '../device.ts'
-import { useT, type Key } from '../i18n/index.tsx'
+import { offerPolish, startInLang } from '../i18n/deviceLang.ts'
+import { chooseDeviceLang, useDeviceLang, useLang, useT, type Key } from '../i18n/index.tsx'
 import { findWorkshop, openWorkshop } from '../net/api.ts'
 import { navigate } from '../router.ts'
 
@@ -12,6 +13,8 @@ type Busy = 'open' | 'join' | null
 
 export default function Start() {
   const t = useT()
+  const lang = useLang()
+  const chosen = useDeviceLang()
   const [joining, setJoining] = useState(false)
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState<Busy>(null)
@@ -27,8 +30,11 @@ export default function Start() {
     setError(null)
     const made = await openWorkshop()
     setBusy(null)
-    if (made) navigate(`/w/${made}`)
-    else setError('start.failed')
+    if (made) {
+      // The new workshop starts in this page's language once it is connected.
+      startInLang(made, lang)
+      navigate(`/w/${made}`)
+    } else setError('start.failed')
   }
 
   const join = async (e: FormEvent) => {
@@ -48,6 +54,11 @@ export default function Start() {
       <div className="sw-cover sw-onsky">
         <div className="sky"><NightSky /></div>
         <h1>{t('start.title')}</h1>
+        {lang === 'pl' ? (
+          <button type="button" className="sw-langchip" lang="en" onClick={() => chooseDeviceLang('en')}><span>{t('start.langEn')}</span></button>
+        ) : offerPolish(navigator.language, chosen) ? (
+          <button type="button" className="sw-langchip" lang="pl" onClick={() => chooseDeviceLang('pl')}><span>{t('start.langPl')}</span></button>
+        ) : null}
         <div className="sw-team">
           <div className="sl"><SleighArt gifts={3} capacity={4} /></div>
           <div className="rd"><Reindeer /></div>

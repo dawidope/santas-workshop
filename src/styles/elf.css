@@ -27,6 +27,8 @@
 .sw-swap:active { background: var(--tint); transform: translate(1px, 2px); }
 .sw-swap span { font: 500 clamp(13px, 1.5vw, 15px)/1.15 var(--text); min-width: 0; }
 .sw-swap b { display: block; font: 400 clamp(17px, 2vw, 21px)/1.05 var(--disp); color: var(--blue); }
+/* "Niespodzianka!" is half again as long as "Surprise!": a size that still fits beside the gift. */
+.sw-swap b:lang(pl) { font-size: clamp(14px, 1.65vw, 19px); }
 
 .sw-bench .hint { display: flex; align-items: center; gap: 10px; margin: auto 0 14px; padding-top: 16px; font: 600 19px/1 var(--text); }
 .sw-bench .hint .sw-pips i { width: 20px; height: 20px; border-radius: 6px; border-width: 2.5px; transition: background-color .12s; }
@@ -102,6 +104,9 @@
   .sw-bench .sw-lcard .wave { display: none; }
   .sw-bench .sw-lcard .say { flex: 1 1 0; border-left: 3px dashed var(--tint); padding-left: 20px; }
   .sw-bench .sw-lcard .greet { font-size: clamp(25px, 4.6vw, 34px); }
+  /* "Posłuchaj" is wider than "Listen": a slimmer button and a wider name column keep the name whole. */
+  .sw-bench .sw-lcard .listen:lang(pl) { padding-inline: 18px; }
+  .sw-bench .sw-lcard .who:lang(pl) { flex-grow: 1.2; }
   .sw-bench .side .sw-stack { order: -1; align-self: flex-end; margin-bottom: -4px; }
   .sw-bench .hint { padding-top: 22px; }
 }

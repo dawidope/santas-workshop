@@ -8,7 +8,7 @@ import { MAP_H, MAP_W } from '../art/project.ts'
 import { Reindeer, SleighArt } from '../art/scene.tsx'
 import { WorldMap } from '../art/WorldMap.tsx'
 import { playSound } from '../audio/sfx.ts'
-import { useT } from '../i18n/index.tsx'
+import { useLang, useT } from '../i18n/index.tsx'
 import '../styles/flight.css'
 import { flightMoment, flightPose, flightRuns, giftsDropped, type FlightMoment } from './flightMoment.ts'
 import { flightSpot, legPath, POLE, spotOf, type Spot } from './flightPath.ts'
@@ -155,7 +155,7 @@ function RouteArt({ stops, index }: { stops: StopInfo[]; index: number }) {
  */
 export default function FlightOverlay({ flight, workshop, serverNow, onDone, background }: Props) {
   const t = useT()
-  const lang = workshop.settings.lang
+  const lang = useLang()
   const still = useReducedMotion()
   const stops = useMemo(() => stopsOf(flight, workshop), [flight, workshop])
   const spots = useMemo(() => stops.map((s) => s.spot), [stops])

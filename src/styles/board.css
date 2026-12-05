@@ -5,6 +5,8 @@
 
 .sw-board > .head { position: absolute; left: calc(var(--u) * 4.2); top: calc(var(--u) * 3); }
 .sw-board > .head h1 { font-size: calc(var(--u) * 5.7); line-height: 1; }
+/* "Biegun Północny" is half again as wide as "North Pole": a little smaller, so it ends before the moon. */
+.sw-board > .head h1:lang(pl) { font-size: calc(var(--u) * 5); }
 .sw-board > .head p { font: 600 calc(var(--u) * 2.15) / 1 var(--text); color: var(--yel); margin-top: calc(var(--u) * 1.1); }
 
 /* The sleigh stands on the snow of the scene, which sits at a fixed share of the height. */

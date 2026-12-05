@@ -3,9 +3,10 @@
 .sw-write .head { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 10px; padding: 2px var(--pad) 14px; }
 .sw-write .head h1 { font-size: clamp(38px, 10.6vw, 48px); grid-column: 1; }
 .sw-write .head p { font: 500 19px/1.2 var(--text); margin-top: 5px; grid-column: 1; }
-/* With letters to go back to, the title makes room for a full 64 px "My letters" button beside it. */
-.sw-write .head.both h1 { font-size: clamp(30px, 8.9vw, 48px); }
-.sw-write .head .back { grid-column: 2; grid-row: 1 / span 2; min-height: var(--tap); padding: 0 2px 0 6px; }
+/* With letters to go back to, a full 64 px "My letters" button sits beside the ask, and the title keeps the whole
+   width above them, so a longer greeting ("Drogi Mikołaju,") still reads on one line. */
+.sw-write .head.both h1 { font-size: clamp(30px, 8.9vw, 48px); grid-column: 1 / -1; }
+.sw-write .head .back { grid-column: 2; grid-row: 2; min-height: var(--tap); padding: 0 2px 0 6px; }
 
 .sw-cat { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 0 var(--pad) 18px; }
 .sw-cat .sw-toy:nth-child(even).on { transform: rotate(1.3deg); }

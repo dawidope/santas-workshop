@@ -3,7 +3,7 @@ import { normalizeCode } from '../shared/codes.ts'
 import { ArtDefs } from './art/defs.tsx'
 import { unlockAudio } from './audio/sfx.ts'
 import { MeltedAway } from './components/ConnBanner.tsx'
-import { LangProvider } from './i18n/index.tsx'
+import { LangProvider, useDeviceLang } from './i18n/index.tsx'
 import { usePath } from './router.ts'
 import Demo from './screens/Demo.tsx'
 import Lab from './screens/Lab.tsx'
@@ -27,6 +27,8 @@ function route(path: string): ReactNode {
 
 export default function App() {
   const path = usePath()
+  // Outside a workshop the device's own choice speaks, else English (the demo for judges included).
+  const lang = useDeviceLang() ?? 'en'
 
   // Browsers keep audio locked until the first touch.
   useEffect(() => {
@@ -36,8 +38,8 @@ export default function App() {
   }, [])
 
   return (
-    <LangProvider lang="en">
-      <div className="sw-app">
+    <LangProvider lang={lang}>
+      <div className="sw-app" lang={lang}>
         <ArtDefs />
         {route(path)}
         <div className="sw-grain" aria-hidden="true" />

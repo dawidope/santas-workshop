@@ -4,10 +4,19 @@
  * Nothing here touches `window` or `speechSynthesis` until a function is called.
  */
 
+import type { Lang } from '../../shared/types.ts'
+
 export interface VoiceLike { lang: string; name: string }
 
 /** The English the app falls back to when a device has no voice for a language. */
 export const EN_VOICE_LANG = 'en-US'
+
+const VOICE_LANG: Record<Lang, string> = { en: EN_VOICE_LANG, pl: 'pl-PL' }
+
+/** The voice for the screen's own words (toy names, prompts, letters): the workshop's language. */
+export function voiceLang(lang: Lang): string {
+  return VOICE_LANG[lang] ?? EN_VOICE_LANG
+}
 
 const VOICES_WAIT_MS = 1000
 const RATE = 0.95

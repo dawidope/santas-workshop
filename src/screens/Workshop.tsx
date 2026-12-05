@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Role } from '../../shared/types.ts'
+import type { Lang, Role } from '../../shared/types.ts'
 import { Reindeer } from '../art/scene.tsx'
 import { fxSound } from '../audio/fxSound.ts'
 import { playSound, setSoundSink } from '../audio/sfx.ts'
@@ -8,6 +8,7 @@ import NeedsElf from '../components/NeedsElf.tsx'
 import RoleBar from '../components/RoleBar.tsx'
 import SettingsSheet from '../components/SettingsSheet.tsx'
 import { deviceStorage, getDeviceId, recallSeat, rememberSeat, type Seat } from '../device.ts'
+import { forgetFresh, freshLang } from '../i18n/deviceLang.ts'
 import { LangProvider, useT } from '../i18n/index.tsx'
 import { useWorkshop } from '../net/useWorkshop.ts'
 import Board from './Board.tsx'
@@ -84,6 +85,16 @@ export default function Workshop({ code }: { code: string }) {
     rememberSeat(storage, deviceId, code, { role, personId })
   }, [known, role, personId, storage, deviceId, code])
 
+  // A workshop this device has just opened from a Polish start page starts in Polish, for every screen in it.
+  const [fresh] = useState<Lang | null>(() => freshLang(code))
+  const freshSent = useRef(false)
+  useEffect(() => {
+    if (!fresh || freshSent.current || !workshop || !known) return
+    freshSent.current = true
+    forgetFresh(code)
+    if (workshop.settings.lang !== fresh) send({ type: 'updateSettings', patch: { lang: fresh } })
+  }, [fresh, workshop, known, send, code])
+
   const offset = useRef(clockOffset)
   offset.current = clockOffset
   const serverNow = useCallback(() => Date.now() + offset.current, [])
@@ -125,7 +136,7 @@ export default function Workshop({ code }: { code: string }) {
 
   return (
     <LangProvider lang={workshop.settings.lang}>
-      <div className="sw-shell">
+      <div className="sw-shell" lang={workshop.settings.lang}>
         <RoleBar
           code={workshop.code} role={choosing ? null : role} person={person} frame={frame}
           onChangeRole={() => setPicking(true)}

@@ -13,6 +13,7 @@ describe('letterSpeech', () => {
     })
     const s = letterSpeech(w.letters[0], w, say, 'en')
     expect(s.text).toBe('Mateo, age 6, from Mexico. Mateo wants: Car, Teddy bear.')
+    expect(s.lang).toBe('en-US')
     expect(s.greeting).toEqual({ text: '¡Feliz Navidad!', lang: 'es-MX' })
   })
 
@@ -30,5 +31,16 @@ describe('letterSpeech', () => {
     const s = letterSpeech(letter, w, say, 'en')
     expect(s.text).toBe('A letter from Ania. Ania wants: Surprise.')
     expect(s.greeting).toBeNull()
+  })
+
+  it("reads a kid letter in Polish, with a Polish voice, in a Polish workshop; the greeting stays the kid's own", () => {
+    const w = kidLetter(base(), 'mateo', 'written', {
+      items: [{ toy: 'car', packed: false, surprise: false }, { toy: 'teddy', packed: false, surprise: false }],
+    })
+    const sayPl = (key: Parameters<typeof t>[1], vars?: Parameters<typeof t>[2]) => t('pl', key, vars)
+    const s = letterSpeech(w.letters[0], w, sayPl, 'pl')
+    expect(s.text).toBe('Mateo, 6 lat, Meksyk. Mateo chce: Autko, Miś.')
+    expect(s.lang).toBe('pl-PL')
+    expect(s.greeting).toEqual({ text: '¡Feliz Navidad!', lang: 'es-MX' })
   })
 })

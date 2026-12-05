@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Command } from '../../shared/protocol.ts'
 import { SLEIGH_MAX, SLEIGH_MIN } from '../../shared/rules.ts'
-import type { Settings, WorldLetters } from '../../shared/types.ts'
+import type { Lang, Settings, WorldLetters } from '../../shared/types.ts'
 import { Icon } from '../art/icons.tsx'
-import { useT, type Key } from '../i18n/index.tsx'
+import { chooseDeviceLang, useT, type Key } from '../i18n/index.tsx'
 import Button from './Button.tsx'
 
 const WORLD: WorldLetters[] = ['off', 'few', 'many']
+const LANGS: Lang[] = ['en', 'pl']
 
 interface Props {
   settings: Settings
@@ -66,11 +67,14 @@ export default function SettingsSheet({ settings, send, onClose }: Props) {
 
         <div className="sw-set" role="group" aria-labelledby="sw-set-lang">
           <b id="sw-set-lang">{t('settings.language')}</b>
-          <div className="sw-seg one">
-            <button type="button" aria-pressed="true" onClick={() => patch({ lang: 'en' })}>
-              <Icon name="check" size={20} />
-              {t('settings.lang.en')}
-            </button>
+          <div className="sw-seg">
+            {LANGS.map((l) => (
+              // Every screen of the workshop switches; this device also starts its next workshop in it.
+              <button key={l} type="button" lang={l} aria-pressed={settings.lang === l} onClick={() => { patch({ lang: l }); chooseDeviceLang(l) }}>
+                {settings.lang === l && <Icon name="check" size={20} />}
+                {t(`settings.lang.${l}` as Key)}
+              </button>
+            ))}
           </div>
         </div>
 

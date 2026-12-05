@@ -6,8 +6,8 @@ import { Icon } from '../art/icons.tsx'
 import { Reindeer } from '../art/scene.tsx'
 import { Toy } from '../art/toys.tsx'
 import { playSound } from '../audio/sfx.ts'
-import { EN_VOICE_LANG, canSpeak, speak } from '../audio/voice.ts'
-import { useT, type Key } from '../i18n/index.tsx'
+import { canSpeak, speak, voiceLang } from '../audio/voice.ts'
+import { useLang, useT, type Key } from '../i18n/index.tsx'
 import '../styles/thanks.css'
 import Button from './Button.tsx'
 import { PLATE_MAX, hintKey, hintNeeds, plateKey, thanksHint } from './thanksHint.ts'
@@ -65,6 +65,7 @@ interface Props {
 /** The thank-you: a cookie on the plate for every toy, a carrot for every reindeer, then the plate goes to Santa. */
 export default function ThanksPlate({ letter, send, onClose }: Props) {
   const t = useT()
+  const lang = useLang()
   const [cookies, setCookies] = useState(0)
   const [carrots, setCarrots] = useState(0)
   const [hint, setHint] = useState<Key | null>(null)
@@ -98,7 +99,7 @@ export default function ThanksPlate({ letter, send, onClose }: Props) {
     if (off) {
       setHint(off)
       // Said only because the child just tapped Give; the same words are on the screen.
-      if (canSpeak()) { const n = hintNeeds(letter, off); speak(t(hintKey(off, n), { n }), EN_VOICE_LANG) }
+      if (canSpeak()) { const n = hintNeeds(letter, off); speak(t(hintKey(off, n), { n }), voiceLang(lang)) }
       return
     }
     send({ type: 'thank', letterId: letter.id, cookies, carrots })

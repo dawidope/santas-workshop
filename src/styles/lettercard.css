@@ -12,6 +12,9 @@
 .sw-lcard .home { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
 .sw-lcard .wave { display: block; width: 100%; height: 11px; margin: 18px 0 15px; flex: none; }
 .sw-lcard .greet { font: 400 clamp(30px, 15cqw, 40px)/1.05 var(--disp); color: var(--red); text-wrap: balance; overflow-wrap: anywhere; }
+/* "Drogi Mikołaju," is longer than "Dear Santa,": smaller, so it stays one line, as the English does. A kid's own
+   greeting carries its own lang and keeps the full size. */
+.sw-lcard .greet:lang(pl) { font-size: clamp(26px, 13cqw, 40px); }
 .sw-lcard .tr { margin-top: 8px; font-size: 18px; }
 
 .sw-lcard .listen { margin-top: 18px; }

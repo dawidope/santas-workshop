@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { t } from './t.ts'
+import { t, type Key } from './t.ts'
 import { en } from './en.ts'
+import { pl } from './pl.ts'
 import { KIDS } from '../../shared/kids.ts'
 
 const PINNED = [
@@ -15,9 +16,20 @@ const PINNED = [
   'Join this demo with your own phone', 'Open the North Pole board in a new tab',
 ]
 
+/** The placeholders of one text, each once, sorted. */
+const holes = (s: string) => [...new Set([...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort()
+const PLURAL = /^(.+)#(one|few|many)$/
+const PL = pl as Record<string, string>
+const EN = en as Record<string, string>
+
+/** The only Polish texts that may read exactly like the English ones. */
+const SAME_IN_BOTH = new Set([
+  'join.placeholder', 'santa.hoho', 'toy.robot', 'toy.puzzle', 'settings.lang.en', 'settings.lang.pl', 'start.langPl', 'start.langEn',
+])
+
 describe('i18n', () => {
   it('interpolates vars', () => expect(t('en', 'sleigh.count', { n: 3, m: 4 })).toBe('3 of 4 in the sleigh'))
-  it('falls back to en for pl', () => expect(t('pl', 'start.open')).toBe('Open a workshop'))
+  it('speaks Polish for pl', () => expect(t('pl', 'start.open')).toBe('Otwórz warsztat'))
   it('has every pinned spec phrase', () => {
     const values = new Set<string>(Object.values(en))
     for (const p of PINNED) expect(values.has(p), p).toBe(true)
@@ -26,5 +38,97 @@ describe('i18n', () => {
     for (const k of ['car', 'teddy', 'ball', 'doll', 'blocks', 'train', 'dino', 'plane', 'robot', 'book', 'puzzle', 'drum', 'surprise'])
       expect(en).toHaveProperty(`toy.${k}`)
     for (const kid of KIDS) expect(en).toHaveProperty(`language.${kid.language}`)
+  })
+})
+
+describe('pl dictionary', () => {
+  it('has every en key, all non-empty', () => {
+    for (const k of Object.keys(en)) {
+      expect(PL[k], k).toBeTypeOf('string')
+      expect(PL[k].trim(), k).not.toBe('')
+    }
+    for (const v of Object.values(PL)) expect(v.trim()).not.toBe('')
+  })
+
+  it('has no keys but the en keys and their plural forms', () => {
+    for (const k of Object.keys(PL)) {
+      if (k in EN) continue
+      const m = PLURAL.exec(k)
+      expect(m, k).not.toBeNull()
+      expect(EN, k).toHaveProperty([m![1]])
+    }
+  })
+
+  it('keeps every {var} placeholder of en', () => {
+    for (const k of Object.keys(en)) expect(holes(PL[k]), k).toEqual(holes(EN[k]))
+  })
+
+  it('keeps the placeholders of the base key in each plural form ({n} may be spelled out)', () => {
+    for (const k of Object.keys(PL)) {
+      const m = PLURAL.exec(k)
+      if (!m) continue
+      const base = holes(EN[m[1]])
+      const got = holes(PL[k])
+      const spelled = base.filter((h) => h !== 'n')
+      expect(got.join() === base.join() || got.join() === spelled.join(), `${k}: ${got} vs ${base}`).toBe(true)
+    }
+  })
+
+  it('translates every text but a few names', () => {
+    for (const k of Object.keys(en)) if (!SAME_IN_BOTH.has(k)) expect(PL[k], k).not.toBe(EN[k])
+  })
+
+  it('says every kid\'s age as "lat", the form for 5 to 21', () => {
+    const rules = new Intl.PluralRules('pl')
+    for (const kid of KIDS) expect(rules.select(kid.age), kid.id).toBe('many')
+  })
+})
+
+describe('t() plurals', () => {
+  const find = (n: number) => t('pl', 'elf.find', { n })
+  it('picks one, few or many by n in Polish', () => {
+    expect(find(1)).toBe('Znajdź 1 zabawkę pod choinką')
+    expect(find(2)).toBe('Znajdź 2 zabawki pod choinką')
+    expect(find(5)).toBe('Znajdź 5 zabawek pod choinką')
+    expect(find(22)).toBe('Znajdź 22 zabawki pod choinką')
+    expect(find(25)).toBe('Znajdź 25 zabawek pod choinką')
+  })
+
+  it('agrees the verb with the number, and keeps the other vars', () => {
+    expect(t('pl', 'elf.more', { n: 3 })).toBe('Czekają jeszcze 3 listy')
+    expect(t('pl', 'elf.more', { n: 12 })).toBe('Czeka jeszcze 12 listów')
+    expect(t('pl', 'santa.cookiesLeft', { name: 'Zosia', n: 2 })).toBe('Zosia zostawia Mikołajowi 2 ciasteczka!')
+    expect(t('pl', 'santa.cookiesLeft', { name: 'Zosia', n: 7 })).toBe('Zosia zostawia Mikołajowi 7 ciasteczek!')
+  })
+
+  it('counts the gifts in the sleigh size for every n', () => {
+    const gifts = (n: number) => t('pl', 'settings.gifts', { n })
+    expect([1, 2, 4, 5, 6, 22, 25].map(gifts)).toEqual([
+      '1 prezent', '2 prezenty', '4 prezenty', '5 prezentów', '6 prezentów', '22 prezenty', '25 prezentów',
+    ])
+  })
+
+  it('falls back to the plain key when there are no plural forms', () => {
+    expect(t('pl', 'sleigh.count', { n: 2, m: 4 })).toBe('2 z 4 w saniach')
+    expect(t('pl', 'sleigh.count', { n: 25, m: 25 })).toBe('25 z 25 w saniach')
+  })
+
+  it('picks a form only for a numeric n', () => {
+    expect(t('pl', 'elf.find', { n: '2' })).toBe('Znajdź 2 zabawek pod choinką')
+  })
+
+  it('leaves English alone, which keeps its own …One keys', () => {
+    expect(t('en', 'elf.find', { n: 2 })).toBe('Find 2 toys under the tree')
+    expect(t('en', 'elf.find', { n: 1 })).toBe('Find 1 toys under the tree')
+    expect(t('en', 'elf.findOne')).toBe('Find 1 toy under the tree')
+  })
+
+  it('gives every …One key a Polish singular', () => {
+    const one = Object.keys(en).filter((k) => /One(Cookie|Carrot|Each)?$/.test(k)) as Key[]
+    expect(one.length).toBeGreaterThan(10)
+    expect(t('pl', 'elf.findOne')).toBe('Znajdź 1 zabawkę pod choinką')
+    expect(t('pl', 'santa.cookiesLeftOne', { name: 'Zosia' })).toBe('Zosia zostawia Mikołajowi 1 ciasteczko!')
+    expect(t('pl', 'board.lettersOne')).toBe('1 list tej nocy')
+    for (const k of one) expect(t('pl', k, { n: 1, m: 1, name: 'Zosia' }), k).toMatch(/\b1\b/)
   })
 })

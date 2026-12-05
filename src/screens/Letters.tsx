@@ -11,8 +11,8 @@ import LetterTracker, { letterStage, lettersOf } from '../components/LetterTrack
 import ThanksPlate from '../components/ThanksPlate.tsx'
 import ToyTile from '../components/ToyTile.tsx'
 import { playSound } from '../audio/sfx.ts'
-import { EN_VOICE_LANG, canSpeak, speak } from '../audio/voice.ts'
-import { useT, type Key } from '../i18n/index.tsx'
+import { canSpeak, speak, voiceLang } from '../audio/voice.ts'
+import { useLang, useT, type Key } from '../i18n/index.tsx'
 import '../styles/letters.css'
 import type { RoleScreenProps } from './types.ts'
 
@@ -52,6 +52,7 @@ function FlyingStrip({ gifts, capacity }: { gifts: number; capacity: number }) {
 
 function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Person }) {
   const t = useT()
+  const voice = voiceLang(useLang())
   const mine = lettersOf(workshop, person.id)
   const [mode, setMode] = useState<'write' | 'fly' | 'track'>(() => (mine.length > 0 ? 'track' : 'write'))
   const [picked, setPicked] = useState<ToyId[]>([])
@@ -177,7 +178,7 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
         <div className="ask">
           <p>{t('letters.pick')}</p>
           {speech && (
-            <button type="button" className="sw-speaker" aria-label={t('letters.hear')} onClick={() => speak(t('letters.pick'), EN_VOICE_LANG)}>
+            <button type="button" className="sw-speaker" aria-label={t('letters.hear')} onClick={() => speak(t('letters.pick'), voice)}>
               <Icon name="speak" size={30} />
             </button>
           )}
@@ -193,7 +194,7 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
       <div className={full ? 'sw-cat full' : 'sw-cat'}>
         {TOYS.map(({ id }) => {
           const on = picked.includes(id)
-          return <ToyTile key={id} toy={id} label={t(`toy.${id}` as Key)} selected={on} stamp={on ? 'check' : null} onPress={() => toggle(id)} onHold={speech ? () => speak(t(`toy.${id}` as Key), EN_VOICE_LANG) : undefined} />
+          return <ToyTile key={id} toy={id} label={t(`toy.${id}` as Key)} selected={on} stamp={on ? 'check' : null} onPress={() => toggle(id)} onHold={speech ? () => speak(t(`toy.${id}` as Key), voice) : undefined} />
         })}
       </div>
 

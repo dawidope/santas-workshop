@@ -4,7 +4,7 @@ import { Avatar } from '../art/avatars.tsx'
 import { INK } from '../art/defs.tsx'
 import { Flag } from '../art/flags.tsx'
 import { useLang, useT, type Key } from '../i18n/index.tsx'
-import { EN_VOICE_LANG, canSpeak, speakAll } from '../audio/voice.ts'
+import { canSpeak, speakAll } from '../audio/voice.ts'
 import Button from './Button.tsx'
 import { letterSpeech } from './letterSpeech.ts'
 import { countryName } from './worldLines.ts'
@@ -46,7 +46,7 @@ export default function LetterCard({ letter, workshop }: { letter: Letter; works
   const listen = canSpeak() && (
     <Button ink="blue" icon="speak" className="listen" onClick={() => {
       const s = letterSpeech(letter, workshop, t, lang)
-      speakAll([{ text: s.text, lang: EN_VOICE_LANG }, ...(s.greeting ? [{ ...s.greeting, optional: true }] : [])])
+      speakAll([{ text: s.text, lang: s.lang }, ...(s.greeting ? [{ ...s.greeting, optional: true }] : [])])
     }}>{t('elf.listen')}</Button>
   )
 
@@ -72,7 +72,7 @@ export default function LetterCard({ letter, workshop }: { letter: Letter; works
       <div className="who">
         <Flag country={from.country} width={78} />
         <h2>{from.name}</h2>
-        <p>{t('letter.age', { n: from.age, country: countryName(workshop.settings.lang, from.country) })}</p>
+        <p>{t('letter.age', { n: from.age, country: countryName(lang, from.country) })}</p>
       </div>
       <Wave />
       <div className="say">

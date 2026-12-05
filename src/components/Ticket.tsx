@@ -1,7 +1,7 @@
 import type { Letter, Workshop } from '../../shared/types.ts'
 import { Flag } from '../art/flags.tsx'
 import { Icon, type IconName } from '../art/icons.tsx'
-import { useT } from '../i18n/index.tsx'
+import { useLang, useT } from '../i18n/index.tsx'
 import { countryName, senderOf } from './LetterCard.tsx'
 
 /** Where a letter is, as the whole room reads it from the TV. */
@@ -37,11 +37,12 @@ const ICON: Record<TicketState, IconName> = {
  */
 export default function Ticket({ letter, workshop, compact }: { letter: Letter; workshop: Workshop; compact?: boolean }) {
   const t = useT()
+  const lang = useLang()
   const state = ticketState(letter, workshop)
   if (!state) return null
   const from = senderOf(letter, workshop)
   const kid = from.kind === 'kid'
-  const place = kid ? countryName(workshop.settings.lang, from.country) : t('letter.home')
+  const place = kid ? countryName(lang, from.country) : t('letter.home')
   const greeting = kid ? from.greeting : t('board.homeGreeting')
   const packed = letter.items.filter((i) => i.packed).length
 

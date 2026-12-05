@@ -12,6 +12,9 @@ export const en = {
   'start.back': 'Back to {code}',
   'start.privacy': 'Names and letters stay on the screens in your workshop. The world sees only your country and how many gifts were packed, and you can switch that off in the settings.',
   'start.joinBack': 'Not now',
+  // offered on the start page; each language names itself
+  'start.langPl': 'Polski?',
+  'start.langEn': 'English',
   // join
   'join.title': 'Join with a code',
   'join.hint': 'Type the code from the North Pole board',
@@ -201,6 +204,7 @@ export const en = {
   'settings.off': 'Off',
   'settings.keep': 'Keep playing',
   'settings.lang.en': 'English',
+  'settings.lang.pl': 'Polski',
   // demo
   'demo.title': 'Santa\'s Workshop demo',
   'demo.joinPhone': 'Join this demo with your own phone',

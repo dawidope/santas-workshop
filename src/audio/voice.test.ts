@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { canSpeak, pickVoice, speak } from './voice.ts'
+import { canSpeak, pickVoice, speak, voiceLang } from './voice.ts'
 
 const vs = [{ lang: 'es-ES', name: 'A' }, { lang: 'es-MX', name: 'B' }, { lang: 'en-US', name: 'C' }]
 
@@ -50,5 +50,12 @@ describe('speak', () => {
     expect(calls).toEqual(['cancel', 'resume'])
     vi.runAllTimers()
     expect(calls).toEqual(['cancel', 'resume', 'speak:Hi'])
+  })
+})
+
+describe('voiceLang', () => {
+  it("says the screen's own words in Polish for a Polish workshop, else in English", () => {
+    expect(voiceLang('pl')).toBe('pl-PL')
+    expect(voiceLang('en')).toBe('en-US')
   })
 })
