@@ -6,12 +6,11 @@ import { isSoundId, playSound, SOUND_MESSAGE, unlockAudio } from '../audio/sfx.t
 import Button from '../components/Button.tsx'
 import Qr from '../components/Qr.tsx'
 import { useT, type Key } from '../i18n/index.tsx'
+import { demoLayout, type Box, type DemoLayout } from './demoLayout.ts'
 import { openDemo } from '../net/api.ts'
 import { navigate } from '../router.ts'
 
 type DeviceKind = 'phone' | 'tablet' | 'tv'
-interface Box { x: number; y: number; w: number; h: number }
-interface Placed extends Box { s: number }
 
 /** Native size of each screen and what it shows; drawn left to right in the order of the three steps. */
 const DEVICES: { kind: DeviceKind; w: number; h: number; role: string; label: Key; step: Key }[] = [
@@ -20,43 +19,7 @@ const DEVICES: { kind: DeviceKind; w: number; h: number; role: string; label: Ke
   { kind: 'tv', w: 1280, h: 720, role: 'board', label: 'demo.tv', step: 'demo.step3' },
 ]
 
-const NARROW = 900 // below this width three screens do not fit side by side
 const LOAD_MS = 8000
-/** The tablet's 64 px touch targets must stay at least 28 px after scaling. */
-const TABLET_MIN = 28 / 64
-
-/**
- * Places the three screens and the server band in a window of W x H. The page is drawn for
- * 1366 x 768 and `k` stretches its paddings and type; extra width goes to the tablet and the TV.
- */
-function layout(W: number, H: number) {
-  const k = Math.min(W / 1366, H / 768)
-  const pad = 28 * k
-  const gap = 28 * k
-  const cap = 58 * k // the step caption above each screen
-  const top = 76 * k + cap
-  const bottom = H - 30 * k
-
-  const ps = Math.min((bottom - top) / 844, 0.7 * k)
-  const phone: Placed = { x: pad, y: top, s: ps, w: 390 * ps, h: 844 * ps }
-
-  const rx = phone.x + phone.w + gap
-  const rw = W - pad - rx
-  const hmax = bottom - top - gap - 196 * k // the band below needs this much
-  const free = rw - gap
-  let ts = Math.min(Math.max(TABLET_MIN, free / (1024 + 1280 * (768 / 720)) ), hmax / 768)
-  const vs = Math.max(0.2, Math.min((free - 1024 * ts) / 1280, hmax / 720))
-  ts = Math.max(0.2, Math.min((free - 1280 * vs) / 1024, hmax / 768))
-  const tablet: Placed = { x: rx, y: top, s: ts, w: 1024 * ts, h: 768 * ts }
-  const tv: Placed = { x: W - pad - 1280 * vs, y: top, s: vs, w: 1280 * vs, h: 720 * vs }
-
-  const by = top + Math.max(tablet.h, tv.h) + gap * 1.25
-  const bandH = bottom - by
-  const ticketW = Math.min(bandH * 0.86, 210 * k)
-  const ticket: Box = { x: W - pad - ticketW, y: by, w: ticketW, h: bandH }
-  const plate: Box = { x: rx, y: by, w: ticket.x - gap - rx, h: Math.min(bandH, 178 * k) }
-  return { k, cap, phone, tablet, tv, plate, ticket }
-}
 
 function useWindowSize(): { W: number; H: number } {
   const [size, setSize] = useState(() => ({ W: window.innerWidth, H: window.innerHeight }))
@@ -135,10 +98,8 @@ function Fallback({ elfUrl, boardUrl }: { elfUrl: string; boardUrl: string }) {
 
 const px = (b: Box): CSSProperties => ({ left: b.x, top: b.y, width: b.w, height: b.h })
 
-function Stage({ code, urls, joinUrl, onLoaded }: { code: string; urls: Record<DeviceKind, string>; joinUrl: string; onLoaded: (kind: DeviceKind) => void }) {
+function Stage({ L, W, H, code, urls, joinUrl, onLoaded }: { L: DemoLayout; W: number; H: number; code: string; urls: Record<DeviceKind, string>; joinUrl: string; onLoaded: (kind: DeviceKind) => void }) {
   const t = useT()
-  const { W, H } = useWindowSize()
-  const L = layout(W, H)
   const { k, plate, ticket, phone, tablet, tv } = L
   const mid = (b: Box) => b.x + b.w / 2
   const wireY = plate.y + plate.h / 2
@@ -187,7 +148,7 @@ function Stage({ code, urls, joinUrl, onLoaded }: { code: string; urls: Record<D
         <p>{t('demo.serverDoes')}</p>
       </section>
 
-      <aside className="ticket" style={px(ticket)}>
+      <aside className={L.ticketRow ? 'ticket row' : 'ticket'} style={px(ticket)}>
         <Qr url={joinUrl} label={t('demo.joinPhone')} />
         <p>{t('demo.joinPhone')}</p>
       </aside>
@@ -202,9 +163,10 @@ export default function Demo() {
   const [ids] = useState(() => ({ phone: `demo-letters-${rnd6()}`, tablet: `demo-elf-${rnd6()}`, tv: `demo-board-${rnd6()}` }))
   const [stuck, setStuck] = useState(false)
   const loaded = useRef(new Set<DeviceKind>())
-  const { W } = useWindowSize()
+  const { W, H } = useWindowSize()
   const code = phase.at === 'live' ? phase.code : null
-  const narrow = W < NARROW
+  // Null when the window cannot hold three screens with touch targets a finger can still hit.
+  const L = demoLayout(W, H)
 
   // The TV frame cannot unlock its own audio (a tap reaches only the frames around it), so it sends its sounds here.
   useEffect(() => {
@@ -219,7 +181,7 @@ export default function Demo() {
   }, [])
 
   // Three frames get eight seconds; a missing one sends the judge to the single-screen version.
-  const framed = code !== null && !narrow && !stuck
+  const framed = code !== null && L !== null && !stuck
   useEffect(() => {
     if (!framed) return
     loaded.current = new Set()
@@ -240,7 +202,7 @@ export default function Demo() {
   if (phase.at === 'cover') return <Cover busy={phase.busy} error={phase.error} onStart={start} />
 
   const live = phase.code
-  if (!framed) {
+  if (!framed || !L) {
     // Alone in the window the elf plays its own sounds, and the board in its own tab plays them all.
     return <Fallback elfUrl={frameUrl(live, ids.tablet, 'elf', '')} boardUrl={frameUrl(live, ids.tv, 'board', '&sound=all')} />
   }
@@ -249,5 +211,5 @@ export default function Demo() {
     tablet: frameUrl(live, ids.tablet, 'elf', '&sound=off'),
     tv: frameUrl(live, ids.tv, 'board', '&sound=parent'),
   }
-  return <Stage code={live} urls={urls} joinUrl={`${location.origin}/w/${live}`} onLoaded={(kind) => loaded.current.add(kind)} />
+  return <Stage L={L} W={W} H={H} code={live} urls={urls} joinUrl={`${location.origin}/w/${live}`} onLoaded={(kind) => loaded.current.add(kind)} />
 }
