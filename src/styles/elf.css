@@ -4,7 +4,9 @@
    so the page never grows a scrollbar and the sleigh with "Take off!" stays where it is, whatever happens above.
    The box reaches the screen's edges, so stamps, tilts and second plates are not cut. */
 .sw-shell:has(> .sw-stage > .sw-elf) { height: 100vh; height: 100dvh; }
-.sw-elf > .sw-bench, .sw-elf > .sw-desk2 { margin: -8px calc(-1 * var(--pad)); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+/* A basis of 0 px, not the 0% of `flex: 1`: a percentage counts as "content" while the page works out its own
+   height, and a tall desk (two letters waiting on a short screen) then made the whole page a few px too tall. */
+.sw-elf > .sw-bench, .sw-elf > .sw-desk2 { flex: 1 1 0; margin: -8px calc(-1 * var(--pad)); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
 .sw-elf > .sw-bench::-webkit-scrollbar, .sw-elf > .sw-desk2::-webkit-scrollbar { display: none; }
 .sw-elf > .sw-bench { padding: 8px var(--pad); }
 .sw-elf > .sw-desk2 { padding: 12px var(--pad) 16px; justify-content: safe center; }
