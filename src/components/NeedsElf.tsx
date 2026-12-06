@@ -11,8 +11,8 @@ export function hasElf(w: Workshop): boolean {
 
 /**
  * Shown while no online device is the elf. The TV only announces it; other screens can step in.
- * On a phone the banner has a place of its own under the role bar that is always kept, banner or not:
- * an elf coming or going must not push the letter or Santa's sleigh down and up.
+ * On a phone an elf coming or going must not push the letter or Santa's sleigh down and up: a tall phone
+ * keeps a place for the banner under the role bar, a short one lays it over the top of the screen (base.css).
  */
 export default function NeedsElf({ workshop, tv, send }: { workshop: Workshop; tv: boolean; send: (cmd: Command) => string }) {
   const t = useT()
