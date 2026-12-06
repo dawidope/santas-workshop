@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import type { Command } from '../../shared/protocol.ts'
 import { SLEIGH_MAX, SLEIGH_MIN } from '../../shared/rules.ts'
 import type { Settings, WorldLetters } from '../../shared/types.ts'
@@ -6,6 +6,7 @@ import { Icon } from '../art/icons.tsx'
 import { useT, type Key } from '../i18n/index.tsx'
 import Button from './Button.tsx'
 import { FOCUSABLE, trapFocus } from './focusTrap.ts'
+import { gearHeld, sheetTapCloses } from './hold.ts'
 
 const WORLD: WorldLetters[] = ['off', 'few', 'many']
 
@@ -24,6 +25,31 @@ export default function SettingsSheet({ settings, send, onClose }: Props) {
   const [asking, setAsking] = useState(false)
   const sheet = useRef<HTMLDivElement>(null)
   const patch = (p: Partial<Settings>) => send({ type: 'updateSettings', patch: p })
+
+  // The sheet opens under the finger that is still holding the gear. The click that finger leaves behind when it
+  // lifts must not close the sheet (or press a button in it), so taps count only a moment after the sheet opened,
+  // and after that finger has gone. A mouse, the keyboard and Escape are never held back.
+  const armFrom = useRef(performance.now())
+  useEffect(() => {
+    if (!gearHeld()) return
+    const lift = () => {
+      armFrom.current = performance.now()
+      off()
+    }
+    const off = () => {
+      window.removeEventListener('pointerup', lift, true)
+      window.removeEventListener('pointercancel', lift, true)
+    }
+    window.addEventListener('pointerup', lift, true)
+    window.addEventListener('pointercancel', lift, true)
+    return off
+  }, [])
+  const guard = (e: MouseEvent) => {
+    const type = (e.nativeEvent as Partial<PointerEvent>).pointerType
+    if (sheetTapCloses(armFrom.current, performance.now(), type)) return
+    e.stopPropagation()
+    e.preventDefault()
+  }
 
   // Focus goes into the sheet when it opens and back to the gear when it closes.
   useEffect(() => {
@@ -55,7 +81,7 @@ export default function SettingsSheet({ settings, send, onClose }: Props) {
 
   const size = settings.sleighSize
   return (
-    <div className="sw-sheetwrap">
+    <div className="sw-sheetwrap" onClickCapture={guard}>
       <div className="sw-sheetback" onClick={onClose} />
       <div className="sw-sheet" role="dialog" aria-modal="true" aria-labelledby="sw-settings-title" tabIndex={-1} ref={sheet}>
         <header>

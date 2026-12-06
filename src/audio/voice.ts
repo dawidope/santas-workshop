@@ -1,6 +1,7 @@
 /**
- * Spoken words, from the browser's own voices. Always started by a tap, never on its own, and never through
- * the sound sink in `sfx.ts` (a demo frame with the sound off still lets a child press Listen).
+ * Spoken words, from the browser's own voices. Started by a tap, with one exception: the child's phone says that
+ * a gift has arrived (a browser that wants a tap first simply stays silent). Never through the sound sink in
+ * `sfx.ts` (a demo frame with the sound off still lets a child press Listen).
  * Nothing here touches `window` or `speechSynthesis` until a function is called.
  */
 
@@ -117,4 +118,20 @@ export function primeSpeech(): void {
 /** Says one text in `lang`. With no voice listed for `lang`, the engine is asked for `lang` anyway. */
 export function speak(text: string, lang: string): void {
   speakAll([{ text, lang }])
+}
+
+/**
+ * Says `text` right now in the screen's language: whatever was being said stops and this takes its place, inside
+ * the same tap. For words that follow a child's fingers (a toy's name on every pick), where a queue of old names
+ * would be worse than a clipped one. Rapid calls never stack: each one cancels the one before it.
+ */
+export function sayNow(text: string, lang: Lang): void {
+  if (!canSpeak()) return
+  const synth = globalThis.speechSynthesis
+  // Anything `speakAll` still has waiting (its gap after a cancel, a slow voice list) is now out of date.
+  latest += 1
+  synth.cancel()
+  synth.resume?.()
+  // The voices may not be listed yet; `say` then asks the engine for the language itself.
+  say(synth, synth.getVoices(), [{ text, lang: voiceLang(lang) }])
 }

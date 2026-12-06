@@ -8,6 +8,7 @@ import { fromDemo } from '../components/melted.ts'
 import NeedsElf from '../components/NeedsElf.tsx'
 import RoleBar from '../components/RoleBar.tsx'
 import SettingsSheet from '../components/SettingsSheet.tsx'
+import { giftWaiting } from '../components/trackerLetters.ts'
 import { deviceStorage, getDeviceId, recallSeat, rememberSeat, type Seat } from '../device.ts'
 import { screenLang } from '../i18n/deviceLang.ts'
 import { LangProvider, useDeviceLang, useLang, useT } from '../i18n/index.tsx'
@@ -137,7 +138,7 @@ export default function Workshop({ code }: { code: string }) {
 
   let screen
   if (choosing) screen = <RolePicker code={workshop.code} current={role} onPick={pick} onCancel={role ? () => setPicking(false) : undefined} />
-  else if (role === 'letters') screen = person ? <Letters {...props} /> : <People people={workshop.people} send={send} />
+  else if (role === 'letters') screen = person ? <Letters {...props} /> : <People people={workshop.people} send={send} gift={(id) => giftWaiting(workshop, id)} />
   else if (role === 'elf') screen = <Elf {...props} />
   else if (role === 'santa') screen = <Santa {...props} />
   else screen = <Board {...props} />
@@ -146,12 +147,12 @@ export default function Workshop({ code }: { code: string }) {
     <LangProvider lang={lang}>
       <div className="sw-shell" lang={lang}>
         <RoleBar
-          code={workshop.code} role={choosing ? null : role} person={person} frame={frame}
+          code={workshop.code} role={choosing ? null : role} person={person} frame={frame} gift={person !== null && giftWaiting(workshop, person.id)}
           onChangeRole={() => setPicking(true)}
           onChangePerson={() => send({ type: 'selectPerson', personId: null })}
           onSettings={() => setSettings(true)}
         />
-        {!choosing && role !== 'elf' && !(role === 'letters' && !person) && <NeedsElf workshop={workshop} tv={role === 'board'} send={send} />}
+        {!choosing && !(role === 'letters' && !person) && <NeedsElf workshop={workshop} role={role} frame={frame} send={send} />}
         <main className="sw-stage"><SteerContext.Provider value={steering}>{screen}</SteerContext.Provider></main>
         <ConnBanner status={status} />
         {settings && !frame && <SettingsSheet settings={workshop.settings} send={send} onClose={closeSettings} />}

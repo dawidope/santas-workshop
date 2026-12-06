@@ -6,6 +6,7 @@ import type { AvatarId, Person } from '../../shared/types.ts'
 import { Avatar } from '../art/avatars.tsx'
 import { Icon } from '../art/icons.tsx'
 import Button from '../components/Button.tsx'
+import { GiftDot } from '../components/GiftDot.tsx'
 import { useT, type Key } from '../i18n/index.tsx'
 import { personName } from '../i18n/personName.ts'
 import { usePending } from './pending.ts'
@@ -17,7 +18,14 @@ function newPersonId(): string {
 }
 
 /** "Who's writing?": pick a household member or add yourself with a name and one of eight animals. */
-export default function People({ people, send }: { people: Person[]; send: (cmd: Command) => string }) {
+interface Props {
+  people: Person[]
+  send: (cmd: Command) => string
+  /** Whether a gift waits for this person: their face then wears the pink gift stamp. */
+  gift?: (personId: string) => boolean
+}
+
+export default function People({ people, send, gift }: Props) {
   const t = useT()
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
@@ -72,8 +80,12 @@ export default function People({ people, send }: { people: Person[]; send: (cmd:
         <div className="sw-faces">
           {people.map((p) => (
             <button key={p.id} type="button" className="sw-face" onClick={() => send({ type: 'selectPerson', personId: p.id })}>
-              <Avatar id={p.avatar} size={104} />
+              <span className="pic">
+                <Avatar id={p.avatar} size={104} />
+                {gift?.(p.id) && <GiftDot size={44} />}
+              </span>
               <b>{personName(p, t)}</b>
+              {gift?.(p.id) && <span className="sw-vh">{t('letters.giftWaiting')}</span>}
             </button>
           ))}
           {people.length < MAX_PEOPLE && (

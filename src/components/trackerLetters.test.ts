@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { base } from '../../shared/testkit.ts'
 import type { LetterStatus, Workshop } from '../../shared/types.ts'
-import { trackerLetters } from './trackerLetters.ts'
+import { applyCommand } from '../../shared/reducer.ts'
+import { ok } from '../../shared/testkit.ts'
+import { addWriter, giftArrived, giftWaiting, othersArrived, parseWriters, trackerLetters } from './trackerLetters.ts'
 
 /** Ania's letters, oldest first: L1 written at 100, L2 at 200 and so on. */
 function withLetters(...statuses: LetterStatus[]): Workshop {
@@ -37,5 +39,57 @@ describe('trackerLetters', () => {
     const w = withLetters('flown', 'written')
     w.letters[0].from = { kind: 'person', personId: 'p_other01' }
     expect(ids(w)).toEqual(['L2'])
+  })
+})
+
+describe('giftWaiting', () => {
+  it('is true only for the person whose gift has arrived', () => {
+    const w = withLetters('flown', 'written')
+    w.people.push({ id: 'p_tomek1', name: 'Tomek', avatar: 'owl' })
+    w.letters[1].from = { kind: 'person', personId: 'p_tomek1' }
+    expect(giftWaiting(w, 'p_ania01')).toBe(true)
+    expect(giftWaiting(w, 'p_tomek1')).toBe(false)
+    expect(giftArrived(w, 'p_ania01')).toBe(true)
+  })
+
+  it('is false while the sleigh with the gift is still in the air', () => {
+    const w = withLetters('flown')
+    w.flight = { round: 1, startsAt: 0, endsAt: 9000, stops: ['home'] }
+    expect(giftWaiting(w, 'p_ania01')).toBe(false)
+    w.flight = null
+    expect(giftWaiting(w, 'p_ania01')).toBe(true)
+  })
+
+  it('stays true after "Got it!" and is false after `thank`', () => {
+    let w = withLetters('flown')
+    w = ok(applyCommand(w, 'd2', { type: 'deliver', letterId: 'L1' }, 10)).workshop
+    expect(giftWaiting(w, 'p_ania01')).toBe(true)
+    expect(giftArrived(w, 'p_ania01')).toBe(false)
+    w = ok(applyCommand(w, 'd2', { type: 'thank', letterId: 'L1', cookies: 1, carrots: 1 }, 20)).workshop
+    expect(w.letters[0].status).toBe('thanked')
+    expect(giftWaiting(w, 'p_ania01')).toBe(false)
+  })
+})
+
+describe('the writers of one phone', () => {
+  it('remembers each writer once, and reads back only a list of ids', () => {
+    expect(addWriter([], 'a')).toEqual(['a'])
+    expect(addWriter(['a'], 'b')).toEqual(['a', 'b'])
+    expect(addWriter(['a', 'b'], 'a')).toEqual(['a', 'b'])
+    expect(parseWriters('["a","b"]')).toEqual(['a', 'b'])
+    expect(parseWriters(null)).toEqual([])
+    expect(parseWriters('{"a":1}')).toEqual([])
+    expect(parseWriters('nonsense')).toEqual([])
+    expect(parseWriters('["a",3]')).toEqual(['a'])
+  })
+
+  it('finds the other writers of this phone whose gift has arrived', () => {
+    const w = withLetters('flown', 'flown', 'flown')
+    w.people.push({ id: 'p_tomek1', name: 'Tomek', avatar: 'owl' }, { id: 'p_ola0001', name: 'Ola', avatar: 'seal' })
+    w.letters[1].from = { kind: 'person', personId: 'p_tomek1' }
+    w.letters[2].from = { kind: 'person', personId: 'p_ola0001' }
+    // Ola never wrote on this phone; Ania is the one selected; a writer who was removed is skipped.
+    expect(othersArrived(w, ['p_ania01', 'p_tomek1', 'p_gone'], 'p_ania01').map((p) => p.id)).toEqual(['p_tomek1'])
+    expect(othersArrived(w, ['p_ania01', 'p_tomek1'], 'p_tomek1').map((p) => p.id)).toEqual(['p_ania01'])
   })
 })
