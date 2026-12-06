@@ -3,7 +3,8 @@ import type { ClientMsg, Command, Fx, ServerMsg } from '../shared/protocol.ts'
 import { applyCommand, connectDevice, disconnectDevice } from '../shared/reducer.ts'
 import type { Result } from '../shared/reducer.ts'
 import {
-  DROP_EMPTY_MS, HELLO_TIMEOUT_MS, MAX_MSG_BYTES, PERSIST_DEBOUNCE_MS, WORLD_EVERY_MS,
+  DROP_EMPTY_MS, HELLO_TIMEOUT_MS, MAX_MSG_BYTES, PERSIST_DEBOUNCE_MS, PERSIST_MAX_WAIT_MS, PERSIST_RETRY_MS,
+  WORLD_EVERY_MS,
 } from '../shared/rules.ts'
 import type { Role, Workshop } from '../shared/types.ts'
 import { TokenBucket } from './ratelimit.ts'
@@ -56,16 +57,20 @@ interface Room {
   clients: Set<Client>
   cmdIds: string[] // recently applied `${deviceId}:${cmdId}`, for deduplication; saved beside the workshop, never sent
   dedupeSaved: string | null | typeof UNSAVED // the newest of cmdIds when they were last saved
-  persistTimer: Timer | null
+  persistTimer: Timer | null // the next save: the debounce, or a retry after a failed one
+  unsavedSince: number | null // when the first change no save has taken yet happened
+  failures: number // saves that failed in a row; while > 0 the timer is a retry
   dropTimer: Timer | null
   savedVersion: number
   saving: Promise<void> // writes run one after another, never out of order
 }
 
 const utf8 = new TextDecoder()
+const utf8Out = new TextEncoder()
 
 function readFrame(data: unknown): { text: string; bytes: number } | null {
-  if (typeof data === 'string') return { text: data, bytes: Buffer.byteLength(data, 'utf8') }
+  // UTF-8 never takes fewer bytes than UTF-16 units, so a string longer than the limit needs no encoding to refuse.
+  if (typeof data === 'string') return { text: data, bytes: data.length > MAX_MSG_BYTES ? data.length : utf8Out.encode(data).byteLength }
   let view: Uint8Array | null = null
   if (data instanceof ArrayBuffer) view = new Uint8Array(data)
   else if (ArrayBuffer.isView(data)) view = new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
@@ -286,6 +291,11 @@ export class Hub {
       }
       room = this.restore(client.code, saved)
     }
+    // A socket that closed while the room loaded joins no one, and replaces no other socket of its device.
+    if (client.closed) {
+      if (room.clients.size === 0) this.emptied(room)
+      return
+    }
     for (const other of room.clients) {
       if (other.deviceId !== hello.deviceId) continue
       room.clients.delete(other)
@@ -299,7 +309,6 @@ export class Hub {
       if (room.clients.size === 0) this.emptied(room)
       return
     }
-    // A socket that closed while the room loaded still joins; its queued leave follows right after.
     client.room = room
     client.deviceId = hello.deviceId
     room.clients.add(client)
@@ -354,6 +363,8 @@ export class Hub {
       cmdIds: cmdIds.slice(-RECENT_CMDS),
       dedupeSaved: UNSAVED,
       persistTimer: null,
+      unsavedSince: null,
+      failures: 0,
       dropTimer: null,
       savedVersion: w.version,
       saving: Promise.resolve(),
@@ -392,18 +403,32 @@ export class Hub {
     }
   }
 
+  /**
+   * Saves 2 s after the last change, but never later than 10 s after the first unsaved one, so taps that go on and
+   * on still get saved. While a save is failing, its retry is the next save: a change does not bring it closer.
+   */
   private schedulePersist(room: Room): void {
+    if (room.failures > 0 && room.persistTimer) return
+    const now = this.now()
+    room.unsavedSince ??= now
+    const wait = Math.max(0, Math.min(PERSIST_DEBOUNCE_MS, room.unsavedSince + PERSIST_MAX_WAIT_MS - now))
+    this.persistIn(room, wait)
+  }
+
+  private persistIn(room: Room, ms: number): void {
     if (room.persistTimer) clearTimeout(room.persistTimer)
     room.persistTimer = setTimeout(() => {
       room.persistTimer = null
       void this.persist(room)
-    }, PERSIST_DEBOUNCE_MS)
+    }, ms)
   }
 
-  // Saves the current state unless that version is already saved. Resolves false if the write failed.
+  // Saves the current state unless that version is already saved. Resolves false if the write failed; it is then
+  // tried again after 2 s, 5 s, then every 10 s, until a save gets through (closeAll saves once, with no retry).
   private persist(room: Room): Promise<boolean> {
     if (room.persistTimer) clearTimeout(room.persistTimer)
     room.persistTimer = null
+    room.unsavedSince = null
     // Taken together: every command remembered here is one whose change is in this state.
     const w = room.w
     const cmdIds = [...room.cmdIds]
@@ -412,8 +437,11 @@ export class Hub {
       try {
         await this.store.put(w)
         room.savedVersion = w.version
+        room.failures = 0
       } catch (err) {
         console.error(`[hub] could not save ${room.code}`, err)
+        room.failures += 1
+        if (this.closing === null) this.persistIn(room, PERSIST_RETRY_MS[Math.min(room.failures, PERSIST_RETRY_MS.length) - 1])
         return false
       }
       // The commands only after their state: the saved list may lag the saved workshop (a resend is then applied
@@ -435,13 +463,19 @@ export class Hub {
 
   private emptied(room: Room): void {
     void this.persist(room)
+    this.dropLater(room)
+  }
+
+  // A room nobody is in leaves memory after 60 s, but only once it is saved; until then its retries go on, and the
+  // drop is tried again 60 s later.
+  private dropLater(room: Room): void {
     if (room.dropTimer) return
     room.dropTimer = setTimeout(() => {
       room.dropTimer = null
       void this.run(room.code, async () => {
         if (room.clients.size > 0 || this.rooms.get(room.code) !== room) return
         if (await this.persist(room)) this.rooms.delete(room.code)
-        else this.emptied(room)
+        else this.dropLater(room)
       })
     }, DROP_EMPTY_MS)
   }

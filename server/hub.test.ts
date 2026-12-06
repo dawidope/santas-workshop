@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Command, ServerMsg } from '../shared/protocol.ts'
 import {
-  DEMO_TTL_MS, DROP_EMPTY_MS, HELLO_TIMEOUT_MS, MAX_MSG_BYTES, PERSIST_DEBOUNCE_MS, WORLD_EVERY_MS,
+  DEMO_TTL_MS, DROP_EMPTY_MS, HELLO_TIMEOUT_MS, MAX_DEVICES, MAX_MSG_BYTES, PERSIST_DEBOUNCE_MS, PERSIST_MAX_WAIT_MS,
+  PERSIST_RETRY_MS, WORLD_EVERY_MS,
 } from '../shared/rules.ts'
 import { base, kidLetter } from '../shared/testkit.ts'
 import type { Role, Workshop } from '../shared/types.ts'
@@ -67,6 +68,8 @@ beforeEach(() => {
 afterEach(() => {
   hub.stop()
   vi.useRealTimers()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 // PINE-42 from the testkit stamped at T0, with bots quiet. The stored copy has d1 (elf) and d2 (letters) online.
@@ -490,6 +493,30 @@ describe('Hub', () => {
     expect(back.last('state').workshop.letters).toHaveLength(1)
   })
 
+  it('deletes a ghost list at load, so it never pairs with a later version, even when every list write fails', async () => {
+    const w = await stored()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await store.putDedupe('PINE-42', { createdAt: w.createdAt, version: w.version + 3, cmdIds: ['d2:ghost'] })
+    vi.spyOn(store, 'putDedupe').mockRejectedValue(new Error('blobs hiccup'))
+    const first = await join('d2', 'letters')
+    expect(await store.getDedupe('PINE-42')).toBeNull()
+    first.hangUp()
+    await settle()
+    for (let i = 0; i < 3; i++) {
+      const s = await join('d2', 'letters')
+      s.hangUp()
+      await settle()
+    }
+    await hub.closeAll()
+    expect((await store.get('PINE-42'))!.version).toBeGreaterThan(w.version + 3)
+    hub = new Hub({ store, world, random: () => 0.5 })
+    const back = await join('d2', 'letters')
+    const b0 = back.mark()
+    back.cmd('ghost', letter())
+    await settle()
+    expect(back.since(b0).map((m) => m.t)).toEqual(['ack', 'state', 'fx'])
+  })
+
   it('a workshop with no remembered commands, or whose dedupe read fails, still opens', async () => {
     await stored()
     vi.spyOn(store, 'getDedupe').mockRejectedValueOnce(new Error('blobs hiccup'))
@@ -598,5 +625,150 @@ describe('Hub', () => {
     elf.cmd('t1', { type: 'takeOff' })
     await settle()
     expect(world.view([]).recent).toEqual([{ country: 'PL', at: T0 + 500 }])
+  })
+  it('saves at most 10 s after the first unsaved change, however long the taps go on', async () => {
+    await stored()
+    const elf = await join('d1', 'elf')
+    await vi.advanceTimersByTimeAsync(PERSIST_DEBOUNCE_MS)
+    const t0 = Date.now()
+    const put = store.put.bind(store)
+    const at: number[] = []
+    vi.spyOn(store, 'put').mockImplementation(async (w) => { at.push(Date.now() - t0); return put(w) })
+    // A tap every second for 25 s: the quiet 2 s never comes.
+    for (let i = 0; i < 25; i++) {
+      elf.cmd(`s${i}`, { type: 'setRole', role: 'elf' })
+      await vi.advanceTimersByTimeAsync(1000)
+    }
+    expect(PERSIST_MAX_WAIT_MS).toBe(10_000)
+    expect(at).toEqual([10_000, 20_000])
+    // Once the taps stop, the trailing save comes 2 s after the last one, with everything in it.
+    await vi.advanceTimersByTimeAsync(PERSIST_DEBOUNCE_MS)
+    expect(at).toEqual([10_000, 20_000, 26_000])
+    expect((await store.get('PINE-42'))!.version).toBe(elf.last('state').workshop.version)
+  })
+
+  it('retries a failed save after 2 s, then 5 s, then 10 s, without waiting for a new change', async () => {
+    await stored()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const t0 = Date.now()
+    const put = store.put.bind(store)
+    const at: number[] = []
+    let fails = 3
+    vi.spyOn(store, 'put').mockImplementation(async (w) => {
+      at.push(Date.now() - t0)
+      if (fails-- > 0) throw new Error('blobs down')
+      return put(w)
+    })
+    const kid = await join('d2', 'letters')
+    // A change while a retry is waiting does not bring the retry closer; the retry saves it too.
+    await vi.advanceTimersByTimeAsync(2500)
+    kid.cmd('c1', letter())
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(PERSIST_RETRY_MS).toEqual([2000, 5000, 10_000])
+    expect(at).toEqual([2000, 4000, 9000, 19_000])
+    const saved = (await store.get('PINE-42'))!
+    expect(saved.version).toBe(kid.last('state').workshop.version)
+    expect(saved.letters).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(at).toHaveLength(4)
+  })
+
+  it('closes the 13th screen with 1008 while all 12 are playing, and leaves the 12 alone', async () => {
+    await stored((w) => { w.devices = [] })
+    const twelve: FakeSocket[] = []
+    for (let i = 1; i <= MAX_DEVICES; i++) twelve.push(await join(`x${i}`, 'letters'))
+    const m = twelve.map((s) => s.mark())
+    const late = await join('x13', 'letters')
+    expect(late.sent).toEqual([{ t: 'error', reason: 'full' }])
+    expect(late.closed).toBe(1008)
+    expect(twelve.map((s) => s.closed)).toEqual(Array(MAX_DEVICES).fill(null))
+    expect(twelve.map((s, i) => s.since(m[i]))).toEqual(Array(MAX_DEVICES).fill([]))
+    expect(twelve[0].last('state').workshop.devices.map((d) => d.id)).not.toContain('x13')
+  })
+
+  it('closes 1011 when the store cannot load the workshop, and loads it on the next try', async () => {
+    await stored()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(store, 'get').mockRejectedValueOnce(new Error('blobs down'))
+    const first = await join('d1', 'elf')
+    expect(first.closed).toBe(1011)
+    expect(first.sent).toEqual([])
+    expect(hub.hasRoom('PINE-42')).toBe(false)
+    const again = await join('d1', 'elf')
+    expect(again.closed).toBeNull()
+    expect(online(again, 'd1')).toBe(true)
+  })
+
+  it('a socket that closes while its room is loading does not join, nor push out its device\'s other socket', async () => {
+    await stored()
+    const get = store.get.bind(store)
+    let release!: () => void
+    const gate = new Promise<void>((r) => { release = r })
+    vi.spyOn(store, 'get').mockImplementation(async (code) => { await gate; return get(code) })
+    const kept = new FakeSocket()
+    const gone = new FakeSocket()
+    hub.attach('PINE-42', kept)
+    hub.attach('PINE-42', gone)
+    kept.hello('d1', 'elf')
+    gone.hello('d1', 'elf')
+    gone.hangUp()
+    await settle()
+    release()
+    await settle()
+    expect(kept.closed).toBeNull()
+    expect(online(kept, 'd1')).toBe(true)
+    expect(gone.sent).toEqual([])
+  })
+
+  it('a room loaded for a socket that closed meanwhile is dropped like any empty room', async () => {
+    await stored()
+    const get = store.get.bind(store)
+    let release!: () => void
+    const gate = new Promise<void>((r) => { release = r })
+    vi.spyOn(store, 'get').mockImplementation(async (code) => { await gate; return get(code) })
+    const s = new FakeSocket()
+    hub.attach('PINE-42', s)
+    s.hello('d1', 'elf')
+    s.hangUp()
+    await settle()
+    release()
+    await settle()
+    expect(hub.hasRoom('PINE-42')).toBe(true)
+    await vi.advanceTimersByTimeAsync(DROP_EMPTY_MS)
+    expect(hub.hasRoom('PINE-42')).toBe(false)
+  })
+
+  it('keeps an empty room whose save fails, retries the save, and drops the room once it is saved', async () => {
+    await stored()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const kid = await join('d2', 'letters')
+    kid.cmd('c1', letter())
+    await settle()
+    const put = vi.spyOn(store, 'put').mockRejectedValue(new Error('blobs down'))
+    kid.hangUp()
+    await settle()
+    await vi.advanceTimersByTimeAsync(DROP_EMPTY_MS)
+    // Still in memory: its letter is saved nowhere else.
+    expect(hub.hasRoom('PINE-42')).toBe(true)
+    expect((await store.get('PINE-42'))!.letters).toHaveLength(0)
+    // Blobs is back: a retry saves the room without anyone touching it, and the next drop lets it go.
+    put.mockRestore()
+    await vi.advanceTimersByTimeAsync(PERSIST_RETRY_MS.at(-1)!)
+    expect((await store.get('PINE-42'))!.letters).toHaveLength(1)
+    expect(hub.hasRoom('PINE-42')).toBe(true)
+    await vi.advanceTimersByTimeAsync(DROP_EMPTY_MS)
+    expect(hub.hasRoom('PINE-42')).toBe(false)
+  })
+
+  it('measures a text frame without Buffer, which only Node has', async () => {
+    await stored()
+    const elf = await join('d1', 'elf')
+    vi.stubGlobal('Buffer', undefined)
+    elf.cmd('t1', { type: 'setRole', role: 'elf' })
+    await settle()
+    expect(elf.of('ack')).toEqual([{ t: 'ack', cmdId: 't1' }])
+    // 2100 two-byte characters: 2100 UTF-16 units, but 4200 bytes.
+    elf.receive('ż'.repeat(2100))
+    expect(elf.closed).toBe(1009)
   })
 })

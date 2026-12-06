@@ -31,6 +31,10 @@ export const KID_DELAY = {
 export const TTL_MS = 7 * 86_400_000
 export const DEMO_TTL_MS = 2 * 3_600_000
 export const PERSIST_DEBOUNCE_MS = 2000
+/** However long the changes go on, a room saves at most this long after its first unsaved one. */
+export const PERSIST_MAX_WAIT_MS = 10_000
+/** A failed save is tried again after these waits, the last one repeating, with no new change needed. */
+export const PERSIST_RETRY_MS: readonly number[] = [2000, 5000, 10_000]
 export const DROP_EMPTY_MS = 60_000
 export const WORLD_EVERY_MS = 5000
 export const HELLO_TIMEOUT_MS = 5000
