@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { AVATARS } from '../../shared/catalog.ts'
 import type { Command } from '../../shared/protocol.ts'
 import { MAX_PEOPLE, NAME_MAX } from '../../shared/rules.ts'
@@ -7,6 +7,7 @@ import { Avatar } from '../art/avatars.tsx'
 import { Icon } from '../art/icons.tsx'
 import Button from '../components/Button.tsx'
 import { useT, type Key } from '../i18n/index.tsx'
+import { usePending } from './pending.ts'
 
 function newPersonId(): string {
   let id = 'p_'
@@ -22,19 +23,21 @@ export default function People({ people, send }: { people: Person[]; send: (cmd:
   const [avatar, setAvatar] = useState<AvatarId>(() => AVATARS.find((a) => !people.some((p) => p.avatar === a)) ?? AVATARS[0])
   const form = adding || people.length === 0
   // One tap makes one person: after the first Save the button waits until the state brings that person back
-  // (which also takes this screen away). The ref closes the gap before React has drawn the disabled button.
-  const [saving, setSaving] = useState<string | null>(null)
-  const savingNow = useRef<string | null>(null)
-  const waitingFor = (id: string | null) => id !== null && !people.some((p) => p.id === id)
+  // (which also takes this screen away). If they have not come after a few seconds, the Save was refused or
+  // lost: the button wakes up again and a line says so.
+  const [saving, setSaving] = useState<Person | null>(null)
+  const saved = saving !== null && people.some((p) => p.id === saving.id)
+  const { state, begin } = usePending(saved)
 
   const save = (e: FormEvent) => {
     e.preventDefault()
     const clean = name.trim().slice(0, NAME_MAX)
-    if (!clean || waitingFor(savingNow.current)) return
-    const id = newPersonId()
-    savingNow.current = id
-    setSaving(id)
-    send({ type: 'addPerson', person: { id, name: clean, avatar } })
+    if (!clean || !begin()) return
+    // The same person tried again keeps their id, so a first Save that did get through cannot make them twice.
+    const id = saving && saving.name === clean && saving.avatar === avatar ? saving.id : newPersonId()
+    const person = { id, name: clean, avatar }
+    setSaving(person)
+    send({ type: 'addPerson', person })
   }
 
   return (
@@ -58,8 +61,10 @@ export default function People({ people, send }: { people: Person[]; send: (cmd:
             </div>
           </div>
           <div className="sw-formend">
+            {/* Said in a bubble above the buttons, so they keep their place. */}
+            {state === 'retry' && <p className="note" role="status">{t('join.retry')}</p>}
             {people.length > 0 && <Button ink="plain" onClick={() => setAdding(false)}>{t('join.back')}</Button>}
-            <Button type="submit" disabled={name.trim() === '' || waitingFor(saving)}>{t('join.save')}</Button>
+            <Button type="submit" disabled={name.trim() === '' || state === 'waiting' || state === 'done'}>{t('join.save')}</Button>
           </div>
         </form>
       ) : (

@@ -14,6 +14,7 @@ import { playSound } from '../audio/sfx.ts'
 import { canSpeak, speak, voiceLang } from '../audio/voice.ts'
 import { useLang, useT, type Key } from '../i18n/index.tsx'
 import '../styles/letters.css'
+import { lateLetter, newLetter } from './lettersPost.ts'
 import type { RoleScreenProps } from './types.ts'
 
 const FLY_MS = 1700
@@ -71,6 +72,8 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
   const [flown, setFlown] = useState(false)
   const [gaveUp, setGaveUp] = useState(false)
   const [failed, setFailed] = useState(false)
+  // A send that was given up on: its letter may still land, late.
+  const [unconfirmed, setUnconfirmed] = useState(false)
   const before = useRef<Set<string>>(new Set())
   const giveUpTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const tray = useRef<HTMLDivElement>(null)
@@ -84,7 +87,7 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
   }, [])
 
   // The child is told the letter is on its way only once the workshop really has it.
-  const landed = mode === 'fly' && mine.some((l) => !before.current.has(l.id))
+  const landed = mode === 'fly' && newLetter(mine, before.current) !== null
   useEffect(() => {
     if (mode !== 'fly') return
     if (landed && flown) {
@@ -95,9 +98,22 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
     } else if (!landed && gaveUp) {
       // It did not go: back to the letter with the toys still in it. No retry on our own.
       setFailed(true)
+      setUnconfirmed(true)
       setMode('write')
     }
   }, [mode, landed, flown, gaveUp])
+
+  // ...and then it lands after all. It is this child's letter: follow it, empty the tray and take the
+  // "try again" back, so the same toys are not sent twice.
+  const late = lateLetter({ mode, unconfirmed }, mine, before.current)
+  useEffect(() => {
+    if (!late) return
+    setUnconfirmed(false)
+    setFailed(false)
+    setFullHint(false)
+    setPicked([])
+    setMode('track')
+  }, [late])
 
   // A gift that has just landed brings the child back to the letters, whatever they were doing.
   const arrived = mine.filter((l) => letterStage(l, workshop) === 'arrived').length
@@ -147,8 +163,12 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
     setFlown(false)
     setGaveUp(false)
     setFailed(false)
+    setUnconfirmed(false)
     setFullHint(false)
     setMode('fly')
+    // A second send starts its clocks afresh: the first one's must not report on it.
+    if (flyTimer.current) clearTimeout(flyTimer.current)
+    if (giveUpTimer.current) clearTimeout(giveUpTimer.current)
     const fly = stillMotion() ? FLY_MS_STILL : FLY_MS
     flyTimer.current = setTimeout(() => setFlown(true), fly)
     giveUpTimer.current = setTimeout(() => setGaveUp(true), fly + CONFIRM_MS)

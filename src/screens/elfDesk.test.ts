@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { base, kidLetter } from '../../shared/testkit.ts'
 import type { Letter, LetterStatus, Workshop } from '../../shared/types.ts'
-import { desk } from './elfDesk.ts'
+import { desk, emptyDeskLine } from './elfDesk.ts'
 
 function familyLetter(w: Workshop, status: LetterStatus, overrides: Partial<Letter> = {}): Workshop {
   w.seq += 1
@@ -38,5 +38,18 @@ describe('desk', () => {
     kidLetter(w, 'mateo', 'written', { createdAt: 100 }) // L1
     familyLetter(w, 'packing', { createdAt: 300, elfDeviceId: 'gone' }) // L2
     expect(ids(desk(w, 'd1').free)).toEqual(['L2', 'L1'])
+  })
+})
+
+describe('emptyDeskLine', () => {
+  it("asks for a letter, or says the world's are coming", () => {
+    expect(emptyDeskLine('off', 0)).toBe('elf.askLetter')
+    expect(emptyDeskLine('few', 0)).toBe('elf.worldComing')
+    expect(emptyDeskLine('many', 0)).toBe('elf.worldComing')
+  })
+
+  it('says nothing while another elf is packing: there is a letter, it is just taken', () => {
+    expect(emptyDeskLine('off', 1)).toBeNull()
+    expect(emptyDeskLine('many', 2)).toBeNull()
   })
 })

@@ -223,7 +223,14 @@ button { border: 0; background: none; padding: 0; cursor: pointer; touch-action:
 .sw-avpick.on { background: var(--tint); box-shadow: 4px 5px 0 var(--navy); transform: rotate(-1.5deg); }
 .sw-avpick .sw-stampdot { width: 34px; height: 34px; right: -6px; top: -7px; }
 .sw-avpick .sw-stampdot svg { width: auto; height: 16px; }
-.sw-formend { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.sw-formend { position: relative; display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+/* "That didn't save" is said in a bubble under the buttons: they keep their place. */
+.sw-formend .note {
+  position: absolute; left: 0; top: calc(100% + 12px); max-width: 100%; margin: 0;
+  background: var(--yel); border-radius: 14px; padding: 8px 13px 9px; font: 600 16px/1.2 var(--text); text-wrap: balance;
+  transform: rotate(-1deg); transform-origin: 0 0; box-shadow: var(--mis-s) var(--navy); animation: sw-formnote .26s cubic-bezier(.3, 1.5, .6, 1);
+}
+@keyframes sw-formnote { from { transform: translateY(-8px) rotate(-4deg) scale(.8); opacity: 0; } }
 .sw-formend .sw-btn:not(.plain) { flex: 1; }
 
 /* ---------- Placeholder role screens ---------- */

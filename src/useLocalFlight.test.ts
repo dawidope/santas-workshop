@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Device, Flight } from '../shared/types.ts'
-import { claimLocalTakeoff, isLocalFlight, markLocalTakeoff, resetLocalTakeoff } from './useLocalFlight.ts'
+import { COUNTDOWN_MS } from '../shared/rules.ts'
+import { claimLocalTakeoff, isLocalFlight, MARK_TTL_MS, markLocalTakeoff, resetLocalTakeoff } from './useLocalFlight.ts'
 
 const flight = (round: number, startsAt = 1000): Flight => ({ round, startsAt, endsAt: startsAt + 8000, stops: ['home'] })
 const device = (id: string, role: Device['role'], online = true): Device => ({ id, role, personId: null, online, lastSeen: 0 })
@@ -63,5 +64,32 @@ describe('claimLocalTakeoff', () => {
     expect(claimLocalTakeoff(flight(1, 13_000))).toBe(13_000)
     expect(claimLocalTakeoff(null)).toBe(13_000)
     expect(claimLocalTakeoff(flight(1, 70_000))).toBe(13_000)
+  })
+
+  it('forgets a press that no flight answered in time', () => {
+    expect(MARK_TTL_MS).toBe(COUNTDOWN_MS + 5000)
+    markLocalTakeoff(1, 10_000)
+    expect(claimLocalTakeoff(null, 10_000 + MARK_TTL_MS)).toBeNull()
+    // Still in time: the answer may take a moment.
+    expect(claimLocalTakeoff(flight(1, 13_000), 10_000 + MARK_TTL_MS)).toBe(13_000)
+
+    resetLocalTakeoff()
+    markLocalTakeoff(1, 10_000)
+    expect(claimLocalTakeoff(null, 10_000 + MARK_TTL_MS + 1)).toBeNull()
+    // The press was dropped (say the server refused it), so someone else's later flight is not this device's.
+    expect(claimLocalTakeoff(flight(1, 10_500), 10_000 + MARK_TTL_MS + 2)).toBeNull()
+  })
+
+  it('forgets the press when this device changes its role', () => {
+    markLocalTakeoff(1, 10_000, 'elf')
+    expect(claimLocalTakeoff(null, 10_100, 'elf')).toBeNull()
+    expect(claimLocalTakeoff(null, 10_200, 'letters')).toBeNull()
+    expect(claimLocalTakeoff(flight(1, 13_000), 10_300, 'elf')).toBeNull()
+  })
+
+  it('keeps the flight it has claimed through a change of role', () => {
+    markLocalTakeoff(1, 10_000, 'santa')
+    expect(claimLocalTakeoff(flight(1, 13_000), 10_100, 'santa')).toBe(13_000)
+    expect(claimLocalTakeoff(flight(1, 13_000), 10_200, 'elf')).toBe(13_000)
   })
 })

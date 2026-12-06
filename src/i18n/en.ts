@@ -27,6 +27,7 @@ export const en = {
   'join.name': 'Your name',
   'join.pickAvatar': 'Pick your friend',
   'join.save': 'Save',
+  'join.retry': "That didn't save. Try again!",
   'join.code': 'Workshop code',
   'join.scan': 'Scan to join with your phone',
   'join.orType': 'or type the code at {host}',
@@ -146,6 +147,9 @@ export const en = {
   // sleigh
   'sleigh.count': '{n} of {m} in the sleigh',
   'sleigh.full': 'The sleigh is full! Everyone shout: Ho ho ho!',
+  // The same phrase as the TV prints it, on two lines: the news, then the call.
+  'sleigh.fullNews': 'The sleigh is full!',
+  'sleigh.fullCall': 'Everyone shout: Ho ho ho!',
   'sleigh.takeoff': 'Take off!',
   'sleigh.flying': 'The sleigh is flying!',
   'sleigh.flyingNow': 'Flying!',

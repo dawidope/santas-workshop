@@ -1,5 +1,6 @@
 import { activeElf } from '../../shared/reducer.ts'
-import type { Letter, Workshop } from '../../shared/types.ts'
+import type { Letter, Workshop, WorldLetters } from '../../shared/types.ts'
+import type { Key } from '../i18n/t.ts'
 
 const held = (l: Letter) => l.status === 'packing' || l.status === 'ready'
 const oldestFirst = (a: Letter, b: Letter) => a.createdAt - b.createdAt || a.id.localeCompare(b.id, undefined, { numeric: true })
@@ -16,4 +17,13 @@ export function desk(w: Workshop, deviceId: string) {
     .filter((l) => l.status === 'written' || (held(l) && l.elfDeviceId !== deviceId && !activeElf(w, l.elfDeviceId)))
     .sort(familyFirst)
   return { mine, free, others }
+}
+
+/**
+ * What the empty desk says, or null when it should say nothing: with a letter in another elf's hands
+ * ("Another elf is packing this one") there is a letter, so "Ask someone to write a letter" would contradict it.
+ */
+export function emptyDeskLine(worldLetters: WorldLetters, heldByOthers: number): Key | null {
+  if (heldByOthers > 0) return null
+  return worldLetters === 'off' ? 'elf.askLetter' : 'elf.worldComing'
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { sleighCount } from '../../shared/reducer.ts'
 import type { Letter, Workshop } from '../../shared/types.ts'
 import { Avatar } from '../art/avatars.tsx'
 import { Flag } from '../art/flags.tsx'
@@ -13,7 +14,7 @@ import ToyTile from '../components/ToyTile.tsx'
 import { useT, type Key } from '../i18n/index.tsx'
 import { useAfterFirstTap, useWakeLock } from '../useWakeLock.ts'
 import '../styles/elf.css'
-import { desk } from './elfDesk.ts'
+import { desk, emptyDeskLine } from './elfDesk.ts'
 import type { RoleScreenProps } from './types.ts'
 
 const TOAST_MS = 1800
@@ -134,11 +135,16 @@ export default function Elf({ workshop, deviceId, send, onFx, serverNow }: RoleS
   const t = useT()
   useWakeLock(useAfterFirstTap())
   const { mine, free, others } = desk(workshop, deviceId)
-  const sleighFull = workshop.letters.filter((l) => l.status === 'in_sleigh').length >= workshop.settings.sleighSize
+  const sleighFull = sleighCount(workshop) >= workshop.settings.sleighSize
 
   // "Off to the sleigh!" for a moment, when the letter this elf was packing is loaded.
+  // The last letter that was in this elf's hands. The state without it can come before its "in the sleigh"
+  // effect, so the id is kept until that effect has been seen.
   const mineId = useRef<string | null>(null)
-  if (mine) mineId.current = mine.id
+  const holding = mine?.id ?? null
+  useEffect(() => {
+    if (holding !== null) mineId.current = holding
+  }, [holding])
   const [toast, setToast] = useState(false)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => onFx((list) => {
@@ -151,6 +157,8 @@ export default function Elf({ workshop, deviceId, send, onFx, serverNow }: RoleS
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current) }, [])
 
   const next = free[0] ?? null
+  const line = emptyDeskLine(workshop.settings.worldLetters, others.length)
+  const emptyLine = workshop.settings.worldLetters === 'off' ? 'elf.askLetter' : 'elf.worldComing'
   let body
   if (mine) {
     body = <Bench key={mine.id} letter={mine} workshop={workshop} more={free.length} sleighFull={sleighFull} send={send} />
@@ -166,7 +174,8 @@ export default function Elf({ workshop, deviceId, send, onFx, serverNow }: RoleS
         ) : (
           <div className="none">
             <Reindeer size={150} />
-            <h1>{workshop.settings.worldLetters === 'off' ? t('elf.askLetter') : t('elf.worldComing')}</h1>
+            {/* With a letter in another elf's hands the line is unseen but keeps its room: the reindeer stays put. */}
+            <h1 className={line ? undefined : 'off'}>{t(line ?? emptyLine)}</h1>
           </div>
         )}
         {others.length > 0 && <HeldNote letter={others[0]} workshop={workshop} />}
@@ -178,7 +187,7 @@ export default function Elf({ workshop, deviceId, send, onFx, serverNow }: RoleS
     <div className="sw-elf">
       {body}
       {toast && <p className="sw-toast" role="status"><Icon name="sleigh" size={24} />{t('elf.sentToSleigh')}</p>}
-      <SleighStrip workshop={workshop} send={send} serverNow={serverNow} />
+      <SleighStrip workshop={workshop} role="elf" send={send} serverNow={serverNow} />
       <LocalFlight workshop={workshop} deviceId={deviceId} serverNow={serverNow} />
     </div>
   )

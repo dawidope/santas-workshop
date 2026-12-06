@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { sleighCount } from '../../shared/reducer.ts'
 import type { Letter, Workshop } from '../../shared/types.ts'
 import { Avatar } from '../art/avatars.tsx'
@@ -11,6 +11,7 @@ import LocalFlight from '../components/LocalFlight.tsx'
 import SleighStrip from '../components/SleighStrip.tsx'
 import { useT } from '../i18n/index.tsx'
 import '../styles/santa.css'
+import { usePending } from './pending.ts'
 import { deliveries, deliveryList, family } from './santaList.ts'
 import type { RoleScreenProps } from './types.ts'
 
@@ -21,9 +22,11 @@ function Delivery({ letter, workshop, send }: { letter: Letter; workshop: Worksh
   const t = useT()
   const to = senderOf(letter, workshop)
   const n = letter.items.length
-  const [sent, setSent] = useState(false)
   // Handed over: the tag stays where it is, stamped, until the whole sleigh box is empty.
   const done = letter.status !== 'flown'
+  // One tap hands it over. If the letter is still waiting a few seconds later, the tap was lost on the way
+  // and the button can be pressed again.
+  const { state, begin } = usePending(done)
   return (
     <li className={done ? 'sw-tag given' : 'sw-tag'}>
       {done && <i className="sw-stampdot green"><Icon name="check" size={22} /></i>}
@@ -33,8 +36,8 @@ function Delivery({ letter, workshop, send }: { letter: Letter; workshop: Worksh
         <p><Icon name="box" size={22} />{n === 1 ? t('santa.toysOne') : t('santa.toys', { n })}</p>
       </div>
       <Button
-        ink="green" icon="check" wide disabled={sent || done}
-        onClick={() => { setSent(true); send({ type: 'deliver', letterId: letter.id }) }}
+        ink="green" icon="check" wide disabled={state === 'waiting' || done}
+        onClick={() => { if (begin()) send({ type: 'deliver', letterId: letter.id }) }}
       >
         {t('santa.delivered')}
       </Button>
@@ -112,7 +115,7 @@ export default function Santa({ workshop, deviceId, send, serverNow }: RoleScree
       {body}
       <div className="dock">
         <HoHoHo />
-        <SleighStrip workshop={workshop} send={send} serverNow={serverNow} />
+        <SleighStrip workshop={workshop} role="santa" send={send} serverNow={serverNow} />
       </div>
       <LocalFlight workshop={workshop} deviceId={deviceId} serverNow={serverNow} />
     </div>

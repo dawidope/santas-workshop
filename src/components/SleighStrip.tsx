@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { sleighCount } from '../../shared/reducer.ts'
-import type { Workshop } from '../../shared/types.ts'
+import type { Role, Workshop } from '../../shared/types.ts'
 import { SleighArt } from '../art/scene.tsx'
 import { useT } from '../i18n/index.tsx'
 import type { RoleScreenProps } from '../screens/types.ts'
@@ -13,7 +13,7 @@ import Button from './Button.tsx'
  * "Take off!" button. The button is always there, printed pale until there is a gift to fly,
  * so the strip never changes its height. A full sleigh makes the button call with a ring of light.
  */
-export default function SleighStrip({ workshop, send, serverNow }: { workshop: Workshop } & Pick<RoleScreenProps, 'send' | 'serverNow'>) {
+export default function SleighStrip({ workshop, role, send, serverNow }: { workshop: Workshop; role: Role } & Pick<RoleScreenProps, 'send' | 'serverNow'>) {
   const t = useT()
   const n = sleighCount(workshop)
   const m = workshop.settings.sleighSize
@@ -32,7 +32,7 @@ export default function SleighStrip({ workshop, send, serverNow }: { workshop: W
 
   // Remember that this screen pressed the button: with no TV in the room it plays the flight itself.
   const takeOff = () => {
-    markLocalTakeoff(workshop.round, serverNow())
+    markLocalTakeoff(workshop.round, serverNow(), role)
     send({ type: 'takeOff' })
   }
 

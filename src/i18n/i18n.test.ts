@@ -34,6 +34,13 @@ describe('i18n', () => {
     const values = new Set<string>(Object.values(en))
     for (const p of PINNED) expect(values.has(p), p).toBe(true)
   })
+  it('says the full-sleigh call as two lines that together are the one phrase', () => {
+    for (const lang of ['en', 'pl'] as const) {
+      expect(`${t(lang, 'sleigh.fullNews')} ${t(lang, 'sleigh.fullCall')}`, lang).toBe(t(lang, 'sleigh.full'))
+    }
+    expect(t('en', 'sleigh.fullNews')).toBe('The sleigh is full!')
+    expect(t('en', 'sleigh.fullCall')).toBe('Everyone shout: Ho ho ho!')
+  })
   it('has toy and kid language names', () => {
     for (const k of ['car', 'teddy', 'ball', 'doll', 'blocks', 'train', 'dino', 'plane', 'robot', 'book', 'puzzle', 'drum', 'surprise'])
       expect(en).toHaveProperty(`toy.${k}`)

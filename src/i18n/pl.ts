@@ -38,6 +38,7 @@ const words: Record<Key, string> & Forms = {
   'join.name': 'Twoje imię',
   'join.pickAvatar': 'Wybierz przyjaciela',
   'join.save': 'Zapisz',
+  'join.retry': 'Nie udało się zapisać. Spróbuj jeszcze raz!',
   'join.code': 'Kod warsztatu',
   'join.scan': 'Zeskanuj telefonem i dołącz',
   'join.orType': 'albo wpisz kod na stronie {host}',
@@ -177,6 +178,8 @@ const words: Record<Key, string> & Forms = {
   'sleigh.count': '{n} z {m} w saniach',
   // The TV breaks the line after the first '! '; the shout itself never splits.
   'sleigh.full': 'Sanie są pełne! Zawołajcie: Ho\u00a0ho\u00a0ho!',
+  'sleigh.fullNews': 'Sanie są pełne!',
+  'sleigh.fullCall': 'Zawołajcie: Ho\u00a0ho\u00a0ho!',
   'sleigh.takeoff': 'Start!',
   'sleigh.flying': 'Sanie lecą!',
   'sleigh.flyingNow': 'W locie!',
