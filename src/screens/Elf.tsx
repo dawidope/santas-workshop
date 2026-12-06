@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { activeElf } from '../../shared/reducer.ts'
 import type { Letter, Workshop } from '../../shared/types.ts'
 import { Avatar } from '../art/avatars.tsx'
 import { Flag } from '../art/flags.tsx'
@@ -14,24 +13,12 @@ import ToyTile from '../components/ToyTile.tsx'
 import { useT, type Key } from '../i18n/index.tsx'
 import { useAfterFirstTap, useWakeLock } from '../useWakeLock.ts'
 import '../styles/elf.css'
+import { desk } from './elfDesk.ts'
 import type { RoleScreenProps } from './types.ts'
 
 const TOAST_MS = 1800
 /** A second press on the same toy this soon is a child's double tap, not a change of mind. */
 const DOUBLE_TAP_MS = 300
-
-const held = (l: Letter) => l.status === 'packing' || l.status === 'ready'
-const oldestFirst = (a: Letter, b: Letter) => a.createdAt - b.createdAt || a.id.localeCompare(b.id, undefined, { numeric: true })
-
-/** The letters on the elf's desk: the one in this elf's hands, those free to open, those another elf has. */
-function desk(w: Workshop, deviceId: string) {
-  const open = w.letters.filter((l) => l.status === 'written' || held(l)).sort(oldestFirst)
-  const mine = open.find((l) => held(l) && l.elfDeviceId === deviceId) ?? null
-  const others = open.filter((l) => held(l) && l.elfDeviceId !== deviceId && activeElf(w, l.elfDeviceId))
-  // A letter whose elf has left the workshop, mid-packing or all packed, can be picked up again.
-  const free = open.filter((l) => l.status === 'written' || (held(l) && l.elfDeviceId !== deviceId && !activeElf(w, l.elfDeviceId)))
-  return { mine, free, others }
-}
 
 function Stack({ more }: { more: number }) {
   const t = useT()
