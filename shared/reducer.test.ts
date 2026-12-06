@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { botTick } from './bots.ts'
+import { choosePilot } from './pilot.ts'
 import { activeElf, applyCommand, prune, connectDevice, createWorkshop, disconnectDevice, queueCount, sleighCount } from './reducer.ts'
 import { base, kidLetter, ok, why } from './testkit.ts'
 import type { Command } from './protocol.ts'
@@ -14,6 +16,17 @@ const pack = (w: Workshop, id: string, dev = 'd1') => {
   return cur
 }
 const loaded = (w: Workshop, id: string) => ok(run(pack(w, id), 'd1', { type: 'markReady', letterId: id })).workshop
+// Adds a device in the santa role. Mutates and returns `w`.
+const santa = (w: Workshop, id: string, lastSeen = 0, online = true) => {
+  w.devices.push({ id, role: 'santa', personId: null, online, lastSeen })
+  return w
+}
+// Santa d3 takes off at 5000 to MX and JP: the flight starts at 8000.
+const santaFlight = () => {
+  const w = santa(kidLetter(kidLetter(base(), 'mateo', 'in_sleigh'), 'yuki', 'in_sleigh'), 'd3')
+  return ok(applyCommand(w, 'd3', { type: 'takeOff' }, 5000)).workshop
+}
+const drop = (w: Workshop, index: number, now: number, by = 'd3') => applyCommand(w, by, { type: 'dropGift', index }, now)
 
 describe('reducer', () => {
   it('createWorkshop sets defaults', () => {
@@ -234,7 +247,7 @@ describe('reducer', () => {
     kidLetter(w, 'mateo', 'in_sleigh')
     kidLetter(w, 'lukas', 'written')
     const r = ok(applyCommand(w, 'd1', { type: 'takeOff' }, 5000))
-    expect(r.workshop.flight).toEqual({ round: 1, startsAt: 8000, endsAt: 8000 + 3 * 3000 + 2000, stops: ['MX', 'JP', 'home'] })
+    expect(r.workshop.flight).toEqual({ round: 1, startsAt: 8000, endsAt: 8000 + 3 * 3000 + 2000, stops: ['MX', 'JP', 'home'], mode: 'auto' })
     expect(r.workshop.round).toBe(2)
     expect(r.workshop.letters.filter((l) => l.status === 'flown').map((l) => l.round)).toEqual([1, 1, 1, 1])
     expect(r.workshop.letters[4]).toMatchObject({ status: 'written', round: null })
@@ -249,7 +262,7 @@ describe('reducer', () => {
   it('takeOff with only letters from unknown kids still flies, to one stop: home', () => {
     const w = kidLetter(kidLetter(base(), 'nobody', 'in_sleigh'), 'ghost', 'in_sleigh')
     const r = ok(applyCommand(w, 'd1', { type: 'takeOff' }, 5000))
-    expect(r.workshop.flight).toEqual({ round: 1, startsAt: 8000, endsAt: 8000 + 3000 + 2000, stops: ['home'] })
+    expect(r.workshop.flight).toEqual({ round: 1, startsAt: 8000, endsAt: 8000 + 3000 + 2000, stops: ['home'], mode: 'auto' })
   })
 
   it('takeOff during a flight is rejected with flying, and an empty sleigh with empty', () => {
@@ -257,6 +270,83 @@ describe('reducer', () => {
     expect(why(run(base(), 'd1', { type: 'takeOff' }))).toBe('empty')
     const flying = ok(run(w, 'd1', { type: 'takeOff' })).workshop
     expect(why(run(flying, 'd1', { type: 'takeOff' }))).toBe('flying')
+  })
+
+  it('takeOff makes a santa flight when a santa device is online, auto otherwise', () => {
+    const w = kidLetter(kidLetter(base(), 'mateo', 'in_sleigh'), 'yuki', 'in_sleigh')
+    const takeOff = (ww: Workshop) => ok(applyCommand(ww, 'd1', { type: 'takeOff' }, 5000))
+    expect(takeOff(w).workshop.flight).toEqual({ round: 1, startsAt: 8000, endsAt: 8000 + 2 * 3000 + 2000, stops: ['MX', 'JP'], mode: 'auto' })
+    expect(takeOff(santa(structuredClone(w), 'd3', 0, false)).workshop.flight!.mode).toBe('auto')
+    const r = takeOff(santa(structuredClone(w), 'd3'))
+    expect(r.workshop.flight).toEqual({
+      round: 1, startsAt: 8000, endsAt: 8000 + 2 * 90_000 + 2000, stops: ['MX', 'JP'],
+      mode: 'santa', pilot: 'd3', reached: 0, movedAt: 8000,
+    })
+    expect(r.workshop.letters.map((l) => l.status)).toEqual(['flown', 'flown'])
+    expect(r.fx).toEqual([{ kind: 'takeoff' }])
+  })
+
+  it('takeOff picks the santa who pressed, else the santa seen last', () => {
+    const w = kidLetter(base(), 'mateo', 'in_sleigh')
+    santa(santa(santa(santa(w, 'd3', 100), 'd4', 300), 'd5', 200), 'd6', 900, false)
+    const pilot = (by: string) => ok(applyCommand(w, by, { type: 'takeOff' }, 5000)).workshop.flight!.pilot
+    expect(pilot('d5')).toBe('d5')
+    expect(pilot('d1')).toBe('d4')
+    expect(pilot('d6')).toBe('d4')
+    const tie = santa(santa(base(), 'a1', 50), 'b1', 50)
+    expect(choosePilot(tie, 'd1')).toBe('a1')
+    expect(choosePilot(base(), 'd1')).toBeNull()
+  })
+
+  it('dropGift advances reached and emits dropped with the stop', () => {
+    const w = santaFlight()
+    expect(why(drop(w, 0, 7999))).toBe('invalid')
+    const r = ok(drop(w, 0, 10_000))
+    expect(r.workshop.flight).toEqual({ ...w.flight!, reached: 1, movedAt: 10_000 })
+    expect(r.fx).toEqual([{ kind: 'dropped', stop: 'MX' }])
+    expect(r.workshop.version).toBe(w.version + 1)
+  })
+
+  it('rejects a drop for a stop already reached', () => {
+    const w = ok(drop(santaFlight(), 0, 10_000)).workshop
+    expect(why(drop(w, 0, 10_100))).toBe('invalid')
+    expect(why(drop(w, 2, 10_100))).toBe('invalid')
+    expect(why(drop(w, 1.5, 10_100))).toBe('invalid')
+    const done = ok(drop(w, 1, 12_000)).workshop
+    expect(why(drop(done, 2, 12_100))).toBe('invalid')
+    expect(why(drop(done, 1, 12_100))).toBe('invalid')
+  })
+
+  it('refuses dropGift from a non-pilot', () => {
+    const w = santa(santaFlight(), 'd4')
+    expect(why(drop(w, 0, 10_000, 'd4'))).toBe('held')
+    expect(why(drop(w, 0, 10_000, 'd1'))).toBe('held')
+    expect(why(drop(w, 5, 10_000, 'd4'))).toBe('held')
+  })
+
+  it('the last drop sets endsAt to now + FLIGHT_TAIL_MS', () => {
+    const w = ok(drop(santaFlight(), 0, 10_000)).workshop
+    const r = ok(drop(w, 1, 15_000))
+    expect(r.workshop.flight).toMatchObject({ mode: 'santa', reached: 2, movedAt: 15_000, endsAt: 17_000 })
+    expect(r.fx).toEqual([{ kind: 'dropped', stop: 'JP' }])
+    expect(ok(botTick(r.workshop, 16_999, () => 0)!).workshop.flight).not.toBeNull()
+    const landed = ok(botTick(r.workshop, 17_000, () => 0)!)
+    expect(landed.workshop.flight).toBeNull()
+    expect(landed.fx).toContainEqual({ kind: 'landed' })
+  })
+
+  it('a stored flight without mode behaves as auto', () => {
+    const w = santa(kidLetter(base(), 'mateo', 'flown', { round: 1 }), 'd3')
+    w.flight = { round: 1, startsAt: 8000, endsAt: 13_000, stops: ['MX'] }
+    w.round = 2
+    expect(why(drop(w, 0, 10_000))).toBe('invalid')
+    const landed = ok(botTick(w, 13_000, () => 0)!)
+    expect(landed.workshop.flight).toBeNull()
+    expect(landed.fx.slice(0, 2)).toEqual([{ kind: 'landed' }, { kind: 'thanked', letterId: 'L1' }])
+    // A flight that took off with no santa, and no flight at all, refuse a drop the same way.
+    const auto = ok(applyCommand(kidLetter(base(), 'mateo', 'in_sleigh'), 'd1', { type: 'takeOff' }, 5000)).workshop
+    expect(why(drop(auto, 0, 10_000, 'd1'))).toBe('invalid')
+    expect(why(drop(base(), 0, 10_000, 'd1'))).toBe('invalid')
   })
 
   it('deliver: flown family letter → delivered; kid letter or not flown → invalid', () => {

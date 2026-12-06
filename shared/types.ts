@@ -26,7 +26,13 @@ export interface Letter {
   reindeer: number           // 1–3: ile marchewek przy podziękowaniu
   thanks: { cookies: number; carrots: number } | null
 }
-export interface Flight { round: number; startsAt: number; endsAt: number; stops: Stop[] }
+export interface Flight {
+  round: number; startsAt: number; endsAt: number; stops: Stop[]
+  mode?: 'auto' | 'santa'   // missing = 'auto' (stored by production deploy #1)
+  pilot?: string | null     // the deviceId steering a 'santa' flight
+  reached?: number          // stops already dropped (0..stops.length)
+  movedAt?: number          // server time of the last drop, or of the start
+}
 export interface Workshop {
   code: string; demo: boolean
   country: string | null                       // z context.geo przy założeniu

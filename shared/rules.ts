@@ -16,6 +16,26 @@ export const COUNTDOWN_MS = 3000
 export const FLIGHT_STOP_MS = 3000
 export const FLIGHT_TAIL_MS = 2000
 
+// Santa's flight: the child in the santa role steers the sleigh
+/** A santa flight's safety fuse: `endsAt` allows this long per stop. */
+export const SANTA_LEG_MAX_MS = 90_000
+/** The autopilot takes over once the pilot device has been offline longer than this. */
+export const PILOT_GRACE_MS = 10_000
+/** ...or when the pilot has not steered at all this long after the start. */
+export const PILOT_START_IDLE_MS = 20_000
+/** ...or when the pilot has neither steered nor dropped a gift for this long. */
+export const PILOT_IDLE_MS = 60_000
+/** Steer messages a socket may send per second; the rest are dropped. */
+export const STEER_PER_SEC = 15
+/** In map units (viewBox 1200×600): the sleigh this close to its stop can drop the gift. */
+export const DROP_RADIUS = 60
+/** In map units: on the harder level, the stop lights up when the sleigh is this close. */
+export const HINT_RADIUS = 160
+/** On the harder level, the stop lights up anyway after this long searching. */
+export const HARD_HINT_AFTER_MS = 20_000
+/** After a drop, the next drop button waits this long. */
+export const DROP_COOLDOWN_MS = 1_500
+
 // Virtual kids
 export const KID_QUEUE_MAX = 2
 export const RECENT_KIDS = 6

@@ -1,4 +1,4 @@
-import type { Person, Role, Settings, ToyId, Workshop } from './types.ts'
+import type { Person, Role, Settings, Stop, ToyId, Workshop } from './types.ts'
 export type Command =
   | { type: 'setRole'; role: Role }
   | { type: 'addPerson'; person: Person }
@@ -13,8 +13,9 @@ export type Command =
   | { type: 'thank'; letterId: string; cookies: number; carrots: number }
   | { type: 'updateSettings'; patch: Partial<Settings> }
   | { type: 'newGame' }
-export type FxKind = 'newLetter' | 'packed' | 'inSleigh' | 'sleighFull' | 'takeoff' | 'landed' | 'delivered' | 'thanked'
-export interface Fx { kind: FxKind; letterId?: string }
+  | { type: 'dropGift'; index: number }
+export type FxKind = 'newLetter' | 'packed' | 'inSleigh' | 'sleighFull' | 'takeoff' | 'landed' | 'delivered' | 'thanked' | 'dropped'
+export interface Fx { kind: FxKind; letterId?: string; stop?: Stop }
 export type ErrorReason = 'bad_message' | 'not_found' | 'invalid' | 'held' | 'sleigh_full' | 'empty' | 'flying' | 'count' | 'full' | 'rate'
 export interface WorldView { packedToday: number; open: number | null; countries: number | null; recent: { country: string; at: number }[] }
 export type ClientMsg =
@@ -26,5 +27,7 @@ export type ServerMsg =
   | { t: 'world'; world: WorldView }
   | { t: 'ack'; cmdId: string }
   | { t: 'error'; cmdId?: string; reason: ErrorReason }
+  /** The pilot's steer, relayed to the room's other sockets; `at` is server time. Not part of the state. */
+  | { t: 'steer'; x: number; y: number; at: number }
 // Kody zamknięcia WebSocket: 4000 brak hello w 5 s, 4001 zastąpione nowszym połączeniem
 // tego samego urządzenia, 4004 nieznany lub wygasły warsztat, 1009 wiadomość > 4 KB, 1012 restart serwera.

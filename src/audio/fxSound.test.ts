@@ -17,6 +17,7 @@ describe('fxSound', () => {
       landed: { board: 'chime', elf: null, letters: null, santa: 'chime' },
       delivered: { board: null, elf: null, letters: null, santa: 'chime' },
       thanked: { board: 'bell', elf: null, letters: null, santa: null },
+      dropped: { board: null, elf: null, letters: null, santa: null },
     }
     for (const [kind, row] of Object.entries(table))
       for (const [role, sound] of Object.entries(row))

@@ -18,5 +18,6 @@ export function fxSound(fx: Fx, ctx: FxCtx): SoundId | null {
     case 'delivered':
       return role === 'santa' || (role === 'letters' && !!fx.letterId && ctx.myLetterIds.has(fx.letterId)) ? 'chime' : null
     case 'thanked': return role === 'board' ? 'bell' : null
+    case 'dropped': return null
   }
 }

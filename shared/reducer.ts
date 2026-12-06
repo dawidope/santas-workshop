@@ -1,9 +1,10 @@
 import { AVATARS, TOYS } from './catalog.ts'
 import { KIDS } from './kids.ts'
+import { choosePilot, flightMode } from './pilot.ts'
 import type { Command, ErrorReason, Fx } from './protocol.ts'
 import {
-  COUNTDOWN_MS, MAX_DEVICES, MAX_LETTERS_KEPT, MAX_OPEN_LETTERS, MAX_PEOPLE, MAX_TOYS, NAME_MAX,
-  SLEIGH_DEFAULT, SLEIGH_MAX, SLEIGH_MIN, flightMs,
+  COUNTDOWN_MS, FLIGHT_TAIL_MS, MAX_DEVICES, MAX_LETTERS_KEPT, MAX_OPEN_LETTERS, MAX_PEOPLE, MAX_TOYS, NAME_MAX,
+  SANTA_LEG_MAX_MS, SLEIGH_DEFAULT, SLEIGH_MAX, SLEIGH_MIN, flightMs,
 } from './rules.ts'
 import type { Letter, Role, Stop, Workshop } from './types.ts'
 
@@ -223,9 +224,30 @@ export function applyCommand(w: Workshop, deviceId: string, cmd: Command, now: n
       // A flight always has a stop: a sleigh of letters from kids no longer known still lands at home.
       if (home || stops.length === 0) stops.push('home')
       const startsAt = now + COUNTDOWN_MS
-      next.flight = { round: next.round, startsAt, endsAt: startsAt + flightMs(stops.length), stops }
+      // An online santa steers the sleigh; `endsAt` is then only a safety fuse. Without one it flies on its own.
+      const pilot = choosePilot(next, deviceId)
+      next.flight = pilot === null
+        ? { round: next.round, startsAt, endsAt: startsAt + flightMs(stops.length), stops, mode: 'auto' }
+        : {
+            round: next.round, startsAt, endsAt: startsAt + stops.length * SANTA_LEG_MAX_MS + FLIGHT_TAIL_MS, stops,
+            mode: 'santa', pilot, reached: 0, movedAt: startsAt,
+          }
       next.round += 1
       fx.push({ kind: 'takeoff' })
+      break
+    }
+    case 'dropGift': {
+      const f = next.flight
+      if (!f || flightMode(f) !== 'santa') return fail('invalid')
+      if (f.pilot !== deviceId) return fail('held')
+      const reached = f.reached ?? 0
+      if (cmd.index !== reached || reached >= f.stops.length || now < f.startsAt) return fail('invalid')
+      const stop = f.stops[reached]
+      f.reached = reached + 1
+      f.movedAt = now
+      // After the last stop the sleigh flies home like an auto flight's tail, and botTick lands it.
+      if (f.reached === f.stops.length) f.endsAt = now + FLIGHT_TAIL_MS
+      fx.push({ kind: 'dropped', stop })
       break
     }
     case 'deliver': {
