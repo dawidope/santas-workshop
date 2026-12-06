@@ -42,6 +42,17 @@ export function worldItems(world: WorldView, lang: Lang, now: number): WorldItem
   return items
 }
 
+/**
+ * How long the latest takeoff is still news, in ms, or null when there is none to tell.
+ * The world bar wakes itself up when this runs out, so the line leaves on time and not at the next state.
+ */
+export function newsLeftMs(world: WorldView, now: number): number | null {
+  const latest = world.recent[0]
+  if (!latest) return null
+  const left = latest.at + TAKEOFF_NEWS_MS - now
+  return left > 0 ? left : null
+}
+
 export function worldLines(world: WorldView, lang: Lang, now: number): string[] {
   return worldItems(world, lang, now).map((i) => i.text)
 }

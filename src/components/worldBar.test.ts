@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countryInSentence, countryName, worldLines } from './worldLines.ts'
+import { countryInSentence, countryName, newsLeftMs, TAKEOFF_NEWS_MS, worldItems, worldLines } from './worldLines.ts'
 
 describe('countryInSentence', () => {
   it('puts "the" before the countries that take it in English', () => {
@@ -52,5 +52,26 @@ describe('worldLines', () => {
   it('falls back to the code for a country it cannot name', () => {
     const world = { packedToday: 0, open: null, countries: null, recent: [{ country: '??', at: 0 }] }
     expect(worldLines(world, 'en', 1)[1]).toBe('A sleigh just took off from ??!')
+  })
+})
+
+describe('newsLeftMs', () => {
+  const world = (at: number) => ({ packedToday: 1, open: 2, countries: 1, recent: [{ country: 'MX', at }] })
+
+  it('is null when no takeoff is news', () => {
+    expect(newsLeftMs({ packedToday: 1, open: null, countries: null, recent: [] }, 5000)).toBeNull()
+    expect(newsLeftMs(world(1000), 1000 + TAKEOFF_NEWS_MS)).toBeNull()
+  })
+
+  it('counts down to the end of the two minutes exactly', () => {
+    expect(newsLeftMs(world(1000), 1000)).toBe(TAKEOFF_NEWS_MS)
+    expect(newsLeftMs(world(1000), 1000 + TAKEOFF_NEWS_MS - 1)).toBe(1)
+  })
+
+  it('agrees with worldItems about the last moment', () => {
+    const w = world(1000)
+    for (const now of [1000, 60_000, 1000 + TAKEOFF_NEWS_MS - 1, 1000 + TAKEOFF_NEWS_MS, 1000 + TAKEOFF_NEWS_MS + 1]) {
+      expect(newsLeftMs(w, now) !== null, String(now)).toBe(worldItems(w, 'en', now).some((i) => i.kind === 'takeoff'))
+    }
   })
 })

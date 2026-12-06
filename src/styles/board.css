@@ -41,6 +41,7 @@
    with transform and opacity only. */
 .sw-board .go { position: relative; background: var(--yel); color: var(--navy); animation: sw-board-pop .4s cubic-bezier(.3, 1.6, .6, 1); }
 .sw-board .go::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: calc(var(--u) * .45) solid var(--yel); pointer-events: none; opacity: 0; animation: sw-board-call 1.15s ease-out .4s 3; }
+.sw-board .go:active::after { animation: none; }
 .sw-board .go:active { animation: none; transform: translate(calc(var(--u) * .3), calc(var(--u) * .4)); box-shadow: calc(var(--u) * .2) calc(var(--u) * .2) 0 var(--navy); }
 @keyframes sw-board-call { from { transform: scale(1); opacity: .9; } to { transform: scale(1.24); opacity: 0; } }
 .sw-board .swap { background: var(--pink); color: var(--white); transform: rotate(7deg); animation: sw-board-pop .4s cubic-bezier(.3, 1.6, .6, 1); }

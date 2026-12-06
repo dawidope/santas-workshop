@@ -3,7 +3,7 @@ import type { WorldView } from '../../shared/protocol.ts'
 import { Flag } from '../art/flags.tsx'
 import { Icon } from '../art/icons.tsx'
 import { LangContext } from '../i18n/index.tsx'
-import { worldItems } from './worldLines.ts'
+import { newsLeftMs, worldItems } from './worldLines.ts'
 
 /** How long the second place of the bar shows one line before it hands over to the other. */
 const TURN_MS = 7000
@@ -14,10 +14,23 @@ const TURN_MS = 7000
  *
  * The gifts packed today always stand first. The strip has room for one more line, so when both the
  * open workshops and a fresh takeoff are there to tell, they take turns; the takeoff goes first.
+ *
+ * `clock` is the server's clock. The bar reads it itself and wakes up when a takeoff stops being news,
+ * so the line leaves on time even when no state comes in to redraw the board.
  */
-export default function WorldBar({ world, now }: { world: WorldView | null; now: number }) {
+export default function WorldBar({ world, clock }: { world: WorldView | null; clock: () => number }) {
   const lang = useContext(LangContext)
+  const now = clock()
   const items = world ? worldItems(world, lang, now) : []
+  const left = world ? newsLeftMs(world, now) : null
+  const [woke, setWoke] = useState(0)
+  useEffect(() => {
+    if (left === null) return
+    // `woke` is a dependency: a clock that was set back a little in the meantime gets another, shorter wait.
+    const timer = setTimeout(() => setWoke((x) => x + 1), left + 20)
+    return () => clearTimeout(timer)
+    // The wait is measured once per takeoff and per wake-up, not at every redraw of the board.
+  }, [left === null, world?.recent[0]?.at, woke])
   const packed = items.find((i) => i.kind === 'packed')
   const open = items.find((i) => i.kind === 'open')
   const news = items.find((i) => i.kind === 'takeoff')

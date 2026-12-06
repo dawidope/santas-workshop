@@ -17,6 +17,7 @@ import { closeGaps, seatTickets, ticketForm } from '../components/ticketSlots.ts
 import { useT } from '../i18n/index.tsx'
 import { useWakeLock } from '../useWakeLock.ts'
 import '../styles/board.css'
+import { capThanks, restMs, swapVisible } from './boardQueue.ts'
 import type { RoleScreenProps } from './types.ts'
 
 /** How many tickets fit beside the sleigh. Up to three are roomy; four and five use the short form. */
@@ -24,8 +25,6 @@ const TICKETS_MAX = 5
 const ROOMY_MAX = 3
 const THANKS_MS = 3600
 const SWAP_MS = 10_000
-/** After a bubble, how long the corner belongs to the full-sleigh call or the elf banner before the next bubble. */
-const REST_MS = 5000
 /** How long the newest ticket wears its "New" tag. */
 const FRESH_MS = 6000
 /** With no ticket changing for this long and no flight on, free slots between tickets are closed. */
@@ -46,12 +45,6 @@ function thanksFor(letterId: string, w: Workshop): Thanks | null {
     carrots: from.kind === 'person' ? l.thanks?.carrots ?? l.reindeer : null,
     country: from.kind === 'kid' ? from.country : null, avatar: from.kind === 'person' ? from.avatar : null,
   }
-}
-
-/** "The sleigh is full! Everyone shout: Ho ho ho!" reads as two lines on the TV: the news, then the call. */
-function shoutLines(s: string): [string, string | null] {
-  const cut = s.indexOf('! ')
-  return cut < 0 ? [s, null] : [s.slice(0, cut + 1), s.slice(cut + 2)]
 }
 
 /** The TV: the North Pole at night, the letters as tickets, the sleigh filling up, and the flight. */
@@ -144,6 +137,8 @@ export default function Board({ workshop, send, onFx, serverNow, world }: RoleSc
   const live = useRef(workshop)
   live.current = workshop
   const [thanks, setThanks] = useState<Thanks[]>([])
+  /** Whether a bubble is on the screen right now, for the fx handler. */
+  const showing = useRef(false)
   // Counts the landings: each one shows the nudge afresh.
   const [swap, setSwap] = useState(0)
   useEffect(() => {
@@ -157,13 +152,16 @@ export default function Board({ workshop, send, onFx, serverNow, world }: RoleSc
           if (one) fresh.push(one)
         }
       }
-      if (fresh.length > 0) setThanks((q) => [...q, ...fresh.filter((f) => !q.some((x) => x.id === f.id))])
+      // A busy evening: only the newest few wait their turn, the one being said may finish.
+      if (fresh.length > 0) setThanks((q) => capThanks([...q, ...fresh.filter((f) => !q.some((x) => x.id === f.id))], showing.current))
     })
   }, [onFx])
   // Both clocks start only once the board is back in view (the state's `flight: null` can trail the fx),
   // and each timer belongs to what it hides, so a re-subscription never strands it.
   const landed = flight === null
-  const swapOn = swap > 0 && landed
+  // "Swap roles!" stands where "Take off!" does. A sleigh that is full again right after the landing covers
+  // it, so its ten seconds run only while it can be seen.
+  const swapOn = swapVisible(swap, landed, full)
   useEffect(() => {
     if (!swapOn) return
     // A negative count is a landing whose nudge has been shown.
@@ -178,25 +176,29 @@ export default function Board({ workshop, send, onFx, serverNow, world }: RoleSc
   const [rest, setRest] = useState(false)
   const bubble = thanks[0] ?? null
   const bubbleId = landed && !rest ? bubble?.id ?? null : null
+  showing.current = bubbleId !== null
+  const waiting = useRef(0)
+  waiting.current = thanks.length
   useEffect(() => {
     if (bubbleId === null) return
     const timer = setTimeout(() => {
       setThanks((q) => q.slice(1))
-      if (bannerNow.current) setRest(true)
+      if (restMs(bannerNow.current, waiting.current - 1) > 0) setRest(true)
     }, THANKS_MS)
     return () => clearTimeout(timer)
   }, [bubbleId])
+  // With a pile of thank-yous waiting the rest is skipped, also one that has already begun.
+  const restFor = restMs(banner, thanks.length)
   useEffect(() => {
     if (!rest) return
-    const timer = setTimeout(() => setRest(false), banner ? REST_MS : 0)
+    const timer = setTimeout(() => setRest(false), restFor)
     return () => clearTimeout(timer)
-  }, [rest, banner])
+  }, [rest, restFor])
 
   // The overlay hides itself by the server clock; the state's `flight: null` may arrive a beat later.
   // Flights are told apart by their key, not the round: "New game" starts the rounds over.
   const [flown, setFlown] = useState<string | null>(null)
   const flying = flight ? flightKey(flight) : null
-  const [shoutA, shoutB] = shoutLines(t('sleigh.full'))
 
   return (
     <div className={full ? 'sw-board full' : 'sw-board'}>
@@ -209,8 +211,9 @@ export default function Board({ workshop, send, onFx, serverNow, world }: RoleSc
 
       {full && (
         <p className="shout" role="status">
-          <span>{shoutA}</span>
-          {shoutB && <strong>{shoutB}</strong>}
+          <span>{t('sleigh.fullNews')}</span>
+          {' '}
+          <strong>{t('sleigh.fullCall')}</strong>
         </p>
       )}
 
@@ -278,7 +281,7 @@ export default function Board({ workshop, send, onFx, serverNow, world }: RoleSc
         )}
       </aside>
 
-      <div className="world"><WorldBar world={world} now={serverNow()} /></div>
+      <div className="world"><WorldBar world={world} clock={serverNow} /></div>
 
       {flight && flying !== null && flown !== flying && (
         <FlightOverlay key={flying} flight={flight} workshop={workshop} serverNow={serverNow} onDone={() => setFlown(flying)} />
