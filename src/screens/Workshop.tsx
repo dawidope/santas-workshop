@@ -12,7 +12,9 @@ import { deviceStorage, getDeviceId, recallSeat, rememberSeat, type Seat } from 
 import { screenLang } from '../i18n/deviceLang.ts'
 import { LangProvider, useDeviceLang, useLang, useT } from '../i18n/index.tsx'
 import { embeddedFrame } from '../net/hiddenRest.ts'
+import { SteerContext } from '../net/steerContext.ts'
 import { useWorkshop } from '../net/useWorkshop.ts'
+import { claimLocalTakeoff, isLocalFlight } from '../useLocalFlight.ts'
 import Board from './Board.tsx'
 import Elf from './Elf.tsx'
 import Letters from './Letters.tsx'
@@ -104,10 +106,15 @@ export default function Workshop({ code }: { code: string }) {
     const mine = new Set<string>()
     if (w && pid) for (const l of w.letters) if (l.from.kind === 'person' && l.from.personId === pid) mine.add(l.id)
     for (const fx of list) {
-      const sound = fxSound(fx, { role: r, myLetterIds: mine, quiet: boot.quiet, loud: boot.loud })
+      // Whether this screen plays the flight itself, as `LocalFlight` decides it.
+      const watching = !!w && isLocalFlight(w.flight, claimLocalTakeoff(w.flight, serverNow(), r), w.devices, deviceId)
+      const sound = fxSound(fx, { role: r, myLetterIds: mine, quiet: boot.quiet, loud: boot.loud, watching })
       if (sound) playSound(sound)
     }
-  }), [onFx, boot])
+  }), [onFx, boot, serverNow, deviceId])
+
+  // The flight overlay, wherever it is drawn, follows Santa's steering from here.
+  const steering = useMemo(() => ({ onSteer, lastSteer }), [onSteer, lastSteer])
 
   const [picking, setPicking] = useState(false)
   const [settings, setSettings] = useState(false)
@@ -144,7 +151,7 @@ export default function Workshop({ code }: { code: string }) {
           onSettings={() => setSettings(true)}
         />
         {!choosing && role !== 'elf' && !(role === 'letters' && !person) && <NeedsElf workshop={workshop} tv={role === 'board'} send={send} />}
-        <main className="sw-stage">{screen}</main>
+        <main className="sw-stage"><SteerContext.Provider value={steering}>{screen}</SteerContext.Provider></main>
         <ConnBanner status={status} />
         {settings && !frame && <SettingsSheet settings={workshop.settings} send={send} onClose={closeSettings} />}
       </div>

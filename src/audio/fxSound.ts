@@ -2,7 +2,11 @@ import type { Fx } from '../../shared/protocol.ts'
 import type { Role } from '../../shared/types.ts'
 import type { SoundId } from './sfx.ts'
 
-export interface FxCtx { role: Role | null; myLetterIds: Set<string>; quiet: boolean; loud: boolean }
+export interface FxCtx {
+  role: Role | null; myLetterIds: Set<string>; quiet: boolean; loud: boolean
+  /** With no TV in the room, this screen plays the flight itself, full screen. */
+  watching?: boolean
+}
 
 export function fxSound(fx: Fx, ctx: FxCtx): SoundId | null {
   if (ctx.quiet) return null
@@ -18,6 +22,7 @@ export function fxSound(fx: Fx, ctx: FxCtx): SoundId | null {
     case 'delivered':
       return role === 'santa' || (role === 'letters' && !!fx.letterId && ctx.myLetterIds.has(fx.letterId)) ? 'chime' : null
     case 'thanked': return role === 'board' ? 'bell' : null
-    case 'dropped': return null
+    // The gift lands where the flight is watched. Santa's own phone pops when he taps, without waiting for the server.
+    case 'dropped': return role === 'board' || (role === 'elf' && ctx.watching === true) ? 'pop' : null
   }
 }

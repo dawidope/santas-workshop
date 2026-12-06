@@ -56,6 +56,22 @@ describe('flightSpot', () => {
     expect(flightSpot(at(2, 0.5), spots, false).face).toBe(1) // Mexico -> home, east
   })
 
+  it('starts the leg after a takeover where the sleigh was, facing as it did', () => {
+    const first = { index: 1, from: { x: 100, y: 400 }, face: 1 }
+    const leaving = flightSpot(at(1, 0), spots, false, first)
+    expect(leaving.x).toBeCloseTo(100)
+    expect(leaving.y).toBeCloseTo(400)
+    expect(leaving.face).toBe(1)
+    // (100, 400) lies west of Mexico: the team does not turn round for this leg, and hovers as it flew.
+    expect(flightSpot(at(1, 0.2), spots, false, first).face).toBe(1)
+    expect(flightSpot(at(1, 0.6), spots, false, first)).toMatchObject({ ...MX, face: 1 })
+    // The legs before and after it are the route's own.
+    expect(flightSpot(at(0, 0), spots, false, first)).toMatchObject(POLE)
+    const next = flightSpot(at(2, 0), spots, false, first)
+    expect(next.x).toBeCloseTo(MX.x)
+    expect(next.y).toBeCloseTo(MX.y)
+  })
+
   it('stays where it landed after the last stop', () => {
     expect(flightSpot({ phase: 'tail', q: 0.5, elapsed: 10000 }, spots, false)).toMatchObject({ ...HOME, face: 1 })
   })

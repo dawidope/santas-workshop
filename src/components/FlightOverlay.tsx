@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { KIDS } from '../../shared/kids.ts'
+import { flightMode } from '../../shared/pilot.ts'
 import type { AvatarId, Flight, Workshop } from '../../shared/types.ts'
 import { Avatar } from '../art/avatars.tsx'
 import { INK } from '../art/defs.tsx'
@@ -9,9 +10,12 @@ import { Reindeer, SleighArt } from '../art/scene.tsx'
 import { GLOW_R, WorldMap } from '../art/WorldMap.tsx'
 import { playSound } from '../audio/sfx.ts'
 import { useLang, useT } from '../i18n/index.tsx'
+import type { Steer } from '../net/feed.ts'
+import { SteerContext } from '../net/steerContext.ts'
 import '../styles/flight.css'
-import { flightKey, flightMoment, flightPose, flightRuns, giftsDropped, type FlightMoment } from './flightMoment.ts'
+import { flightKey, flightMoment, flightPose, flightRuns, giftsDropped, type FlightMoment, type FlightPose } from './flightMoment.ts'
 import { flightSpot, legPath, POLE, spotOf, type Spot } from './flightPath.ts'
+import { cruisePose, santaFlightPose, santaMoment, santaPose, takeoverLeg, type SantaMoment } from './santaView.ts'
 import { varWriter } from './styleVars.ts'
 import { countryInSentence } from './worldLines.ts'
 
@@ -81,19 +85,69 @@ function listOf(lang: string, names: string[]): string {
   }
 }
 
-/** What React has to draw; everything that glides is written straight to CSS variables instead. */
-interface View { phase: FlightMoment['phase']; index: number; count: number; dropped: number }
+/**
+ * What React has to draw; everything that glides is written straight to CSS variables instead.
+ * `index` is the stop the route strip marks, `card` the stop whose card is up (-1: none) and `dropped` how many
+ * of its gifts have left the sleigh. `fly` is a flight Santa steers, between the countdown and the last drop.
+ */
+interface View { phase: FlightMoment['phase'] | 'fly'; index: number; count: number; card: number; dropped: number }
 
 function viewOf(m: FlightMoment, stops: StopInfo[], still: boolean): View {
-  if (m.phase === 'countdown') return { phase: m.phase, index: -1, count: m.count, dropped: 0 }
+  if (m.phase === 'countdown') return { phase: m.phase, index: -1, count: m.count, card: -1, dropped: 0 }
   if (m.phase === 'stop') {
     const gifts = stops[m.index]?.gifts ?? 0
-    return { phase: m.phase, index: m.index, count: 0, dropped: still ? gifts : giftsDropped(m.p, gifts, m.index) }
+    return { phase: m.phase, index: m.index, count: 0, card: m.index, dropped: still ? gifts : giftsDropped(m.p, gifts, m.index) }
   }
-  return { phase: m.phase, index: stops.length, count: 0, dropped: 0 }
+  return { phase: m.phase, index: stops.length, count: 0, card: -1, dropped: 0 }
 }
 
-const sameView = (a: View, b: View) => a.phase === b.phase && a.index === b.index && a.count === b.count && a.dropped === b.dropped
+/** The same for a flight Santa steers: the strip marks the stop he is looking for, the card is the stop he just dropped on. */
+function santaViewOf(m: SantaMoment, stops: StopInfo[], still: boolean): View {
+  if (m.phase === 'countdown') return { phase: m.phase, index: -1, count: m.count, card: -1, dropped: 0 }
+  if (m.phase === 'done') return { phase: m.phase, index: stops.length, count: 0, card: -1, dropped: 0 }
+  const gifts = m.card ? stops[m.card.index]?.gifts ?? 0 : 0
+  // The card of a stop that is not the first: its gifts never wait for the climb.
+  const dropped = m.card ? (still ? gifts : giftsDropped(m.card.p, gifts, 1)) : 0
+  return { phase: m.phase, index: m.phase === 'fly' ? m.reached : stops.length, count: 0, card: m.card ? m.card.index : -1, dropped }
+}
+
+const sameView = (a: View, b: View) => a.phase === b.phase && a.index === b.index && a.count === b.count && a.card === b.card && a.dropped === b.dropped
+
+/** The moment of a flight as this screen draws it: Santa's, or the clock's. */
+function momentOf(flight: Flight, now: number, stops: StopInfo[], still: boolean): { santa: SantaMoment | null; auto: FlightMoment | null; view: View } {
+  if (flightMode(flight) === 'santa') {
+    const santa = santaMoment(flight, now)
+    return { santa, auto: null, view: santaViewOf(santa, stops, still) }
+  }
+  const auto = flightMoment(flight, now)
+  return { santa: null, auto, view: viewOf(auto, stops, still) }
+}
+
+/** The team turns round in this long, as on an automatic leg. */
+const TURN_MS = 240
+/** A steer this far to the side, in map units, says which way the sleigh flies. */
+const FACE_STEP = 1.5
+
+/** Where the steered sleigh is on this screen. */
+interface Sleigh {
+  /** The last steer, timed on this screen's clock when it arrived here. */
+  steer: Steer | null
+  /** Where the sleigh was drawn when that steer arrived; null: it is simply at the steer. */
+  from: Spot | null
+  /** Where it is drawn now. */
+  pos: Spot
+  /** Which way it is turning to, 1 east or -1 west, and how far it has turned. */
+  faceTo: number
+  face: number
+  /** The clock of the last frame, for the turn. */
+  drawn: number
+}
+
+/**
+ * Which way the steered sleigh of a round faced last. The autopilot's takeover rewrites the flight's start,
+ * and the screens that key the overlay by it mount a new one: the team must not flip at that moment.
+ */
+let facing: { round: number; face: number } | null = null
 
 function useReducedMotion(): boolean {
   const [reduced, setReduced] = useState(() => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -130,7 +184,7 @@ const RINGS = ['fl-ring', 'fl-ring fl-ring2']
 const RING_W = `${(((GLOW_R + 2.5) * 2) / MAP_W) * 100}%`
 
 /** What is printed over the land: the night's stars, then tonight's route with the places already visited. */
-function RouteArt({ stops, index }: { stops: StopInfo[]; index: number }) {
+function RouteArt({ stops, index, legsFrom, start }: { stops: StopInfo[]; index: number; legsFrom: number; start: Spot | null }) {
   return (
     <>
       <g fill={INK.yellow}>
@@ -140,8 +194,9 @@ function RouteArt({ stops, index }: { stops: StopInfo[]; index: number }) {
         {FLAKES.map(([x, y, r]) => <circle key={x} cx={x} cy={y} r={r} />)}
       </g>
       <g fill="none" strokeLinecap="round" strokeWidth="4.5" strokeDasharray="0.1 13">
-        {stops.map((s, i) => (
-          <path key={i} d={legPath(i === 0 ? POLE : stops[i - 1].spot, s.spot)} stroke={i <= index ? INK.yellow : INK.white} opacity={i <= index ? 1 : 0.5} />
+        {/* Only the legs the clock flies: where Santa steers, no line says where the next stop is. */}
+        {stops.map((s, i) => i >= legsFrom && (
+          <path key={i} d={legPath(i === legsFrom && start ? start : i === 0 ? POLE : stops[i - 1].spot, s.spot)} stroke={i <= index ? INK.yellow : INK.white} opacity={i <= index ? 1 : 0.5} />
         ))}
       </g>
       {stops.map((s, i) => i < index && (
@@ -159,6 +214,10 @@ function RouteArt({ stops, index }: { stops: StopInfo[]; index: number }) {
  * of the route and lands at home.
  * Full screen and above everything else. Time comes only from `serverNow()`, so every screen shows
  * the same instant and a screen that joins mid-flight lands in the right place.
+ *
+ * A flight Santa steers is a window on his cockpit: the sleigh is where his finger last was, a stop's card
+ * comes up when he drops its gift, and nothing on the map says where the next stop is. If the autopilot
+ * takes the flight over, the clock flies the rest from where the sleigh was.
  */
 export default function FlightOverlay({ flight, workshop, serverNow, onDone, background }: Props) {
   const t = useT()
@@ -167,11 +226,21 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
   const stops = useMemo(() => stopsOf(flight, workshop), [flight, workshop])
   const spots = useMemo(() => stops.map((s) => s.spot), [stops])
   const root = useRef<HTMLDivElement>(null)
-  const [view, setView] = useState<View>(() => viewOf(flightMoment(flight, serverNow()), stops, still))
+  const [view, setView] = useState<View>(() => momentOf(flight, serverNow(), stops, still).view)
+  const { onSteer, lastSteer } = useContext(SteerContext)
+  const sleigh = useRef<Sleigh>({ steer: null, from: null, pos: POLE, faceTo: 1, face: 1, drawn: 0 })
 
-  const live = useRef({ flight, stops, spots, still, serverNow, onDone, view })
-  live.current = { flight, stops, spots, still, serverNow, onDone, view }
+  const live = useRef({ flight, stops, spots, still, serverNow, onDone, view, lastSteer })
+  live.current = { flight, stops, spots, still, serverNow, onDone, view, lastSteer }
   const doneFor = useRef<string | null>(null)
+
+  // Each steer: the sleigh sets off from where it is drawn towards the new place, nose first.
+  useEffect(() => onSteer((s) => {
+    const st = sleigh.current
+    st.from = st.pos
+    st.steer = { x: s.x, y: s.y, at: live.current.serverNow() }
+    if (Math.abs(s.x - st.pos.x) > FACE_STEP) st.faceTo = s.x > st.pos.x ? 1 : -1
+  }), [onSteer])
 
   useLayoutEffect(() => {
     // One writer per element: it remembers what it wrote and skips a value that has not changed.
@@ -188,13 +257,12 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
     const draw = (): boolean => {
       const c = live.current
       const now = c.serverNow()
-      const m = flightMoment(c.flight, now)
-      const next = viewOf(m, c.stops, c.still)
+      const { santa, auto, view: next } = momentOf(c.flight, now, c.stops, c.still)
       if (!sameView(next, c.view)) {
         c.view = next
         setView(next)
       }
-      if (m.phase === 'done') {
+      if (next.phase === 'done') {
         if (doneFor.current !== flightKey(c.flight)) {
           doneFor.current = flightKey(c.flight)
           c.onDone?.()
@@ -203,8 +271,28 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
       if (!flightRuns(c.flight, now)) return false
       const el = root.current
       if (el) {
-        const pose = flightPose(m, c.flight, c.still)
-        const at = flightSpot(m, c.spots, c.still)
+        const st = sleigh.current
+        // A screen that joined in the middle of the flight starts from the last steer the server kept.
+        if (st.steer === null && c.lastSteer) st.steer = c.lastSteer
+        let pose: FlightPose
+        let at: { x: number; y: number; face: number; tilt: number }
+        if (santa) {
+          pose = santaFlightPose(santa, c.flight, now, c.still)
+          st.pos = santaPose({ lastSteer: st.steer, prev: st.from, now, reduced: c.still })
+          const turn = c.still || st.drawn === 0 ? 2 : (Math.min(100, Math.max(0, now - st.drawn)) / TURN_MS) * 2
+          st.face += Math.max(-turn, Math.min(turn, st.faceTo - st.face))
+          if (facing?.round !== c.flight.round || facing.face !== st.faceTo) facing = { round: c.flight.round, face: st.faceTo }
+          at = { x: st.pos.x, y: st.pos.y, face: st.face, tilt: 0 }
+        } else {
+          const m = auto!
+          // Taken over from Santa: the first leg starts where the sleigh was, and it rocks on as it did.
+          const leg = takeoverLeg(c.flight, st.steer, c.spots)
+          const first = leg && { ...leg, face: facing?.round === c.flight.round ? facing.face : undefined }
+          pose = flightPose(m, c.flight, c.still)
+          if (first && (m.phase === 'stop' || m.phase === 'tail')) pose = cruisePose(pose, m.phase, now, c.still)
+          at = flightSpot(m, c.spots, c.still, first)
+        }
+        st.drawn = now
         if (writeTo !== el) {
           writeTo = el
           write = varWriter((name, value) => el.style.setProperty(name, value))
@@ -241,11 +329,14 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
 
   if (view.phase === 'done') return null
 
-  const stop = view.phase === 'stop' ? stops[view.index] ?? null : null
+  const stop = view.card >= 0 ? stops[view.card] ?? null : null
   const total = stops.reduce((sum, s) => sum + s.gifts, 0)
+  // Every stop before the card's has its gifts; without a card, every stop before the one the strip marks.
   let aboard = total
-  if (view.phase === 'tail') aboard = 0
-  else if (view.phase === 'stop') aboard = total - stops.slice(0, view.index).reduce((sum, s) => sum + s.gifts, 0) - view.dropped
+  if (view.phase !== 'countdown') aboard = total - stops.slice(0, view.card >= 0 ? view.card : view.index).reduce((sum, s) => sum + s.gifts, 0) - view.dropped
+  // A flight Santa steers has no drawn route; one the autopilot took over has it from where the sleigh was.
+  const steered = flightMode(flight) === 'santa'
+  const taken = steered ? null : takeoverLeg(flight, sleigh.current.steer ?? lastSteer, spots)
   // Both lines it goes into are sentences: "Now flying over the Netherlands".
   const country = stop && !stop.home ? countryInSentence(lang, stop.code) : ''
 
@@ -253,10 +344,10 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
   // out with the workshop's voice.
   let spoken: ReactNode = ''
   if (view.phase === 'countdown') spoken = t('flight.countdown', { n: view.count })
-  else if (view.phase === 'tail') spoken = t('sleigh.landed')
   else if (stop) spoken = stop.home
     ? `${t('flight.home')} ${t('flight.homeLine')}`
     : <>{t('sleigh.stop', { country })}. <span lang={stop.speechLang ?? stop.language}>{stop.greeting}</span></>
+  else if (view.phase === 'tail') spoken = t('sleigh.landed')
 
   // The place the sleigh is at or heading for lights up; after the last stop the landing place stays lit.
   const lit = stop ?? (view.phase === 'tail' ? stops[stops.length - 1] ?? null : null)
@@ -275,7 +366,7 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
         <div className="fl-map">
           {background ?? (
             <WorldMap highlight={lit ? [lit.spot] : []}>
-              <RouteArt stops={stops} index={view.index} />
+              <RouteArt stops={stops} index={view.index} legsFrom={steered ? stops.length : taken ? taken.index : 0} start={taken ? taken.from : null} />
             </WorldMap>
           )}
           {/* A ring spreads from the place the sleigh is heading for. Plain boxes over the map, not SVG:
@@ -302,7 +393,7 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
       )}
 
       {stop && (
-        <article key={view.index} className={`fl-card ${side}${stop.home ? ' fl-home' : ''}`} aria-hidden="true">
+        <article key={view.card} className={`fl-card ${side}${stop.home ? ' fl-home' : ''}`} aria-hidden="true">
           <span className="fl-gifts">
             {Array.from({ length: Math.min(3, stop.gifts) }, (_, i) => <Gift key={i} i={i} />)}
           </span>
@@ -325,7 +416,8 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
         </article>
       )}
 
-      {view.phase === 'tail' && <p className="fl-hoho" aria-hidden="true">{t('santa.hoho')}</p>}
+      {/* Santa's last drop brings the sleigh down under the card of the last stop; "Ho ho ho!" has no room beside it. */}
+      {view.phase === 'tail' && !stop && <p className="fl-hoho" aria-hidden="true">{t('santa.hoho')}</p>}
 
       <div className="fl-team" aria-hidden="true">
         <span className="fl-sl"><SleighArt gifts={Math.max(0, aboard)} capacity={Math.max(1, total)} /></span>

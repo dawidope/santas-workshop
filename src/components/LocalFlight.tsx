@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { RoleScreenProps } from '../screens/types.ts'
 import { useLocalFlight } from '../useLocalFlight.ts'
 import FlightOverlay from './FlightOverlay.tsx'
@@ -14,6 +14,12 @@ export default function LocalFlight({ workshop, deviceId, serverNow }: Pick<Role
   const [landed, setLanded] = useState<string | null>(null)
   const flight = workshop.flight
   const key = flight ? flightKey(flight) : null
-  if (!local || !flight || key === null || landed === key) return null
+  // The round this screen plays. When the autopilot takes a flight over from Santa, its start time changes
+  // and it no longer looks like the one started here; its round stays, and so does the picture.
+  const round = useRef<number | null>(null)
+  if (!flight) round.current = null
+  else if (local) round.current = flight.round
+  const kept = flight !== null && flight.round === round.current && flight.reached !== undefined && !workshop.devices.some((d) => d.online && d.role === 'board')
+  if (!(local || kept) || !flight || key === null || landed === key) return null
   return <FlightOverlay key={key} flight={flight} workshop={workshop} serverNow={serverNow} onDone={() => setLanded(key)} />
 }

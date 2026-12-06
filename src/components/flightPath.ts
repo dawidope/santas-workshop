@@ -60,10 +60,12 @@ export interface FlightSpot {
  * The sleigh's place at one moment. It waits at the pole through the countdown, flies each leg in the
  * first `TRAVEL` of the stop and hovers there for the rest; after the last stop it stays where it landed.
  * `still` is the reduced-motion picture: no legs are flown, the sleigh is simply at the current stop.
+ * `first` is for a flight the autopilot took over from Santa: the leg to stop `index` starts at `from`, where
+ * the sleigh was, facing `face` (as it arrived, when not given).
  */
-export function flightSpot(m: FlightMoment, spots: Spot[], still: boolean): FlightSpot {
+export function flightSpot(m: FlightMoment, spots: Spot[], still: boolean, first?: { index: number; from: Spot; face?: number } | null): FlightSpot {
   const last = spots.length - 1
-  const from = (i: number) => (i <= 0 ? POLE : spots[i - 1])
+  const from = (i: number) => (first && i === first.index ? first.from : i <= 0 ? POLE : spots[i - 1])
   const faceOf = (i: number) => (i < 0 || spots.length === 0 ? 1 : heading(from(i), spots[Math.min(i, last)]))
   if (m.phase === 'countdown' || spots.length === 0) return { ...POLE, face: 1, tilt: 0, along: 0 }
   if (m.phase !== 'stop' || m.index > last) return { ...spots[last], face: faceOf(last), tilt: 0, along: 1 }
@@ -77,7 +79,7 @@ export function flightSpot(m: FlightMoment, spots: Spot[], still: boolean): Flig
   const v = 1 - u
   const dx = 2 * v * (c.x - a.x) + 2 * u * (b.x - c.x)
   const dy = 2 * v * (c.y - a.y) + 2 * u * (b.y - c.y)
-  const was = faceOf(m.index - 1)
+  const was = first && m.index === first.index && first.face !== undefined ? first.face : faceOf(m.index - 1)
   const now = faceOf(m.index)
   const slope = (Math.atan2(dy, Math.abs(dx) + 1e-6) * 180) / Math.PI
   return {
