@@ -57,6 +57,20 @@ describe('autopilot', () => {
     expect(flightAfter(elf, T + 1000, T + 900)).toMatchObject({ mode: 'auto', pilot: null, startsAt: T + 1000 })
   })
 
+  it('leaves the reins with a santa who pressed Take off and then became the elf, until idle', () => {
+    // d3 pressed Take off as a santa (by: d3), then turned its screen into the elf's tablet: that tablet has the
+    // cockpit of the flight it took off (cockpitFor), so the reins stay until the idle rules hand them over.
+    const w = flying()
+    expect(w.flight).toMatchObject({ mode: 'santa', pilot: 'd3', by: 'd3' })
+    const elf = ok(applyCommand(w, 'd3', { type: 'setRole', role: 'elf' }, T + 1000)).workshop
+    expect(elf.devices.find((d) => d.id === 'd3')).toMatchObject({ role: 'elf', online: true })
+    expect(autopilot(elf, T + 1000, T + 900)).toBeNull()
+    expect(autopilot(elf, T + 900 + PILOT_IDLE_MS, T + 900)).toBeNull()
+    expect(flightAfter(elf, T + 900 + PILOT_IDLE_MS + 1, T + 900)).toMatchObject({ mode: 'auto', pilot: null })
+    // Steering on from the tablet keeps them.
+    expect(autopilot(elf, T + 120_000, T + 119_000)).toBeNull()
+  })
+
   it('leaves the reins with the elf who pressed Take off and took them', () => {
     // No santa: the elf d1 takes off, the flight goes on its own, and the elf takes the reins.
     const w = ok(applyCommand(kidLetter(kidLetter(base(), 'mateo', 'in_sleigh'), 'yuki', 'in_sleigh'), 'd1', { type: 'takeOff' }, 5000)).workshop
