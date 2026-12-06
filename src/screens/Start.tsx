@@ -58,7 +58,10 @@ export default function Start() {
       </div>
 
       <div className="sw-desk">
-        <p className="sw-tagline">{t('start.tagline')}</p>
+        <p className="sw-tagline">
+          {t('start.tagline')}
+          <span>{t('start.tagline2')}</span>
+        </p>
 
         {joining ? (
           <form className="sw-joinform" onSubmit={join}>
@@ -81,7 +84,12 @@ export default function Start() {
             {last && <Button ink="white" wide icon="house" onClick={() => navigate(`/w/${last}`)}>{t('start.back', { code: last })}</Button>}
             <Button ink="pink" wide onClick={open} disabled={busy !== null}>{busy === 'open' ? t('start.opening') : t('start.open')}</Button>
             <Button ink="blue" wide onClick={() => { setJoining(true); setError(null) }} disabled={busy !== null}>{t('start.join')}</Button>
-            <Button ink="yellow" wide onClick={() => navigate('/demo')} disabled={busy !== null}>{t('start.demo')}</Button>
+            <Button ink="yellow" wide onClick={() => navigate('/demo')} disabled={busy !== null}>
+              <span className="sw-btn2">
+                {t('start.demo')}
+                <small>{t('start.demoSub')}</small>
+              </span>
+            </Button>
             {error && <p className="sw-note err" role="alert">{t(error)}</p>}
           </>
         )}

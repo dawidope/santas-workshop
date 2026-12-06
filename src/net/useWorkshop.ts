@@ -2,9 +2,20 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Command, Fx, WorldView } from '../../shared/protocol.ts'
 import type { Role, Workshop } from '../../shared/types.ts'
 import type { Seat } from '../device.ts'
-import { fanOut, steerKeeper, workshopFeed, type ErrorNote, type Steer } from './feed.ts'
+import { fanOut, steerKeeper, workshopFeed, type ErrorNote, type LiveNumbers, type Steer } from './feed.ts'
 import { hiddenRest, mayRest } from './hiddenRest.ts'
 import { WorkshopSocket, type ConnStatus } from './socket.ts'
+
+/**
+ * What a demo frame tells the demo page around it. `live`: the server's own numbers. `ping`: a state has just arrived
+ * (`own` when this screen's own command or steer caused the broadcast), so the page can light the wires.
+ */
+export type FrameNote = ({ sw: 'live' } & LiveNumbers) | { sw: 'ping'; role: Role; own?: true }
+
+/** A state that follows this screen's command within this long is taken to be its echo. */
+const OWN_MS = 2000
+/** The pilot steers up to 15 times a second; the demo page hears of it this often. */
+const STEER_PING_MS = 450
 
 /** `frame`: a screen embedded in the demo page, which may let go of its socket when the whole page is hidden. */
 export function useWorkshop(code: string, deviceId: string, seat: () => Seat, opts: { frame?: boolean } = {}) {
@@ -23,6 +34,13 @@ export function useWorkshop(code: string, deviceId: string, seat: () => Seat, op
   seatRef.current = seat
   const frame = useRef(opts.frame === true)
   frame.current = opts.frame === true
+  // For the demo page: the role the server last gave this screen, and when it last sent a command or told of a steer.
+  const roleNow = useRef<Role | null>(null)
+  const sentAt = useRef(0)
+  const steerToldAt = useRef(0)
+  const tell = useRef((note: FrameNote) => {
+    if (frame.current) window.parent.postMessage(note, location.origin)
+  })
 
   useEffect(() => {
     setStatus('connecting')
@@ -36,6 +54,12 @@ export function useWorkshop(code: string, deviceId: string, seat: () => Seat, op
     const onMessage = workshopFeed({
       state: (w, now) => {
         role = w.devices.find((d) => d.id === deviceId)?.role ?? null
+        roleNow.current = role
+        if (role) {
+          const own = Date.now() - sentAt.current < OWN_MS
+          sentAt.current = 0
+          tell.current(own ? { sw: 'ping', role, own } : { sw: 'ping', role })
+        }
         held.current.state(w.flight?.round)
         offset.current = now - Date.now()
         setWorkshop(w)
@@ -48,6 +72,7 @@ export function useWorkshop(code: string, deviceId: string, seat: () => Seat, op
         held.current.steer(s)
         fanOut(steerSubs.current, s)
       },
+      live: (m) => tell.current({ sw: 'live', ...m }),
     })
     const sock = new WorkshopSocket({
       url,
@@ -73,7 +98,10 @@ export function useWorkshop(code: string, deviceId: string, seat: () => Seat, op
     }
   }, [code, deviceId])
 
-  const send = useCallback((cmd: Command) => sockRef.current?.send(cmd) ?? '', [])
+  const send = useCallback((cmd: Command) => {
+    sentAt.current = Date.now()
+    return sockRef.current?.send(cmd) ?? ''
+  }, [])
   const onFx = useCallback((fn: (fx: Fx[]) => void) => {
     fxSubs.current.add(fn)
     return () => { fxSubs.current.delete(fn) }
@@ -83,6 +111,12 @@ export function useWorkshop(code: string, deviceId: string, seat: () => Seat, op
   const steer = useCallback((x: number, y: number) => {
     held.current.steer({ x, y, at: Date.now() + offset.current })
     sockRef.current?.steer(x, y)
+    // A steer is relayed to the other screens without a state, so the pilot's frame speaks for it.
+    const now = Date.now()
+    if (roleNow.current && now - steerToldAt.current >= STEER_PING_MS) {
+      steerToldAt.current = now
+      tell.current({ sw: 'ping', role: roleNow.current, own: true })
+    }
   }, [])
   const getLastSteer = useCallback(() => held.current.get(), [])
   const onSteer = useCallback((fn: (s: Steer) => void) => {

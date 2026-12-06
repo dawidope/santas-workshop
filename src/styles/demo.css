@@ -11,6 +11,21 @@
 .sw-demo .wires line { stroke: var(--navy); stroke-linecap: round; }
 .sw-demo .wires circle { fill: var(--pink); }
 
+/* A broadcast: a ring where a screen's wire starts, and a lit dot that runs the wire. 420 ms a leg, as LEG_MS in Demo.tsx. */
+.sw-demo .pulses { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.sw-demo .pulses .dot { fill: var(--yel); stroke: var(--navy); opacity: 0; transform-box: fill-box; transform-origin: center; animation: sw-wire-run .42s cubic-bezier(.45, 0, .3, 1) both; }
+.sw-demo .pulses .ring { fill: none; stroke: var(--pink); opacity: 0; transform-box: fill-box; transform-origin: center; animation: sw-wire-ring .5s ease-out both; }
+@keyframes sw-wire-run {
+  0% { opacity: 0; transform: translate(0, 0) scale(.6); }
+  15% { opacity: 1; transform: translate(calc(var(--dx) * .15), calc(var(--dy) * .15)) scale(1.25); }
+  85% { opacity: 1; transform: translate(calc(var(--dx) * .85), calc(var(--dy) * .85)) scale(1.25); }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(.6); }
+}
+@keyframes sw-wire-ring {
+  0% { opacity: .95; transform: scale(.8); }
+  100% { opacity: 0; transform: scale(3.4); }
+}
+
 .sw-demo .dv { position: absolute; }
 .sw-demo .dv h2 { display: flex; align-items: flex-end; padding: 0 calc(4 * var(--u)) calc(12 * var(--u)); font-size: calc(20 * var(--u)); line-height: 1.04; }
 .sw-demo .dv h2 span { max-width: 100%; }
@@ -26,6 +41,33 @@
 
 .sw-demo .plate { position: absolute; display: flex; flex-direction: column; justify-content: center; gap: calc(8 * var(--u)); background: var(--navy); color: var(--white); border-radius: calc(18 * var(--u)); padding: calc(8 * var(--u)) calc(24 * var(--u)) calc(11 * var(--u)); box-shadow: calc(5 * var(--u)) calc(6 * var(--u)) 0 var(--pink); }
 .sw-demo .plate p { font: 400 calc(23 * var(--u))/1.16 var(--disp); max-width: 34em; text-wrap: balance; }
+/* The server's own numbers: one line that is always there, in figures of one width, so a new number moves nothing. */
+.sw-demo .plate .live { flex: none; display: flex; align-items: center; gap: calc(9 * var(--u)); height: calc(20 * var(--u)); max-width: none; color: var(--yel); font: 600 calc(16.5 * var(--u))/1 var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sw-demo .plate .live span { min-width: 0; overflow: hidden; text-overflow: ellipsis; padding-bottom: calc(1 * var(--u)); }
+.sw-demo .plate .lamp { flex: none; width: calc(11 * var(--u)); height: calc(11 * var(--u)); border-radius: 50%; background: var(--yel); box-shadow: 0 0 0 calc(3 * var(--u)) rgba(255, 203, 61, .28); }
+.sw-demo .plate .lamp[data-lit] { animation: sw-lamp .7s ease-out both; }
+@keyframes sw-lamp {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.9); }
+  100% { transform: scale(1); }
+}
+
+/* Under the phone: what that screen plays. Two halves of one pill; the chosen one is printed in the phone's pink. */
+.sw-demo .roleswitch { position: absolute; z-index: 2; display: flex; background: var(--white); border-radius: 99px; box-shadow: calc(4 * var(--u)) calc(5 * var(--u)) 0 var(--navy); }
+.sw-demo .roleswitch button { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; gap: calc(var(--sww) * .025); padding: 0 calc(var(--sww) * .03) calc(2 * var(--u)); border-radius: 99px; color: var(--navy); font: 400 min(calc(18 * var(--u)), calc(var(--sww) * .066))/1 var(--disp); text-align: left; transition: transform .09s ease-out; }
+.sw-demo .roleswitch button svg { flex: none; width: calc(var(--sww) * .085); height: auto; max-width: calc(24 * var(--u)); }
+/* Each half is the whole 64 px of the pill; the white ring is printed inside the chosen one. */
+.sw-demo .roleswitch button[aria-pressed='true'] { background: var(--pink); color: var(--white); box-shadow: inset 0 0 0 calc(4 * var(--u)) var(--white); }
+.sw-demo .roleswitch button:active { transform: translate(1px, 2px); }
+.sw-demo .roleswitch button:focus-visible { outline-offset: -5px; }
+
+@media (prefers-reduced-motion: reduce) {
+  /* No travel: the wire's dot simply glows half way along while the broadcast is fresh. */
+  .sw-demo .pulses .dot { animation: none; opacity: 1; transform: translate(calc(var(--dx) / 2), calc(var(--dy) / 2)); filter: drop-shadow(0 0 calc(5 * var(--u)) var(--yel)); }
+  .sw-demo .pulses .ring { animation: none; }
+  .sw-demo .plate .lamp[data-lit] { animation: none; box-shadow: 0 0 0 calc(5 * var(--u)) rgba(255, 203, 61, .5); }
+  .sw-demo .roleswitch button { transition: none; }
+}
 
 /* Above the print grain (z 90): specks on the QR modules can stop a phone camera reading it. */
 .sw-demo .ticket { position: absolute; z-index: 95; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(4 * var(--u)); text-align: center; background: var(--white); border-radius: calc(20 * var(--u)); padding: calc(6 * var(--u)) calc(12 * var(--u)) calc(14 * var(--u)); transform: rotate(1.2deg); box-shadow: calc(5 * var(--u)) calc(6 * var(--u)) 0 var(--yel); }
@@ -44,9 +86,23 @@
 .sw-democover .sw-privacy { align-items: center; }
 
 /* ---------- One screen only ---------- */
-.sw-demofb { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--navy); }
+/* A slim bar keeps the title, the language and the code; the advice sits between them and drops to its own line when short of room. */
+.sw-demofb { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--navy); color: var(--white); }
+.sw-demofb header { flex: none; display: flex; flex-wrap: wrap; align-items: center; column-gap: 20px; min-height: 52px; padding: 0 14px 0 18px; }
+.sw-demofb header h1 { flex: none; max-width: 100%; font-size: 22px; line-height: 1; padding-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sw-demofb header p { flex: 1 1 auto; order: 3; font: 500 16px/1.25 var(--text); color: var(--yel); padding: 0 0 9px; }
+.sw-demofb header .end { flex: none; margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.sw-demofb .sw-code { font-size: 17px; padding: 6px 12px 7px; }
 .sw-demofb iframe { flex: 1; min-height: 0; width: 100%; border: 0; display: block; background: var(--paper); }
-.sw-demofb p { flex: none; display: flex; justify-content: center; padding: 0 12px; }
-.sw-demofb a { display: inline-flex; align-items: center; gap: 10px; min-height: 56px; color: var(--white); font: 600 17px/1.2 var(--text); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+.sw-demofb nav { flex: none; display: flex; flex-wrap: wrap; justify-content: center; column-gap: 34px; padding: 0 12px; }
+.sw-demofb a { display: inline-flex; align-items: center; gap: 10px; min-height: 52px; color: var(--white); font: 600 16px/1.2 var(--text); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
 .sw-demofb a svg { color: var(--yel); flex: none; }
-.sw-demofb a:focus-visible { outline-color: var(--yel); }
+.sw-demofb :focus-visible { outline-color: var(--yel); }
+/* Room for all three in one row. */
+@media (min-width: 1040px) {
+  .sw-demofb header p { order: 0; padding: 0 0 1px; }
+}
+/* A real phone cannot get wider: it keeps the links and drops the advice. */
+@media (max-width: 699.98px) {
+  .sw-demofb header p { display: none; }
+}
