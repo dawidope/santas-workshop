@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { HIDDEN_REST_MS, hiddenRest, mayRest } from './hiddenRest.ts'
+import { HIDDEN_REST_MS, embeddedFrame, hiddenRest, mayRest } from './hiddenRest.ts'
 
 let visible: boolean
 let allowed: boolean
@@ -102,5 +102,19 @@ describe('mayRest', () => {
   it('lets any demo frame rest, the board too: hidden there means the whole demo page is hidden', () => {
     expect(mayRest('board', true)).toBe(true)
     expect(mayRest('elf', true)).toBe(true)
+  })
+})
+
+describe('embeddedFrame', () => {
+  it('is a demo frame only inside the demo page, not the fallback board opened in a tab of its own', () => {
+    const top = { parent: null as unknown }
+    top.parent = top
+    const inside = { parent: top }
+    // The fallback's board tab still carries ?frame=1, but nothing is around it: it plays every sound, so it stays.
+    expect(embeddedFrame(true, top)).toBe(false)
+    expect(mayRest('board', embeddedFrame(true, top))).toBe(false)
+    expect(embeddedFrame(true, inside)).toBe(true)
+    expect(mayRest('board', embeddedFrame(true, inside))).toBe(true)
+    expect(embeddedFrame(false, inside)).toBe(false)
   })
 })

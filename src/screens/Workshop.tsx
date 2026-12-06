@@ -11,6 +11,7 @@ import SettingsSheet from '../components/SettingsSheet.tsx'
 import { deviceStorage, getDeviceId, recallSeat, rememberSeat, type Seat } from '../device.ts'
 import { forgetFresh, freshLang, freshStep, screenLang } from '../i18n/deviceLang.ts'
 import { LangProvider, useDeviceLang, useLang, useT } from '../i18n/index.tsx'
+import { embeddedFrame } from '../net/hiddenRest.ts'
 import { useWorkshop } from '../net/useWorkshop.ts'
 import Board from './Board.tsx'
 import Elf from './Elf.tsx'
@@ -75,7 +76,7 @@ export default function Workshop({ code }: { code: string }) {
     return { role: boot.urlRole ?? kept?.role ?? null, personId: boot.urlPerson || kept?.personId || null }
   }, [boot, storage, deviceId, code])
 
-  const { status, workshop, world, clockOffset, send, onFx, lastError } = useWorkshop(code, deviceId, seat, { frame })
+  const { status, workshop, world, clockOffset, send, onFx, lastError } = useWorkshop(code, deviceId, seat, { frame: embeddedFrame(frame, window) })
   const me = workshop?.devices.find((d) => d.id === deviceId) ?? null
   const person = (me && workshop?.people.find((p) => p.id === me.personId)) || null
   const role = me?.role ?? null

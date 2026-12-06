@@ -6,7 +6,7 @@ import { fanOut, workshopFeed, type ErrorNote } from './feed.ts'
 import { hiddenRest, mayRest } from './hiddenRest.ts'
 import { WorkshopSocket, type ConnStatus } from './socket.ts'
 
-/** `frame`: a screen inside the demo page, which may let go of its socket when the whole page is hidden. */
+/** `frame`: a screen embedded in the demo page, which may let go of its socket when the whole page is hidden. */
 export function useWorkshop(code: string, deviceId: string, seat: () => Seat, opts: { frame?: boolean } = {}) {
   const [status, setStatus] = useState<ConnStatus>('connecting')
   const [workshop, setWorkshop] = useState<Workshop | null>(null)

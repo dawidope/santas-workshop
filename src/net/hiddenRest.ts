@@ -13,6 +13,14 @@ export function mayRest(role: Role | null, frame: boolean): boolean {
 }
 
 /**
+ * A screen inside the demo page: `?frame=1` and a page around it. The fallback opens the board in a tab of its
+ * own with the same `?frame=1`; that tab plays every sound and is a TV like any other, so it is not a frame here.
+ */
+export function embeddedFrame(frameParam: boolean, win: { parent: unknown }): boolean {
+  return frameParam && win.parent !== win
+}
+
+/**
  * Watches the page's visibility for one socket. Hidden for longer than `ms`, and still allowed to by then:
  * `rest()`. Shown again: `wake()` at once.
  */
