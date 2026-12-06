@@ -3,7 +3,7 @@ Builds src/fonts/bagel-fat-one-pl.woff2: the Polish letters Bagel Fat One does n
 
 Bagel Fat One (our display face) has ó, but not ą ć ę ł ń ś ź ż or their capitals. Without them a browser mixes in
 Jost for some letters and, worse, builds ć ń ś ź from Bagel's own c n s z plus a floating combining acute that lands
-on the next letter ("Bądz élfem"). This script draws the 18 letters from the font's own parts:
+on the next letter ("Bądz élfem"). This script draws the 16 letters from the font's own parts:
 
   ć ń ś ź / Ć Ń Ś Ź   the base letter + the font's acute (acutecomb, acutecomb.case), placed as in á é ó / Á Ó
   ż / Ż               the base letter + one dot of the font's dieresis (uni0308, uni0308.case)
@@ -14,7 +14,7 @@ Every glyph is a simple outline (no components). The result keeps the font's met
 "Bagel Fat One" face with a unicode-range of just these letters (see src/styles/base.css).
 
 Bagel Fat One is Copyright 2022 The Bagel Fat Project Authors and licensed under the SIL Open Font License 1.1, with no
-Reserved Font Name; this derived font stays under the same license.
+Reserved Font Name; this derived font stays under the same license (src/fonts/OFL.txt).
 
 Run from the repo root: python scripts/make-bagel-pl.py   (needs fonttools and brotli)
 Writes a preview next to the font when PREVIEW=path.svg is set.
@@ -68,12 +68,12 @@ def center(b):
 
 
 # Where the font itself puts an acute: its centre sits this far right of the base letter's centre (from á ó / Á Ó).
-def acute_shift(base, mark, comp):
+def acute_shift(base, comp):
     return center(bounds_of(outline(comp)))[0] - center(bounds_of(outline(base)))[0]
 
 
-LOWER_SHIFT = (acute_shift('a', 'acutecomb', 'aacute') + acute_shift('o', 'acutecomb', 'oacute')) / 2
-UPPER_SHIFT = (acute_shift('A', 'acutecomb.case', 'Aacute') + acute_shift('O', 'acutecomb.case', 'Oacute')) / 2
+LOWER_SHIFT = (acute_shift('a', 'aacute') + acute_shift('o', 'oacute')) / 2
+UPPER_SHIFT = (acute_shift('A', 'Aacute') + acute_shift('O', 'Oacute')) / 2
 
 # One dot of the dieresis, centred on x = 0, at the dieresis' own height.
 def one_dot(name):
@@ -138,7 +138,7 @@ def build(name, base, parts):
 
 
 def stem_right(base):
-    """Where the ogonek hangs: from the right foot, as far in as its own width allows."""
+    """The right edge of the base letter's outline; ogonek() hangs the hook `inset` units in from it."""
     x0, y0, x1, y1 = bounds_of(outline(base))
     return x1
 
