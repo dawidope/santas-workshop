@@ -4,7 +4,7 @@ import { deviceStorage } from '../device.ts'
 import { useT } from '../i18n/index.tsx'
 import type { RoleScreenProps } from '../screens/types.ts'
 import '../styles/localflight.css'
-import { localFlightView, publishFlightStrip, useLocalFlight } from '../useLocalFlight.ts'
+import { canCollapse, localFlightView, publishFlightStrip, useLocalFlight } from '../useLocalFlight.ts'
 import Button from './Button.tsx'
 import FlightOverlay from './FlightOverlay.tsx'
 import { flightKey } from './flightMoment.ts'
@@ -26,7 +26,7 @@ const ASK_AGAIN_MS = 2000
  * autopilot has taken it over (`useLocalFlight`). A santa phone that does not steer watches it here too.
  * It goes away at the landing or as soon as the workshop has no flight any more.
  *
- * Nobody is locked into it: "Back to the workshop" folds the flight away into the sleigh strip of the same screen
+ * No elf is locked into it: on every role but santa "Back to the workshop" folds the flight away into the sleigh strip of the same screen
  * (`publishFlightStrip`), and a tap there opens it again. With `send` and `steer` (the elf's tablet) a child with
  * no santa in the room can take the reins ("Fly it yourself!"), and the screen that steers gets the cockpit.
  */
@@ -43,7 +43,9 @@ export default function LocalFlight({ workshop, deviceId, serverNow, send, steer
   const round = flight?.round ?? null
   const pilot = send !== undefined && steer !== undefined && flight !== null && flightMode(flight) === 'santa' && flight.pilot === deviceId
   if (folded !== null && (folded !== round || pilot)) setFolded(null)
-  const view = localFlightView({ shown: (local || watch) && flight !== null, pilot, landed: landed === key, collapsed: folded !== null && folded === round })
+  // Santa's own phone has its own control over a watched flight (the reins); it gets neither button here.
+  const role = workshop.devices.find((d) => d.id === deviceId)?.role
+  const view = localFlightView({ shown: (local || watch) && flight !== null, pilot, landed: landed === key, collapsed: folded !== null && folded === round, role })
 
   useEffect(() => {
     if (view !== 'strip' || round === null) return
@@ -51,8 +53,7 @@ export default function LocalFlight({ workshop, deviceId, serverNow, send, steer
     return () => publishFlightStrip(null)
   }, [view, round])
 
-  // Santa's own phone has its own way to take the reins (the cockpit); here it is the elf alone with a tablet.
-  const role = workshop.devices.find((d) => d.id === deviceId)?.role
+  // "Fly it yourself!" is for the elf alone with a tablet.
   const mayAsk = view === 'overlay' && send !== undefined && steer !== undefined && role !== 'santa'
   const [canFly, setCanFly] = useState(false)
   useEffect(() => {
@@ -77,10 +78,12 @@ export default function LocalFlight({ workshop, deviceId, serverNow, send, steer
   return (
     <>
       <FlightOverlay key={key} flight={flight} workshop={workshop} serverNow={serverNow} onDone={() => setLanded(key)} />
-      <div className="sw-lf">
-        <Button ink="white" size="md" icon="mail" className="onnavy back" onClick={() => setFolded(flight.round)}>{t('sleigh.back')}</Button>
-        {canFly && <Button ink="yellow" icon="sleigh" className="fly" onClick={fly}>{t('sleigh.flyYourself')}</Button>}
-      </div>
+      {canCollapse(role) && (
+        <div className="sw-lf">
+          <Button ink="white" size="md" icon="mail" className="onnavy back" onClick={() => setFolded(flight.round)}>{t('sleigh.back')}</Button>
+          {canFly && <Button ink="yellow" icon="sleigh" className="fly" onClick={fly}>{t('sleigh.flyYourself')}</Button>}
+        </div>
+      )}
     </>
   )
 }

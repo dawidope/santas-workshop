@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Device, Flight } from '../shared/types.ts'
 import { COUNTDOWN_MS } from '../shared/rules.ts'
 import {
-  claimLocalTakeoff, isLocalFlight, keptLocal, localFlightShown, localFlightView, MARK_TTL_MS, markLocalTakeoff, playedRound, resetLocalTakeoff, watchedRound,
+  canCollapse, claimLocalTakeoff, isLocalFlight, keptLocal, localFlightShown, localFlightView, MARK_TTL_MS, markLocalTakeoff, playedRound, resetLocalTakeoff, watchedRound,
 } from './useLocalFlight.ts'
 import type { Workshop } from '../shared/types.ts'
 
@@ -190,6 +190,15 @@ describe('localFlightView', () => {
     // However it became the pilot: "Fly it yourself!", or a santa that pressed Take off and then turned elf, on a
     // screen that never played the flight, has landed an earlier one, or sits beside a TV.
     expect(localFlightView({ shown: false, pilot: true, landed: true, collapsed: true })).toBe('cockpit')
+  })
+
+  it('never collapses on a santa phone: it has no workshop to go back to, and no "Back" button', () => {
+    expect(canCollapse('santa')).toBe(false)
+    expect(canCollapse('elf')).toBe(true)
+    expect(canCollapse('letters')).toBe(true)
+    expect(localFlightView({ ...normal, role: 'santa' })).toBe('overlay')
+    expect(localFlightView({ ...normal, role: 'santa', collapsed: true })).toBe('overlay')
+    expect(localFlightView({ ...normal, role: 'elf', collapsed: true })).toBe('strip')
   })
 
   it('is nothing for a flight that is not played here, or that has landed here', () => {

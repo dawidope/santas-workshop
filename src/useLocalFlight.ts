@@ -122,14 +122,23 @@ export function useLocalFlight(workshop: Workshop, deviceId: string, serverNow: 
 export type LocalFlightView = 'overlay' | 'strip' | 'cockpit' | 'none'
 
 /**
+ * Whether a screen of this role gets "Back to the workshop" over its flight: every role but santa. A santa phone
+ * that watches a flight has no workshop to go back to, and its own control (the reins) sits over the flight there.
+ */
+export function canCollapse(role: Role | null | undefined): boolean {
+  return role !== 'santa'
+}
+
+/**
  * Pure. `pilot`: this device steers the flight and has a cockpit to do it with, which comes before everything.
  * `shown`: it plays the flight itself (`localFlightShown`, or a santa phone watching). `landed`: the flight has
- * ended on this screen. `collapsed`: "Back to the workshop" was pressed.
+ * ended on this screen. `collapsed`: "Back to the workshop" was pressed; it counts only where the role can
+ * collapse (`canCollapse`), so a santa phone never gets the strip.
  */
-export function localFlightView(o: { shown: boolean; pilot: boolean; landed: boolean; collapsed: boolean }): LocalFlightView {
+export function localFlightView(o: { shown: boolean; pilot: boolean; landed: boolean; collapsed: boolean; role?: Role | null }): LocalFlightView {
   if (o.pilot) return 'cockpit'
   if (!o.shown || o.landed) return 'none'
-  return o.collapsed ? 'strip' : 'overlay'
+  return o.collapsed && canCollapse(o.role) ? 'strip' : 'overlay'
 }
 
 /**
