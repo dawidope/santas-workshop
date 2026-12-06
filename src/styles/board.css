@@ -102,6 +102,12 @@
 .sw-tk:nth-child(3n) { --rot: -.5deg; }
 .sw-tk .fl { grid-column: 1; grid-row: 1 / 3; display: block; }
 .sw-tk .fl svg { display: block; width: 100%; height: auto; }
+/* Someone at home: their own animal, the house as a small badge on its corner, and the name beside it. */
+.sw-tk .who { position: relative; justify-self: center; width: calc(var(--u) * 5); }
+.sw-tk .who > svg { border-radius: 50%; box-shadow: calc(var(--u) * .22) calc(var(--u) * .28) 0 var(--navy); }
+.sw-tk .who .badge { position: absolute; right: calc(var(--u) * -.75); bottom: calc(var(--u) * -.45); width: calc(var(--u) * 2.5); height: calc(var(--u) * 2.5); border-radius: 50%; display: grid; place-items: center; background: var(--pink); color: var(--navy); border: calc(var(--u) * .24) solid var(--white); }
+.sw-tk .who .badge svg { display: block; width: 62%; height: auto; }
+.sw-tk.home b { grid-row: 1 / 3; font-size: calc(var(--u) * 3.3); }
 .sw-tk b { grid-column: 2; grid-row: 1; font: 400 calc(var(--u) * 2.9) / 1.1 var(--disp); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sw-tk em { grid-column: 2; grid-row: 2; font: 500 calc(var(--u) * 1.6) / 1.2 var(--text); font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sw-tk .st {
@@ -129,6 +135,10 @@
 .sw-tk.compact .st { grid-column: 3; grid-row: 1; margin: 0; height: calc(var(--u) * 2.7); border-radius: 99px; padding: 0 calc(var(--u) * 1) 0 calc(var(--u) * .8); gap: calc(var(--u) * .6); font-size: calc(var(--u) * 1.5); }
 .sw-tk.compact .st > svg { height: calc(var(--u) * 1.6); }
 .sw-tk.compact .pips, .sw-tk.compact .end { display: none; }
+.sw-tk.compact .who { width: calc(var(--u) * 4.2); }
+.sw-tk.compact .who .badge { right: calc(var(--u) * -.6); bottom: calc(var(--u) * -.35); width: calc(var(--u) * 2); height: calc(var(--u) * 2); border-width: calc(var(--u) * .2); }
+.sw-tk.compact.home b { font-size: calc(var(--u) * 2.8); }
+.sw-tk.compact.home .st { grid-row: 1 / 3; }
 
 /* ---------- The shell's own pieces, moved for the TV picture ---------- */
 /* The elf banner hangs under the title, clear of the sleigh count and of the world bar's strip. */

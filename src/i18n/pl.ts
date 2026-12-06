@@ -180,6 +180,12 @@ const words: Record<Key, string> & Forms = {
   'flight.home': 'W domu!',
   'flight.homeLine': 'Mikołaj ląduje u Was!',
   'flight.route': 'Trasa tej nocy',
+  'flight.santa': 'Mikołaj',
+  'flight.pilotTo': '{name} leci do: {country}!',
+  'flight.pilotHome': '{name} leci do domu!',
+  'flight.steerHint': 'Mikołaju, przesuń palcem po telefonie!',
+  'flight.giftFor': 'Prezent dla: {name}, {country}!',
+  'flight.giftsFor': 'Prezenty dla: {name}, {country}!',
   // the child in the santa role steers the sleigh
   'pilot.level': 'Poziom lotu',
   'pilot.easy': 'Łatwo',

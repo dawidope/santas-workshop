@@ -34,6 +34,20 @@
 .sw-fl.still .wm-lit { animation: none; }
 .sw-fl.still .fl-ring { animation: none; opacity: .9; }
 .sw-fl.still .fl-ring2 { display: none; }
+/* The place Santa has to find, for the couch to point at: a bullseye that beats, or the family's house. It lies on
+   the map under the sleigh, a plain box like the rings. */
+.sw-fl .fl-target { position: absolute; width: calc(var(--mh) * .084); aspect-ratio: 1; transform: translate(-50%, -50%); pointer-events: none; }
+.sw-fl .fl-target b {
+  display: grid; place-items: center; box-sizing: border-box; width: 100%; height: 100%; border-radius: 50%;
+  background: radial-gradient(circle closest-side, var(--pink) 0 30%, var(--navy) 32% 45%, var(--yel) 47% 80%, var(--navy) 82% 100%);
+  animation: sw-fl-target .62s ease-in-out infinite alternate; will-change: transform;
+}
+.sw-fl .fl-target.fl-house { width: calc(var(--mh) * .096); }
+.sw-fl .fl-target.fl-house b { background: var(--yel); border: calc(var(--mh) * .008) solid var(--navy); color: var(--navy); }
+.sw-fl .fl-target.fl-house svg { width: 64%; height: auto; }
+.sw-fl .fl-target.fl-landed b { animation: none; }
+@keyframes sw-fl-target { from { transform: scale(.8); } to { transform: scale(1.22); } }
+.sw-fl.still .fl-target b { animation: none; }
 
 /* The route: every stop as a small flag, the current one ringed. */
 .sw-fl .fl-route { position: absolute; right: 3vw; top: 4vh; margin: 0; padding: 0; list-style: none; display: flex; align-items: center; gap: calc(var(--f) * 1.7); }
@@ -56,6 +70,47 @@
   text-shadow: calc(var(--f) * .7) calc(var(--f) * .8) 0 var(--navy); transform: rotate(-3deg); animation: sw-fl-hoho .5s cubic-bezier(.3, 1.6, .6, 1);
 }
 @keyframes sw-fl-hoho { from { transform: scale(.5) rotate(-10deg); opacity: 0; } }
+/* Beside the card of Santa's last stop: in the half of the map the sleigh lands in, above or below the place. */
+.sw-fl .fl-hoho.fl-beside { font-size: calc(var(--f) * 9); top: 64vh; }
+.sw-fl .fl-hoho.fl-left { right: 50vw; }
+.sw-fl .fl-hoho.fl-right { left: 50vw; }
+.sw-fl .fl-hoho.fl-up { top: 15vh; }
+
+/* Who is flying and where to, for the couch: a paper strip along the bottom while Santa looks for a stop.
+   The nudge above it comes and goes without moving the strip. */
+.sw-fl .fl-pilot {
+  position: absolute; left: 0; right: 0; bottom: 4.5vh; display: flex; flex-direction: column; align-items: center; gap: calc(var(--f) * 2);
+  pointer-events: none; animation: sw-fl-strip .5s cubic-bezier(.3, 1.4, .6, 1) both;
+}
+@keyframes sw-fl-strip { from { transform: translateY(150%); } }
+.sw-fl .fl-strip {
+  position: relative; box-sizing: border-box; display: flex; align-items: center; gap: calc(var(--f) * 1.8); max-width: 88vw; min-height: calc(var(--f) * 7.4); margin: 0;
+  background: var(--white); color: var(--navy); border-radius: calc(var(--f) * 2.2); padding: calc(var(--f) * 1.1) calc(var(--f) * 1.9) calc(var(--f) * 1.1) calc(var(--f) * 10.4);
+  box-shadow: calc(var(--f) * .7) calc(var(--f) * .8) 0 rgba(42, 40, 123, .55); transform: rotate(-.8deg);
+}
+/* The pilot's animal rides on the strip's end, larger than the strip is tall. */
+.sw-fl .fl-who {
+  position: absolute; left: calc(var(--f) * -.6); top: 50%; width: calc(var(--f) * 9.6); height: calc(var(--f) * 9.6); border-radius: 50%;
+  display: grid; place-items: center; background: var(--yel); color: var(--navy); transform: translateY(-50%) rotate(-5deg);
+  box-shadow: calc(var(--f) * .45) calc(var(--f) * .55) 0 var(--navy);
+}
+.sw-fl .fl-who svg { display: block; width: 100%; height: 100%; border-radius: 50%; }
+.sw-fl .fl-who.fl-anon svg { width: 64%; height: auto; border-radius: 0; }
+.sw-fl .fl-say { font: 400 calc(var(--f) * 3.5) / 1.08 var(--disp); text-wrap: balance; }
+.sw-fl .fl-to { flex: none; width: calc(var(--f) * 7.4); border-radius: calc(var(--f) * .8); box-shadow: calc(var(--f) * .3) calc(var(--f) * .35) 0 var(--navy); }
+.sw-fl .fl-to svg { display: block; width: 100%; height: auto; border-radius: inherit; }
+.sw-fl .fl-nudge {
+  display: flex; align-items: center; gap: calc(var(--f) * 1.2); max-width: 88vw; margin: 0; background: var(--yel); color: var(--navy);
+  border-radius: calc(var(--f) * 1.9); padding: calc(var(--f) * .8) calc(var(--f) * 2.3) calc(var(--f) * .8) calc(var(--f) * 1.5);
+  font: 400 calc(var(--f) * 3.1) / 1.08 var(--disp); text-wrap: balance; box-shadow: calc(var(--f) * .55) calc(var(--f) * .65) 0 var(--navy);
+  transform: rotate(1.2deg); animation: sw-fl-nudge-in .45s cubic-bezier(.3, 1.6, .6, 1), sw-fl-nudge 1.5s ease-in-out .45s infinite; will-change: transform;
+}
+@keyframes sw-fl-nudge-in { from { transform: translateY(70%) rotate(5deg) scale(.6); opacity: 0; } }
+@keyframes sw-fl-nudge { 50% { transform: rotate(-1.4deg) scale(1.05); } }
+.sw-fl .fl-phone { flex: none; display: block; height: calc(var(--f) * 5.2); width: auto; }
+.sw-fl .fl-finger { animation: sw-fl-finger .75s ease-in-out infinite alternate; }
+@keyframes sw-fl-finger { from { transform: translate(-6px, 9px); } to { transform: translate(6px, -11px); } }
+.sw-fl.still .fl-pilot, .sw-fl.still .fl-nudge, .sw-fl.still .fl-finger { animation: none; }
 
 /* The sleigh and its two reindeer, small over the map. Where they are, how they tilt and which way they face come from the clock. */
 .sw-fl .fl-team {
@@ -81,16 +136,21 @@
   display: grid; grid-template-columns: calc(var(--f) * 12) minmax(0, 1fr); gap: calc(var(--f) * 2.2); align-items: center;
   background: var(--white); color: var(--navy); border-radius: calc(var(--f) * 2.2); padding: calc(var(--f) * 2) calc(var(--f) * 2.4);
   box-shadow: calc(var(--f) * .7) calc(var(--f) * .8) 0 rgba(42, 40, 123, .55);
-  transform: translateX(calc(var(--cx) * var(--dir) * 1vw)) rotate(-1.2deg); will-change: transform;
+  --cxv: var(--cx);
+  transform: translateX(calc(var(--cxv) * var(--dir) * 1vw)) rotate(-1.2deg); will-change: transform;
 }
+/* The card of Santa's last stop stays for the whole landing: it never slides away. */
+.sw-fl .fl-card.fl-stay { --cxv: max(var(--cx), -2); }
 .sw-fl .fl-card.fl-east { right: 2.5vw; }
-.sw-fl .fl-card.fl-west { left: 2.5vw; --dir: -1; transform: translateX(calc(var(--cx) * var(--dir) * 1vw)) rotate(1.2deg); }
+.sw-fl .fl-card.fl-west { left: 2.5vw; --dir: -1; transform: translateX(calc(var(--cxv) * var(--dir) * 1vw)) rotate(1.2deg); }
 /* A place low in the middle of the map would end up under the card: there the card goes to the top. */
 .sw-fl .fl-card.fl-high { top: 13vh; bottom: auto; }
 .sw-fl .fl-card .fl-flag { display: block; }
 .sw-fl .fl-card .fl-flag svg { display: block; width: 100%; height: auto; }
 .sw-fl .fl-card .fl-over { font: 600 calc(var(--f) * 2) / 1.15 var(--text); }
-.sw-fl .fl-card h2 { font-size: calc(var(--f) * 4.2); line-height: 1.04; color: var(--red); margin: calc(var(--f) * .5) 0 calc(var(--f) * .7); text-wrap: balance; overflow-wrap: anywhere; }
+.sw-fl .fl-card .fl-over.fl-for { font-size: calc(var(--f) * 2.5); font-weight: 700; text-wrap: balance; }
+/* A greeting's longest word (`--gl` letters) fits the column, so no word is cut and its "!" never stands alone. */
+.sw-fl .fl-card h2 { font-size: calc(var(--f) * min(4.2, 46.5 / var(--gl, 1))); line-height: 1.04; color: var(--red); margin: calc(var(--f) * .5) 0 calc(var(--f) * .7); text-wrap: balance; overflow-wrap: anywhere; }
 .sw-fl .fl-card.fl-home h2 { font-size: calc(var(--f) * 5.6); }
 .sw-fl .fl-card .fl-names { font: 400 calc(var(--f) * 3) / 1.08 var(--disp); text-wrap: balance; }
 .sw-fl .fl-card .fl-folk { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: calc(var(--f) * .7) calc(var(--f) * 1.8); }
@@ -123,6 +183,18 @@
   .sw-fl .fl-card .fl-flag { width: calc(var(--f) * 15); }
   .sw-fl .fl-card .fl-over { font-size: calc(var(--f) * 2.9); }
   .sw-fl .fl-card h2 { font-size: calc(var(--f) * 6.2); }
+  .sw-fl .fl-card .fl-over.fl-for { font-size: calc(var(--f) * 3.3); }
+  /* No room beside the card here: it leaves as every card does, and "Ho ho ho!" takes its place. */
+  .sw-fl .fl-card.fl-stay { --cxv: var(--cx); }
+  .sw-fl.fl-hohoing .fl-card { opacity: 0; }
+  .sw-fl .fl-hoho.fl-beside { font-size: calc(var(--f) * 12.5); left: 0; right: 0; top: 66vh; }
+  .sw-fl .fl-pilot { bottom: 3.5vh; gap: calc(var(--f) * 1.8); }
+  .sw-fl .fl-strip { max-width: 92vw; min-height: calc(var(--f) * 10); padding-left: calc(var(--f) * 13); }
+  .sw-fl .fl-who { width: calc(var(--f) * 12); height: calc(var(--f) * 12); }
+  .sw-fl .fl-say { font-size: calc(var(--f) * 4.4); }
+  .sw-fl .fl-to { width: calc(var(--f) * 9.5); }
+  .sw-fl .fl-nudge { max-width: 92vw; font-size: calc(var(--f) * 3.9); }
+  .sw-fl .fl-phone { height: calc(var(--f) * 6.6); }
   .sw-fl .fl-card.fl-home h2 { font-size: calc(var(--f) * 7.4); }
   .sw-fl .fl-card .fl-names { font-size: calc(var(--f) * 4.2); }
   .sw-fl .fl-card .fl-folk { justify-content: center; }

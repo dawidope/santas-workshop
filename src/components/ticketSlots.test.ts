@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { closeGaps, seatTickets, ticketForm } from './ticketSlots.ts'
+import { closeGaps, seatTickets, ticketFace, ticketForm } from './ticketSlots.ts'
 
 describe('seatTickets', () => {
   it('seats the first letters top down, oldest first', () => {
@@ -48,5 +48,19 @@ describe('ticketForm', () => {
     expect(ticketForm(false, 4, 3)).toBe(true)
     expect(ticketForm(true, 3, 3)).toBe(true)
     expect(ticketForm(true, 2, 3)).toBe(false)
+  })
+})
+
+describe('ticketFace', () => {
+  it('shows the animal of someone at home, with no greeting line', () => {
+    expect(ticketFace({ kind: 'person', name: 'Zosia', avatar: 'fox' })).toEqual({ avatar: 'fox', flag: 'home', line: false })
+  })
+
+  it('keeps the house for a letter whose writer is gone', () => {
+    expect(ticketFace({ kind: 'person', name: '', avatar: null })).toEqual({ avatar: null, flag: 'home', line: false })
+  })
+
+  it('shows the flag and the greeting of a child far away', () => {
+    expect(ticketFace({ kind: 'kid', name: 'Lukas', age: 6, country: 'DE', greeting: 'Frohe Weihnachten!', language: 'de' })).toEqual({ avatar: null, flag: 'DE', line: true })
   })
 })
