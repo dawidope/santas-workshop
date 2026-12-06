@@ -1,25 +1,25 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import type { RoleScreenProps } from '../screens/types.ts'
 import { useLocalFlight } from '../useLocalFlight.ts'
 import FlightOverlay from './FlightOverlay.tsx'
 import { flightKey } from './flightMoment.ts'
 
+type Props = Pick<RoleScreenProps, 'workshop' | 'deviceId' | 'serverNow'> & {
+  /** Show the flight in the air whoever started it: a santa phone watching another santa steer (`watchedRound`). */
+  watch?: boolean
+}
+
 /**
- * No TV in the room: the screen that pressed "Take off!" plays the flight itself, full screen.
+ * No TV in the room: the screen that pressed "Take off!" plays the flight itself, full screen, also once the
+ * autopilot has taken it over (`useLocalFlight`). A santa phone that does not steer watches it here too.
  * It goes away at the landing or as soon as the workshop has no flight any more.
  */
-export default function LocalFlight({ workshop, deviceId, serverNow }: Pick<RoleScreenProps, 'workshop' | 'deviceId' | 'serverNow'>) {
+export default function LocalFlight({ workshop, deviceId, serverNow, watch = false }: Props) {
   const local = useLocalFlight(workshop, deviceId, serverNow)
   // The flight that has landed here, by its key: rounds start over at "New game".
   const [landed, setLanded] = useState<string | null>(null)
   const flight = workshop.flight
   const key = flight ? flightKey(flight) : null
-  // The round this screen plays. When the autopilot takes a flight over from Santa, its start time changes
-  // and it no longer looks like the one started here; its round stays, and so does the picture.
-  const round = useRef<number | null>(null)
-  if (!flight) round.current = null
-  else if (local) round.current = flight.round
-  const kept = flight !== null && flight.round === round.current && flight.reached !== undefined && !workshop.devices.some((d) => d.online && d.role === 'board')
-  if (!(local || kept) || !flight || key === null || landed === key) return null
+  if (!(local || watch) || !flight || key === null || landed === key) return null
   return <FlightOverlay key={key} flight={flight} workshop={workshop} serverNow={serverNow} onDone={() => setLanded(key)} />
 }

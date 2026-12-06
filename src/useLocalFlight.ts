@@ -20,6 +20,8 @@ let mark: { round: number; at: number; role: Role | null | undefined } | null = 
  * alone could point at someone else's flight later on; the start time is unique to each takeoff.
  */
 let mine: number | null = null
+/** The round this device plays itself (see `playedRound`). Outside any component, so a remount does not lose it. */
+let played: Played | null = null
 
 /** Called by the "Take off!" button on this device, just before the command goes out. `at` is the server clock. */
 export function markLocalTakeoff(round: number, at: number, role?: Role | null): void {
@@ -30,6 +32,7 @@ export function markLocalTakeoff(round: number, at: number, role?: Role | null):
 export function resetLocalTakeoff(): void {
   mark = null
   mine = null
+  played = null
 }
 
 /**
@@ -61,8 +64,45 @@ export function isLocalFlight(flight: Flight | null, mineStartsAt: number | null
   return !devices.some((d) => d.online && d.role === 'board')
 }
 
-/** True while the flight this device started is in the air and no board is online to show it. */
-export function useLocalFlight(workshop: Workshop, deviceId: string, serverNow: () => number): boolean {
+/** A round this device plays, and the latest it can still be in the air: the `endsAt` it first had (a takeover lands by then). */
+export interface Played { round: number; until: number }
+
+/**
+ * Pure: the round this device plays itself after this state. The flight it started (`local`) gives its round; the
+ * autopilot's takeover rewrites the flight's start, so the press no longer matches it, but not its round, and the
+ * same round goes on being played. It is forgotten when no flight is in the air, another round is, or its first
+ * `endsAt` is past (`now`): a round number met again after "New game" is someone else's flight.
+ */
+export function playedRound(prev: Played | null, flight: Flight | null, local: boolean, now: number): Played | null {
+  if (!flight) return null
+  if (local) return prev?.round === flight.round ? prev : { round: flight.round, until: flight.endsAt }
+  return prev?.round === flight.round && now <= prev.until ? prev : null
+}
+
+/** Whether this device goes on playing a flight it no longer matches by its start: the round it played, once steered (taken over), and still no TV. */
+export function keptLocal(flight: Flight | null, p: Played | null, devices: Device[]): boolean {
+  return flight !== null && p !== null && flight.round === p.round && flight.reached !== undefined && !devices.some((d) => d.online && d.role === 'board')
+}
+
+/** Whether this device plays the flight in the air itself, full screen: one it started, or that one after a takeover. `now` is the server clock. */
+export function localFlightShown(workshop: Workshop, deviceId: string, now: number): boolean {
   const role = workshop.devices.find((d) => d.id === deviceId)?.role ?? null
-  return isLocalFlight(workshop.flight, claimLocalTakeoff(workshop.flight, serverNow(), role), workshop.devices, deviceId)
+  const local = isLocalFlight(workshop.flight, claimLocalTakeoff(workshop.flight, now, role), workshop.devices, deviceId)
+  played = playedRound(played, workshop.flight, local, now)
+  return local || keptLocal(workshop.flight, played, workshop.devices)
+}
+
+/** True while the flight this device started is in the air (also once the autopilot has it) and no board is online to show it. */
+export function useLocalFlight(workshop: Workshop, deviceId: string, serverNow: () => number): boolean {
+  return localFlightShown(workshop, deviceId, serverNow())
+}
+
+/**
+ * Pure: the round a santa phone that does not steer watches, full screen, like the TV: a flight another santa
+ * steers, and the same round once the autopilot has taken it over, until it lands. Null: none.
+ */
+export function watchedRound(prev: number | null, flight: Flight | null, deviceId: string): number | null {
+  if (!flight) return null
+  if (flightMode(flight) === 'santa' && flight.pilot !== deviceId) return flight.round
+  return prev === flight.round ? prev : null
 }

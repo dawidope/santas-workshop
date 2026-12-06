@@ -14,6 +14,7 @@ import SleighStrip from '../components/SleighStrip.tsx'
 import { deviceStorage } from '../device.ts'
 import { useT } from '../i18n/index.tsx'
 import '../styles/santa.css'
+import { watchedRound } from '../useLocalFlight.ts'
 import { usePending } from './pending.ts'
 import { deliveries, deliveryList, family } from './santaList.ts'
 import type { RoleScreenProps } from './types.ts'
@@ -105,6 +106,10 @@ export default function Santa({ workshop, deviceId, send, steer, serverNow }: Ro
   const [piloted, setPiloted] = useState<number | null>(null)
   const pilots = pilotedRound(piloted, workshop.flight, deviceId)
   if (pilots !== piloted) setPiloted(pilots)
+  // The round another santa steers: this phone watches it live like the TV, through the takeover to the landing.
+  const [watched, setWatched] = useState<number | null>(null)
+  const watches = watchedRound(watched, workshop.flight, deviceId)
+  if (watches !== watched) setWatched(watches)
   const todo = deliveryList(workshop)
   const loaded = sleighCount(workshop)
   const flight = workshop.flight
@@ -152,7 +157,7 @@ export default function Santa({ workshop, deviceId, send, steer, serverNow }: Ro
       </div>
       {pilots !== null
         ? <SantaCockpit workshop={workshop} deviceId={deviceId} send={send} steer={steer} serverNow={serverNow} level={level} />
-        : <LocalFlight workshop={workshop} deviceId={deviceId} serverNow={serverNow} />}
+        : <LocalFlight workshop={workshop} deviceId={deviceId} serverNow={serverNow} watch={watches !== null} />}
     </div>
   )
 }
