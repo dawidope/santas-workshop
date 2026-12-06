@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { sleighCount } from '../../shared/reducer.ts'
 import type { Letter, Workshop } from '../../shared/types.ts'
 import { Avatar } from '../art/avatars.tsx'
@@ -8,7 +8,10 @@ import { playSound } from '../audio/sfx.ts'
 import Button from '../components/Button.tsx'
 import { senderOf } from '../components/LetterCard.tsx'
 import LocalFlight from '../components/LocalFlight.tsx'
+import { pilotedRound, readLevel, writeLevel, type PilotLevel } from '../components/pilotTarget.ts'
+import SantaCockpit from '../components/SantaCockpit.tsx'
 import SleighStrip from '../components/SleighStrip.tsx'
+import { deviceStorage } from '../device.ts'
 import { useT } from '../i18n/index.tsx'
 import '../styles/santa.css'
 import { usePending } from './pending.ts'
@@ -70,9 +73,38 @@ function HoHoHo() {
   )
 }
 
-/** The phone in Santa's hand: send the sleigh off, then carry each landed gift to the person it is for. */
-export default function Santa({ workshop, deviceId, send, serverNow }: RoleScreenProps) {
+const LEVELS: PilotLevel[] = ['easy', 'hard']
+
+/** How much help the child gets when steering the sleigh. Chosen before the flight and kept on this phone. */
+function LevelPicker({ level, onPick }: { level: PilotLevel; onPick: (l: PilotLevel) => void }) {
   const t = useT()
+  return (
+    <div className="level" role="group" aria-label={t('pilot.level')}>
+      {LEVELS.map((l) => (
+        <button key={l} type="button" className={l === level ? 'on' : undefined} aria-pressed={l === level} onClick={() => onPick(l)}>
+          {l === level && <Icon name="check" size={22} />}
+          {t(l === 'easy' ? 'pilot.easy' : 'pilot.hard')}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * The phone in Santa's hand: send the sleigh off, steer it over the map to every stop,
+ * then carry each landed gift to the person it is for.
+ */
+export default function Santa({ workshop, deviceId, send, steer, serverNow }: RoleScreenProps) {
+  const t = useT()
+  const [level, setLevel] = useState<PilotLevel>(() => readLevel(deviceStorage()))
+  const pickLevel = (l: PilotLevel) => {
+    writeLevel(deviceStorage(), l)
+    setLevel(l)
+  }
+  // The round this phone steers. It is remembered after the autopilot has taken the flight over, until the landing.
+  const [piloted, setPiloted] = useState<number | null>(null)
+  const pilots = pilotedRound(piloted, workshop.flight, deviceId)
+  if (pilots !== piloted) setPiloted(pilots)
   const todo = deliveryList(workshop)
   const loaded = sleighCount(workshop)
   const flight = workshop.flight
@@ -103,6 +135,7 @@ export default function Santa({ workshop, deviceId, send, serverNow }: RoleScree
       <div className={flying ? 'hero flying' : 'hero'}>
         <i className="s a" /><i className="s b" /><i className="s c" /><i className="s d" /><i className="s e" />
         <h1 role="status">{flying ? t('sleigh.flying') : loaded > 0 ? t('santa.ready') : t('santa.loading')}</h1>
+        {!flying && <LevelPicker level={level} onPick={pickLevel} />}
         <span className="big">
           <SleighArt gifts={flying ? inAir : loaded} capacity={flying ? Math.max(inAir, 1) : workshop.settings.sleighSize} />
         </span>
@@ -117,7 +150,9 @@ export default function Santa({ workshop, deviceId, send, serverNow }: RoleScree
         <HoHoHo />
         <SleighStrip workshop={workshop} role="santa" send={send} serverNow={serverNow} />
       </div>
-      <LocalFlight workshop={workshop} deviceId={deviceId} serverNow={serverNow} />
+      {pilots !== null
+        ? <SantaCockpit workshop={workshop} deviceId={deviceId} send={send} steer={steer} serverNow={serverNow} level={level} />
+        : <LocalFlight workshop={workshop} deviceId={deviceId} serverNow={serverNow} />}
     </div>
   )
 }

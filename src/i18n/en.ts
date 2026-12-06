@@ -149,6 +149,15 @@ export const en = {
   'flight.home': 'Home!',
   'flight.homeLine': 'Santa is landing at your house',
   'flight.route': "Tonight's route",
+  // the child in the santa role steers the sleigh
+  'pilot.level': 'Flight level',
+  'pilot.easy': 'Easy',
+  'pilot.hard': 'Harder',
+  'pilot.find': 'Find {country}!',
+  'pilot.findHome': 'Fly home!',
+  'pilot.drag': 'Drag the sleigh with your finger',
+  'pilot.drop': 'Drop the gift!',
+  'pilot.auto': 'The sleigh flies on its own',
   // santa
   'santa.deliver': 'Deliver to {name}',
   'santa.arrived': '{name}, your gift has arrived! Find it in the sleigh box',

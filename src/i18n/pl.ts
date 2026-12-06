@@ -180,6 +180,16 @@ const words: Record<Key, string> & Forms = {
   'flight.home': 'W domu!',
   'flight.homeLine': 'Mikołaj ląduje u Was!',
   'flight.route': 'Trasa tej nocy',
+  // the child in the santa role steers the sleigh
+  'pilot.level': 'Poziom lotu',
+  'pilot.easy': 'Łatwo',
+  'pilot.hard': 'Trudniej',
+  // The country's name stays in the nominative after the colon: "Znajdź kraj: Niemcy!"
+  'pilot.find': 'Znajdź kraj: {country}!',
+  'pilot.findHome': 'Leć do domu!',
+  'pilot.drag': 'Przeciągnij sanie palcem',
+  'pilot.drop': 'Zrzuć prezent!',
+  'pilot.auto': 'Sanie lecą same',
   // santa
   'santa.deliver': 'Doręcz prezent: {name}',
   'santa.arrived': '{name}, Twój prezent już jest! Znajdź go w skrzyni sań',

@@ -1,3 +1,4 @@
+import { flightMode } from '../shared/pilot.ts'
 import { COUNTDOWN_MS } from '../shared/rules.ts'
 import type { Device, Flight, Role, Workshop } from '../shared/types.ts'
 
@@ -51,15 +52,17 @@ export function claimLocalTakeoff(flight: Flight | null, now?: number, role?: Ro
 
 /**
  * Whether this device should play the flight itself: it started this very flight
- * and no TV (an online board) is there to show it.
+ * and no TV (an online board) is there to show it. The device that steers the sleigh (`deviceId` is the
+ * flight's pilot) never does: it has the cockpit instead.
  */
-export function isLocalFlight(flight: Flight | null, mineStartsAt: number | null, devices: Device[]): boolean {
+export function isLocalFlight(flight: Flight | null, mineStartsAt: number | null, devices: Device[], deviceId?: string): boolean {
   if (flight === null || mineStartsAt === null || flight.startsAt !== mineStartsAt) return false
+  if (deviceId !== undefined && flightMode(flight) === 'santa' && flight.pilot === deviceId) return false
   return !devices.some((d) => d.online && d.role === 'board')
 }
 
 /** True while the flight this device started is in the air and no board is online to show it. */
 export function useLocalFlight(workshop: Workshop, deviceId: string, serverNow: () => number): boolean {
   const role = workshop.devices.find((d) => d.id === deviceId)?.role ?? null
-  return isLocalFlight(workshop.flight, claimLocalTakeoff(workshop.flight, serverNow(), role), workshop.devices)
+  return isLocalFlight(workshop.flight, claimLocalTakeoff(workshop.flight, serverNow(), role), workshop.devices, deviceId)
 }

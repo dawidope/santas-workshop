@@ -74,7 +74,7 @@ export default function Workshop({ code }: { code: string }) {
     return { role: boot.urlRole ?? kept?.role ?? null, personId: boot.urlPerson || kept?.personId || null }
   }, [boot, storage, deviceId, code])
 
-  const { status, workshop, world, clockOffset, send, onFx, lastError } = useWorkshop(code, deviceId, seat, { frame: embeddedFrame(frame, window) })
+  const { status, workshop, world, clockOffset, send, steer, onFx, onSteer, lastSteer, lastError } = useWorkshop(code, deviceId, seat, { frame: embeddedFrame(frame, window) })
   const me = workshop?.devices.find((d) => d.id === deviceId) ?? null
   const person = (me && workshop?.people.find((p) => p.id === me.personId)) || null
   const role = me?.role ?? null
@@ -124,7 +124,7 @@ export default function Workshop({ code }: { code: string }) {
     if (next !== role) send({ type: 'setRole', role: next })
     setPicking(false)
   }
-  const props: RoleScreenProps = { workshop, deviceId, me, person, send, onFx, serverNow, world, frame }
+  const props: RoleScreenProps = { workshop, deviceId, me, person, send, steer, onFx, onSteer, lastSteer, serverNow, world, frame }
   const choosing = picking || role === null
 
   let screen

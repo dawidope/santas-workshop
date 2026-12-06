@@ -30,6 +30,21 @@ describe('isLocalFlight', () => {
   it('ignores a board that is offline', () => {
     expect(isLocalFlight(flight(2), 1000, [device('a', 'santa'), device('tv', 'board', false)])).toBe(true)
   })
+
+  it('is false on the device that steers the sleigh: it has the cockpit', () => {
+    const piloted: Flight = { ...flight(2), mode: 'santa', pilot: 'a' }
+    expect(isLocalFlight(piloted, 1000, [device('a', 'santa')], 'a')).toBe(false)
+  })
+
+  it('is true on the elf that pressed the button while a santa steers', () => {
+    const piloted: Flight = { ...flight(2), mode: 'santa', pilot: 'a' }
+    expect(isLocalFlight(piloted, 1000, [device('a', 'santa'), device('e', 'elf')], 'e')).toBe(true)
+  })
+
+  it('is true again once the autopilot has the flight', () => {
+    const auto: Flight = { ...flight(2), mode: 'auto', pilot: null }
+    expect(isLocalFlight(auto, 1000, [device('a', 'santa')], 'a')).toBe(true)
+  })
 })
 
 describe('claimLocalTakeoff', () => {

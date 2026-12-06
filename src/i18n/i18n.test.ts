@@ -15,6 +15,7 @@ const PINNED = [
   'Gifts packed today in all workshops: {n}', 'Workshops open right now: {n} in {m} countries',
   'A sleigh just took off from {country}!', 'Show our workshop on the world map', 'New game',
   'Join this demo with your own phone', 'Open the North Pole board in a new tab',
+  'Easy', 'Harder', 'Drop the gift!', 'Find {country}!', 'Home!', 'The sleigh flies on its own',
 ]
 
 /** The placeholders of one text, each once, sorted. */
@@ -33,6 +34,11 @@ const SAME_IN_BOTH = new Set([
 describe('i18n', () => {
   it('interpolates vars', () => expect(t('en', 'sleigh.count', { n: 3, m: 4 })).toBe('3 of 4 in the sleigh'))
   it('speaks Polish for pl', () => expect(t('pl', 'start.open')).toBe('Otwórz warsztat'))
+  it('has the pinned Polish words of the santa flight', () => {
+    expect(t('pl', 'pilot.easy')).toBe('Łatwo')
+    expect(t('pl', 'pilot.hard')).toBe('Trudniej')
+    expect(t('pl', 'pilot.auto')).toBe('Sanie lecą same')
+  })
   it('has every pinned spec phrase', () => {
     const values = new Set<string>(Object.values(en))
     for (const p of PINNED) expect(values.has(p), p).toBe(true)
