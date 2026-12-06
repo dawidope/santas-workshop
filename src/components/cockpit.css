@@ -171,12 +171,16 @@
 .sw-retake .deer { flex: none; display: block; width: 52px; height: 52px; border-radius: 50%; background: var(--blue); animation: sw-ck-gallop .46s ease-in-out infinite alternate; --u: 3px; }
 .sw-retake .deer svg { display: block; }
 .sw-retake .deer svg > ellipse:first-child { display: none; }
-/* On a phone the flight's map ends at 60% of the height and the stop's card comes up from the bottom: the plate lies
-   between them, where no sleigh flies. */
-.sw-retake.over { position: fixed; left: max(14px, (100vw - 520px) / 2); top: 60.6vh; z-index: 99; width: min(100vw - 33px, 520px); animation: sw-ck-card .34s cubic-bezier(.3, 1.4, .6, 1); }
+/* Over the flight on a phone: the plate takes the place the cockpit's card has, the very top of the screen, over the
+   route's small flags. The flight's map starts below it and the stop's card comes up from the bottom, so it never
+   lies on the sleigh nor on a card, however tall. Two lines at most, so its row is the same in both languages. */
+.sw-retake.over {
+  position: fixed; left: max(14px, (100vw - 520px) / 2); top: 10px; z-index: 99; width: min(100vw - 33px, 520px); gap: 8px; padding: 6px 12px 8px 9px;
+  font-size: clamp(15.5px, 4.55vw, 22px); animation: sw-ck-card .34s cubic-bezier(.3, 1.4, .6, 1);
+}
+.sw-retake.over .deer { width: 46px; height: 46px; }
+.sw-retake.over .deer svg { width: 46px; height: 46px; }
 @media (min-aspect-ratio: 1/1) { .sw-retake.over { top: 3.4vh; } }
-/* A short phone: the card reaches higher, so the plate moves up onto the map's empty southern sea. */
-@media (max-height: 700px) and (max-aspect-ratio: 1/1) { .sw-retake.over { top: 57vh; } }
 
 @media (prefers-reduced-motion: reduce) {
   .sw-ck .ck-card, .sw-ck .wm-lit, .sw-ck .ck-sl, .sw-ck .ck-rd, .sw-ck .ck-count, .sw-ck .ck-hoho, .sw-ck .is-drop .ck-drop, .sw-ck .ck-arrow, .sw-ck .ck-arrow-bob, .sw-retake.over, .sw-retake .deer { animation: none; }
