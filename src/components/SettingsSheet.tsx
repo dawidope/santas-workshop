@@ -5,6 +5,7 @@ import type { Lang, Settings, WorldLetters } from '../../shared/types.ts'
 import { Icon } from '../art/icons.tsx'
 import { chooseDeviceLang, useT, type Key } from '../i18n/index.tsx'
 import Button from './Button.tsx'
+import { FOCUSABLE, trapFocus } from './focusTrap.ts'
 
 const WORLD: WorldLetters[] = ['off', 'few', 'many']
 const LANGS: Lang[] = ['en', 'pl']
@@ -22,9 +23,30 @@ export default function SettingsSheet({ settings, send, onClose }: Props) {
   const sheet = useRef<HTMLDivElement>(null)
   const patch = (p: Partial<Settings>) => send({ type: 'updateSettings', patch: p })
 
+  // Focus goes into the sheet when it opens and back to the gear when it closes.
   useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     sheet.current?.focus()
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    return () => {
+      const gear = opener?.isConnected && opener !== document.body ? opener : document.querySelector<HTMLElement>('.sw-gear')
+      gear?.focus()
+    }
+  }, [])
+  // Escape closes; Tab goes round inside the sheet and never out to the page behind it.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose()
+        return
+      }
+      const el = sheet.current
+      if (e.key !== 'Tab' || !el) return
+      const stops = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)]
+      const to = trapFocus(stops.length, stops.indexOf(document.activeElement as HTMLElement), e.shiftKey)
+      if (to === null) return
+      e.preventDefault()
+      ;(to === -1 ? el : stops[to]).focus()
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
@@ -70,7 +92,8 @@ export default function SettingsSheet({ settings, send, onClose }: Props) {
           <div className="sw-seg">
             {LANGS.map((l) => (
               // Every screen of the workshop switches; this device also starts its next workshop in it.
-              <button key={l} type="button" lang={l} aria-pressed={settings.lang === l} onClick={() => { patch({ lang: l }); chooseDeviceLang(l) }}>
+              // The language that is already on is not sent again.
+              <button key={l} type="button" lang={l} aria-pressed={settings.lang === l} onClick={() => { if (settings.lang !== l) patch({ lang: l }); chooseDeviceLang(l) }}>
                 {settings.lang === l && <Icon name="check" size={20} />}
                 {t(`settings.lang.${l}` as Key)}
               </button>
