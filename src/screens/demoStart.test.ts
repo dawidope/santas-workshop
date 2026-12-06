@@ -41,6 +41,45 @@ describe('demoOpener', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('keeps a demo that arrives after the cover gave up, for the next tap', async () => {
+    const s = slowServer()
+    const start = demoOpener(s.open)
+    const first = start()
+    await vi.advanceTimersByTimeAsync(DEMO_WAIT_MS)
+    expect(await first).toBe('slow')
+    // The server answers while the judge still looks at "Try again".
+    s.answer('PINE-42')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(await start()).toBe('PINE-42')
+    expect(s.open).toHaveBeenCalledTimes(1)
+    // Used once: a later start opens a new demo.
+    const later = start()
+    expect(s.open).toHaveBeenCalledTimes(2)
+    s.answer('STAR-77')
+    expect(await later).toBe('STAR-77')
+  })
+
+  it('does not keep a late failure or a demo already handed to a retry', async () => {
+    const s = slowServer()
+    const start = demoOpener(s.open)
+    const first = start()
+    await vi.advanceTimersByTimeAsync(DEMO_WAIT_MS)
+    expect(await first).toBe('slow')
+    s.answer(null)
+    await vi.advanceTimersByTimeAsync(0)
+    const second = start()
+    expect(s.open).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(DEMO_WAIT_MS)
+    expect(await second).toBe('slow')
+    const retry = start()
+    s.answer('PINE-42')
+    expect(await retry).toBe('PINE-42')
+    const next = start()
+    expect(s.open).toHaveBeenCalledTimes(3)
+    s.answer('STAR-77')
+    expect(await next).toBe('STAR-77')
+  })
+
   it('asks again once the last request has answered, also after a failure', async () => {
     const s = slowServer()
     const start = demoOpener(s.open)
