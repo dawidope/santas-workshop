@@ -17,8 +17,37 @@ function Wheel({ cx, cy, r, hub }: { cx: number; cy: number; r: number; hub: num
 
 export type ToyKind = ToyId | 'surprise'
 
-// Partial until the 12 new illustrations land; Toy falls back to the surprise box.
-const TOYS: Partial<Record<ToyKind, () => ReactNode>> & { surprise: () => ReactNode } = {
+/** A game pawn standing with its head at x,y. */
+function Pawn({ x, y, fill }: { x: number; y: number; fill: string }) {
+  return (
+    <>
+      <path fill={fill} stroke={fill} strokeWidth="4" strokeLinejoin="round" d={`M${x} ${y + 4}L${x + 7} ${y + 24}H${x - 7}Z`} />
+      <rect fill={fill} x={x - 11} y={y + 22} width="22" height="8" rx="4" />
+      <circle fill={fill} cx={x} cy={y} r="7.5" />
+    </>
+  )
+}
+
+/** One upright crayon: pointed tip, paper wrapper with a label in its own ink. */
+function Crayon({ fill, transform }: { fill: string; transform: string }) {
+  return (
+    <g transform={transform}>
+      <path fill={fill} stroke={fill} strokeWidth="3" strokeLinejoin="round" d="M45 22L50 9L55 22Z" />
+      <rect fill={fill} x="40" y="21" width="20" height="71" rx="4" />
+      <rect fill={PA} x="40" y="37" width="20" height="40" />
+      <ellipse fill={fill} cx="50" cy="57" rx="5" ry="10" />
+    </g>
+  )
+}
+
+/** The track of a board game: four spots a side around the edge of the board. */
+const BOARD_AT = [18, 32.7, 47.3, 62]
+const BOARD_DOTS = BOARD_AT.flatMap((x, i) =>
+  BOARD_AT.flatMap((dy, j): [number, number][] => (i % 3 === 0 || j % 3 === 0 ? [[x, dy + 20]] : [])),
+)
+
+// Total on purpose: a new ToyId does not compile until it has a drawing.
+const TOYS: Record<ToyKind, () => ReactNode> = {
   car: () => (
     <>
       <path fill={R} d="M8 64Q8 50 22 48L33 46Q41 27 58 27L64 27Q78 27 85 46Q94 48 94 59L94 66Q94 71 89 71L13 71Q8 71 8 66Z" />
@@ -223,6 +252,196 @@ const TOYS: Partial<Record<ToyKind, () => ReactNode>> & { surprise: () => ReactN
     </>
   ),
 
+  rocket: () => (
+    <g transform="rotate(14 50 50)">
+      <path fill={Y} d="M38 72Q35 88 50 99Q65 88 62 72Z" />
+      <path fill={R} d="M44 72Q43 82 50 89Q57 82 56 72Z" />
+      <path fill={B} d="M33 50Q16 59 16 81L36 72Z" />
+      <path fill={B} d="M67 50Q84 59 84 81L64 72Z" />
+      <path fill={P} d="M50 3Q72 24 68 62L66 74H34L32 62Q28 24 50 3Z" />
+      <path fill={B} d="M50 3Q61 13.5 65.5 28H34.5Q39 13.5 50 3Z" style={OVERPRINT} />
+      <circle fill={B} cx="50" cy="46" r="11.5" />
+      <circle fill={PA} cx="50" cy="46" r="6.5" />
+      <rect fill={Y} x="32" y="67" width="36" height="8" rx="4" />
+    </g>
+  ),
+
+  boat: () => (
+    <>
+      <path d="M48 8V66" stroke={N} strokeWidth="4.5" strokeLinecap="round" />
+      <path fill={B} d="M48 5L33 10.5L48 16Z" />
+      <path fill={Y} d="M53 12Q85 33 88 61H53Z" />
+      <path fill={P} d="M43 22Q23 40 14 61H43Z" />
+      <path fill={R} d="M7 66H93Q91 88 73 91H27Q9 88 7 66Z" />
+      <path d="M17 75H83" stroke={PA} strokeWidth="4.5" strokeLinecap="round" />
+      <path fill={B} d="M2 89Q10 81 18 89Q26 81 34 89Q42 81 50 89Q58 81 66 89Q74 81 82 89Q90 81 98 89V96Q98 99 95 99H5Q2 99 2 96Z" style={OVERPRINT} />
+    </>
+  ),
+
+  tractor: () => (
+    <>
+      <rect fill={N} x="68" y="20" width="7" height="26" rx="3.5" />
+      <rect fill={G} x="20" y="16" width="34" height="40" rx="4" />
+      <rect fill={PA} x="27" y="23" width="20" height="19" rx="3" />
+      <rect fill={Y} x="14" y="10" width="46" height="9" rx="4.5" />
+      <rect fill={G} x="20" y="42" width="72" height="27" rx="7" />
+      <circle fill={Y} cx="88" cy="51" r="3.8" />
+      <Wheel cx={31} cy={70} r={23} hub={8.5} />
+      <Wheel cx={77} cy={79} r={14} hub={5.5} />
+    </>
+  ),
+
+  puppy: () => (
+    <>
+      <path d="M68 82Q84 80 85 64" fill="none" stroke={R} strokeWidth="8" strokeLinecap="round" />
+      <ellipse fill={R} cx="50" cy="74" rx="21" ry="20" />
+      <ellipse fill={PA} cx="50" cy="79" rx="10" ry="13" />
+      <ellipse fill={R} cx="38" cy="92" rx="10" ry="6" />
+      <ellipse fill={R} cx="62" cy="92" rx="10" ry="6" />
+      <ellipse fill={R} cx="50" cy="35" rx="26" ry="23" />
+      <ellipse fill={N} cx="21" cy="38" rx="9.5" ry="18" transform="rotate(12 21 38)" />
+      <ellipse fill={N} cx="79" cy="38" rx="9.5" ry="18" transform="rotate(-12 79 38)" />
+      <ellipse fill={PA} cx="50" cy="46" rx="12.5" ry="9.5" />
+      <path fill={P} d="M46 49H54V54Q54 59 50 59Q46 59 46 54Z" />
+      <ellipse fill={N} cx="50" cy="41.5" rx="4.6" ry="3.3" />
+      <path d="M50 44V49" stroke={N} strokeWidth="1.8" strokeLinecap="round" />
+      <circle fill={N} cx="40" cy="30" r="2.8" />
+      <circle fill={N} cx="60" cy="30" r="2.8" />
+      <path d="M35 58Q50 65 65 58" fill="none" stroke={B} strokeWidth="6" strokeLinecap="round" />
+      <circle fill={Y} cx="50" cy="65" r="4.6" />
+    </>
+  ),
+
+  kitten: () => (
+    <>
+      <path d="M68 87Q90 88 87 64" fill="none" stroke={B} strokeWidth="8" strokeLinecap="round" />
+      <path fill={B} d="M50 50Q72 52 72 80Q72 95 50 95Q28 95 28 80Q28 52 50 50Z" />
+      <ellipse fill={PA} cx="50" cy="80" rx="10" ry="12" />
+      <ellipse fill={PA} cx="41" cy="93" rx="6.5" ry="4" />
+      <ellipse fill={PA} cx="59" cy="93" rx="6.5" ry="4" />
+      <path fill={B} stroke={B} strokeWidth="4" strokeLinejoin="round" d="M27 31L27 8L46 19ZM73 31L73 8L54 19Z" />
+      <path fill={P} stroke={P} strokeWidth="2" strokeLinejoin="round" d="M31 24L31 14.5L39 19.5ZM69 24L69 14.5L61 19.5Z" />
+      <ellipse fill={B} cx="50" cy="37" rx="27" ry="21" />
+      <path d="M50 17.5V25M42.5 19V24.5M57.5 19V24.5" stroke={N} strokeWidth="3.2" strokeLinecap="round" />
+      <circle fill={Y} cx="39" cy="35" r="5.8" />
+      <circle fill={Y} cx="61" cy="35" r="5.8" />
+      <ellipse fill={N} cx="39" cy="35" rx="2.1" ry="4.2" />
+      <ellipse fill={N} cx="61" cy="35" rx="2.1" ry="4.2" />
+      <path fill={P} stroke={P} strokeWidth="1.6" strokeLinejoin="round" d="M47 43H53L50 46.5Z" />
+      <path d="M50 47Q46.5 52 42.5 49.5M50 47Q53.5 52 57.5 49.5" fill="none" stroke={PA} strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M28 42L13 39M28 47L13 49.5M72 42L87 39M72 47L87 49.5" stroke={N} strokeWidth="2" strokeLinecap="round" />
+    </>
+  ),
+
+  unicorn: () => (
+    <>
+      <path d="M80 54Q97 57 92 82" fill="none" stroke={B} strokeWidth="8" strokeLinecap="round" />
+      <path d="M79 59Q89 63 85 82" fill="none" stroke={Y} strokeWidth="6" strokeLinecap="round" />
+      <rect fill={P} x="36" y="62" width="12" height="30" rx="6" />
+      <rect fill={P} x="64" y="62" width="12" height="30" rx="6" />
+      <path d="M38.5 89.5H45.5M66.5 89.5H73.5" stroke={N} strokeWidth="5" strokeLinecap="round" />
+      <ellipse fill={P} cx="58" cy="58" rx="25" ry="16" />
+      <path fill={Y} stroke={Y} strokeWidth="3" strokeLinejoin="round" d="M23 23L15 2L35 19Z" />
+      <path d="M20 10.5L24.5 8.5M22.5 17L30 14" stroke={R} strokeWidth="2.4" strokeLinecap="round" />
+      <path fill={P} stroke={P} strokeWidth="3" strokeLinejoin="round" d="M37 20L42 8L46 21Z" />
+      <path d="M42 56Q34 44 32 31" fill="none" stroke={P} strokeWidth="15" strokeLinecap="round" />
+      <ellipse fill={P} cx="25" cy="30" rx="15.5" ry="10.5" transform="rotate(-25 25 30)" />
+      <circle fill={B} cx="40" cy="24" r="7" />
+      <circle fill={Y} cx="46" cy="34" r="7" />
+      <circle fill={B} cx="50" cy="45" r="7" />
+      <circle fill={N} cx="23" cy="27.5" r="2.5" />
+      <path d="M12 37.5Q16 40.5 20 38" fill="none" stroke={PA} strokeWidth="1.8" strokeLinecap="round" />
+      <use href="#sw-starp" fill={Y} transform="translate(66 57) scale(1.15)" />
+    </>
+  ),
+
+  boardgame: () => (
+    <>
+      <g transform="rotate(-5 40 60)">
+        <rect fill={B} x="6" y="26" width="68" height="68" rx="8" />
+        {BOARD_DOTS.map(([x, y]) => (
+          <circle key={`${x}-${y}`} fill={PA} cx={x} cy={y} r="4.6" />
+        ))}
+        <use href="#sw-starp" fill={Y} transform="translate(40 60) scale(1.5)" />
+      </g>
+      <Pawn x={27} y={20} fill={Y} />
+      <Pawn x={53} y={11} fill={R} />
+      <g transform="rotate(12 76 74)">
+        <rect fill={P} x="58" y="56" width="36" height="36" rx="8" />
+        <circle fill={W} cx="67.5" cy="65.5" r="3.5" />
+        <circle fill={W} cx="84.5" cy="65.5" r="3.5" />
+        <circle fill={W} cx="76" cy="74" r="3.5" />
+        <circle fill={W} cx="67.5" cy="82.5" r="3.5" />
+        <circle fill={W} cx="84.5" cy="82.5" r="3.5" />
+      </g>
+    </>
+  ),
+
+  marbles: () => (
+    <>
+      <circle fill={Y} cx="30" cy="35" r="22" />
+      <path fill={R} transform="translate(31 37) rotate(-20) scale(1.25)" d="M-12 -1Q-5 -14 3 -2Q8 6 13 1Q9 15 -1 5Q-6 -2 -12 -1Z" />
+      <circle fill={PA} cx="20" cy="24" r="3.6" />
+      <circle fill={P} cx="74" cy="33" r="17" />
+      <path fill={B} transform="translate(74 34) rotate(35) scale(.82)" d="M-12 -1Q-5 -14 3 -2Q8 6 13 1Q9 15 -1 5Q-6 -2 -12 -1Z" style={OVERPRINT} />
+      <circle fill={PA} cx="66" cy="24" r="3" />
+      <circle fill={R} cx="19" cy="80" r="12" />
+      <path fill={Y} transform="translate(19 81) rotate(10) scale(.66)" d="M-12 -1Q-5 -14 3 -2Q8 6 13 1Q9 15 -1 5Q-6 -2 -12 -1Z" />
+      <circle fill={B} cx="57" cy="69" r="26" />
+      <path fill={Y} transform="translate(58 71) rotate(-8) scale(1.5)" d="M-12 -1Q-5 -14 3 -2Q8 6 13 1Q9 15 -1 5Q-6 -2 -12 -1Z" />
+      <circle fill={PA} cx="44" cy="55" r="4.2" />
+    </>
+  ),
+
+  top: () => (
+    <>
+      <path d="M7 80Q11 92 24 96M95 70Q94 84 82 93" fill="none" stroke={B} strokeWidth="4.5" strokeLinecap="round" />
+      <g transform="rotate(12 50 55)">
+        <rect fill={N} x="46" y="8" width="8" height="22" rx="3" />
+        <circle fill={Y} cx="50" cy="9" r="7" />
+        <path fill={Y} d="M12 46Q12 26 50 26Q88 26 88 46Q88 56 50 93Q12 56 12 46Z" />
+        <path fill={R} d="M12 46Q12 26 50 26Q88 26 88 46Q50 58 12 46Z" />
+        <path fill={B} d="M21.1 62.2Q50 72 78.9 62.2Q69.4 74.1 50 93Q30.6 74.1 21.1 62.2Z" />
+        <circle fill={PA} cx="31" cy="35" r="4" />
+      </g>
+    </>
+  ),
+
+  crayons: () => (
+    <>
+      <Crayon fill={B} transform="translate(-24 4) rotate(-14 50 92)" />
+      <Crayon fill={Y} transform="translate(24 4) rotate(14 50 92)" />
+      <Crayon fill={R} transform="translate(0 2)" />
+    </>
+  ),
+
+  guitar: () => (
+    <g transform="rotate(38 50 50) translate(50 50) scale(1.12) translate(-50 -46)">
+      <rect fill={N} x="45" y="6" width="10" height="44" rx="2" />
+      <rect fill={B} x="42" y="-5" width="16" height="17" rx="4" />
+      <circle fill={Y} cx="39.5" cy="0" r="2.8" />
+      <circle fill={Y} cx="39.5" cy="7.5" r="2.8" />
+      <circle fill={Y} cx="60.5" cy="0" r="2.8" />
+      <circle fill={Y} cx="60.5" cy="7.5" r="2.8" />
+      <circle fill={Y} cx="50" cy="48" r="16" />
+      <circle fill={Y} cx="50" cy="70" r="22" />
+      <circle fill={R} cx="50" cy="60" r="9.5" />
+      <circle fill={N} cx="50" cy="60" r="6" />
+      <rect fill={N} x="40" y="78" width="20" height="5.5" rx="2.5" />
+      <path d="M47.3 9V80M50 9V80M52.7 9V80" stroke={PA} strokeWidth="1.3" />
+    </g>
+  ),
+
+  sled: () => (
+    <>
+      <path d="M88 37Q101 50 94 64Q89 73 82 67" fill="none" stroke={P} strokeWidth="4" strokeLinecap="round" />
+      <path fill={Y} stroke={Y} strokeWidth="5" strokeLinejoin="round" d="M8 56L26 34H90L72 56Z" />
+      <path d="M17 48.7H75M23 41.3H81" stroke={R} strokeWidth="2.6" strokeLinecap="round" />
+      <path d="M22 61V85M58 61V85" stroke={R} strokeWidth="7" strokeLinecap="round" />
+      <path d="M6 88H66Q84 88 84 72Q84 63 75 61" fill="none" stroke={R} strokeWidth="7.5" strokeLinecap="round" />
+    </>
+  ),
+
   surprise: () => (
     <>
       <rect fill={B} x="15" y="40" width="70" height="54" rx="7" />
@@ -238,6 +457,7 @@ const TOYS: Partial<Record<ToyKind, () => ReactNode>> & { surprise: () => ReactN
 export const TOY_KINDS = Object.keys(TOYS) as ToyKind[]
 
 export function Toy({ id, size = 100 }: { id: ToyKind; size?: number }) {
+  // Ids come from the server too, so an unknown one still draws the surprise box.
   const draw = TOYS[id] ?? TOYS.surprise
   return (
     <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden="true" focusable="false" style={ART_ROOT}>

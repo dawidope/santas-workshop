@@ -24,7 +24,7 @@ html,body{margin:0;background:${INK.paper}}
 .lab-inks i{width:44px;height:30px;border-radius:8px;box-shadow:0 0 0 2px ${INK.navy}}
 .lab h2{font:400 25px/1 'Bagel Fat One',sans-serif;margin:20px 0 10px;display:flex;align-items:baseline;gap:12px}
 .lab h2 small{font:500 15px/1 'Jost',sans-serif}
-.lab-strip{display:flex;gap:9px}
+.lab-strip{display:flex;flex-wrap:wrap;gap:9px}
 .lab-chip{width:84px;height:84px;border-radius:18px;background:${INK.white};display:grid;place-items:center;box-shadow:inset 0 0 0 3px ${INK.tint}}
 .lab-chip.on{background:${INK.tint};box-shadow:4px 5px 0 ${INK.navy};transform:rotate(-1.5deg)}
 .lab-toys{display:grid;grid-template-columns:repeat(7,1fr);gap:12px;margin-top:12px}
