@@ -4,7 +4,7 @@ import { createApp } from '../../server/app.ts'
 import { Hub } from '../../server/hub.ts'
 import type { SocketLike } from '../../server/hub.ts'
 import { BlobsStore } from '../../server/store.ts'
-import { startSweeping, sweep } from '../../server/sweep.ts'
+import { Sweeper, sweepIfDue } from '../../server/sweep.ts'
 import { World } from '../../server/world.ts'
 
 const now = () => Date.now()
@@ -12,7 +12,9 @@ const random = () => Math.random()
 const store = new BlobsStore()
 const world = new World({ store, now })
 const hub = new Hub({ store, world, random, now })
-let stopSweeping: (() => void) | null = null
+// Expired workshops (children's names) are deleted at start, then every 6 hours for the whole site (`sweep/last` in
+// the counters store), not only when someone looks one up. A failed sweep is tried again in 15 minutes.
+const sweeper = new Sweeper(() => sweepIfDue(store, now(), (code) => hub.hasRoom(code)))
 
 onStart(async () => {
   // A Blobs hiccup must not stop the instance from starting; the counter then starts from 0.
@@ -22,18 +24,29 @@ onStart(async () => {
     console.error('[world] could not load the packed counter', err)
   }
   hub.start()
-  // Expired workshops (children's names) are deleted now and every 6 hours, not only when someone looks one up.
   // The first sweep runs beside the traffic, not before it: the instance does not wait for it. Errors are logged.
   try {
-    stopSweeping = startSweeping(() => sweep(store, now(), (code) => hub.hasRoom(code)))
+    sweeper.start()
   } catch (err) {
     console.error('[sweep] could not start sweeping', err)
   }
 })
 onShutdown(() => {
-  stopSweeping?.()
+  sweeper.stop()
   return hub.closeAll(1012)
 })
+
+// Blobs may have no credentials outside a request: until a sweep has worked on this instance, the first request
+// runs one inside it, kept alive by waitUntil and never holding up the response.
+function sweepFromRequest(): void {
+  const late = sweeper.fromRequest()
+  if (!late) return
+  try {
+    getContext().waitUntil(late)
+  } catch {
+    /* no request context: the promise runs on its own, and never rejects */
+  }
+}
 
 const app = createApp({
   store,
@@ -66,6 +79,9 @@ const app = createApp({
   exemptLoopback: process.env.NETLIFY_DEV === 'true',
 })
 
-export default (req: Request) => app.fetch(req)
+export default (req: Request) => {
+  sweepFromRequest()
+  return app.fetch(req)
+}
 
 export const config: Config = { region: 'fra', path: ['/api/*', '/ws/*'] }

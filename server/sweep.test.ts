@@ -3,7 +3,8 @@ import { createWorkshop } from '../shared/reducer.ts'
 import { DEMO_TTL_MS, TTL_MS } from '../shared/rules.ts'
 import type { Workshop } from '../shared/types.ts'
 import { BlobsStore, MemoryStore } from './store.ts'
-import { SWEEP_EVERY_MS, startSweeping, sweep } from './sweep.ts'
+import { SWEEP_EVERY_MS, SWEEP_LAST_KEY, SWEEP_RETRY_MS, Sweeper, sweep, sweepIfDue } from './sweep.ts'
+import type { SweepResult } from './sweep.ts'
 
 const blobs = vi.hoisted(() => ({
   get: vi.fn(async (_key: string, _opts?: unknown): Promise<unknown> => null),
@@ -99,6 +100,14 @@ describe('sweep', () => {
     blobs.get.mockReset()
   })
 
+  it('counts only the workshops it deleted, not one that was gone by the time it was read', async () => {
+    const s = new MemoryStore()
+    for (const code of ['PINE-222', 'STAR-333']) await s.put(mk(code, true, NOW - DEMO_TTL_MS - 1))
+    const get = s.get.bind(s)
+    vi.spyOn(s, 'get').mockImplementation(async (code) => (code === 'STAR-333' ? null : get(code)))
+    expect(await sweep(s, NOW)).toEqual({ workshops: 1, lists: 0 })
+  })
+
   it('a list whose delete failed with its workshop goes at the next sweep', async () => {
     const expired = mk('PINE-222', true, NOW - DEMO_TTL_MS - 1)
     blobs.get.mockImplementation(async (key: string) => (key === 'PINE-222' ? expired : null))
@@ -114,40 +123,144 @@ describe('sweep', () => {
   })
 })
 
-describe('startSweeping', () => {
+describe('sweepIfDue: one sweep for the whole site every 6 hours', () => {
+  it('runs when no sweep was ever recorded, and records when it finished', async () => {
+    const s = new MemoryStore()
+    await s.put(mk('PINE-222', true, NOW - DEMO_TTL_MS - 1))
+    expect(await sweepIfDue(s, NOW)).toEqual({ workshops: 1, lists: 0 })
+    expect(await s.getCounter(SWEEP_LAST_KEY)).toBe(NOW)
+  })
+
+  it('is skipped, with one small read, when any instance swept less than 6 hours ago', async () => {
+    const s = new MemoryStore()
+    await s.putCounter(SWEEP_LAST_KEY, NOW - SWEEP_EVERY_MS + 1)
+    const list = vi.spyOn(s, 'list')
+    const put = vi.spyOn(s, 'putCounter')
+    expect(await sweepIfDue(s, NOW)).toBeNull()
+    expect(list).not.toHaveBeenCalled()
+    expect(put).not.toHaveBeenCalled()
+  })
+
+  it('runs again once the last sweep is 6 hours old', async () => {
+    const s = new MemoryStore()
+    await s.putCounter(SWEEP_LAST_KEY, NOW - SWEEP_EVERY_MS)
+    expect(await sweepIfDue(s, NOW)).toEqual({ workshops: 0, lists: 0 })
+    expect(await s.getCounter(SWEEP_LAST_KEY)).toBe(NOW)
+  })
+
+  it('records nothing when the sweep fails, so the next try sweeps', async () => {
+    const s = new MemoryStore()
+    await s.putCounter(SWEEP_LAST_KEY, NOW - SWEEP_EVERY_MS - 1)
+    vi.spyOn(s, 'list').mockRejectedValueOnce(new Error('blobs down'))
+    await expect(sweepIfDue(s, NOW)).rejects.toThrow('blobs down')
+    expect(await s.getCounter(SWEEP_LAST_KEY)).toBe(NOW - SWEEP_EVERY_MS - 1)
+  })
+})
+
+describe('Sweeper', () => {
   beforeEach(() => { vi.useFakeTimers() })
   afterEach(() => { vi.useRealTimers() })
 
-  it('sweeps at once, then every 6 hours; a sweep that fails is logged and the next one still runs', async () => {
+  const done: SweepResult = { workshops: 1, lists: 0 }
+  /** A run that waits for release(), so a test can hold one in progress. */
+  function held() {
+    const releases: ((ok: boolean) => void)[] = []
+    const run = vi.fn(() => new Promise<SweepResult | null>((resolve, reject) => {
+      releases.push((ok) => (ok ? resolve(done) : reject(new Error('blobs down'))))
+    }))
+    return { run, release: (ok: boolean) => releases.shift()!(ok) }
+  }
+
+  it('sweeps at once; after a failure it tries again in 15 minutes, and after a success in 6 hours', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const run = vi.fn(async () => ({ workshops: 1, lists: 0 }))
-    run.mockRejectedValueOnce(new Error('blobs down'))
-    const stop = startSweeping(run)
+    const run = vi.fn(async (): Promise<SweepResult | null> => done)
+    run.mockRejectedValueOnce(new Error('blobs down')).mockRejectedValueOnce(new Error('blobs down'))
+    const sweeper = new Sweeper(run)
+    sweeper.start()
     await vi.advanceTimersByTimeAsync(0)
     expect(run).toHaveBeenCalledTimes(1)
     expect(error).toHaveBeenCalled()
-    expect(SWEEP_EVERY_MS).toBe(6 * 3_600_000)
-    await vi.advanceTimersByTimeAsync(SWEEP_EVERY_MS - 1)
+    expect(SWEEP_RETRY_MS).toBe(15 * 60_000)
+    await vi.advanceTimersByTimeAsync(SWEEP_RETRY_MS - 1)
     expect(run).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(1)
     expect(run).toHaveBeenCalledTimes(2)
-    expect(log).toHaveBeenCalled()
-    stop()
+    await vi.advanceTimersByTimeAsync(SWEEP_RETRY_MS)
+    expect(run).toHaveBeenCalledTimes(3)
+    expect(log).toHaveBeenCalledWith('[sweep] deleted 1 expired workshops and 0 command lists')
+    await vi.advanceTimersByTimeAsync(SWEEP_EVERY_MS - 1)
+    expect(run).toHaveBeenCalledTimes(3)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(run).toHaveBeenCalledTimes(4)
+    sweeper.stop()
     await vi.advanceTimersByTimeAsync(3 * SWEEP_EVERY_MS)
-    expect(run).toHaveBeenCalledTimes(2)
+    expect(run).toHaveBeenCalledTimes(4)
   })
 
-  it('never runs two sweeps at once', async () => {
-    let release!: () => void
-    const run = vi.fn(() => new Promise<{ workshops: number; lists: number }>((resolve) => {
-      release = () => resolve({ workshops: 0, lists: 0 })
-    }))
-    const stop = startSweeping(run, 1000)
-    await vi.advanceTimersByTimeAsync(2500)
+  it('a skipped run (another instance swept lately) counts as done: the next look is in 6 hours', async () => {
+    const run = vi.fn(async (): Promise<SweepResult | null> => null)
+    const sweeper = new Sweeper(run)
+    sweeper.start()
+    await vi.advanceTimersByTimeAsync(SWEEP_RETRY_MS)
     expect(run).toHaveBeenCalledTimes(1)
-    release()
-    await vi.advanceTimersByTimeAsync(1000)
+    expect(sweeper.fromRequest()).toBeNull()
+    sweeper.stop()
+  })
+
+  it('never runs two sweeps at once, whatever asks for one', async () => {
+    const { run, release } = held()
+    const sweeper = new Sweeper(run, { everyMs: 1000, retryMs: 1000 })
+    sweeper.start()
+    const late = sweeper.fromRequest()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(run).toHaveBeenCalledTimes(1)
+    release(true)
+    await late
+    await vi.advanceTimersByTimeAsync(0)
+    // The first sweep went through: the request has nothing left to do.
+    expect(run).toHaveBeenCalledTimes(1)
+    sweeper.stop()
+  })
+
+  it('the first request sweeps once, inside it, when no sweep has worked on this instance yet', async () => {
+    const { run, release } = held()
+    const sweeper = new Sweeper(run)
+    sweeper.start()
+    // The start's sweep is still running (it will fail: no Blobs outside a request), and a request arrives.
+    const late = sweeper.fromRequest()
+    expect(late).not.toBeNull()
+    // Only once per instance.
+    expect(sweeper.fromRequest()).toBeNull()
+    release(false)
+    await vi.advanceTimersByTimeAsync(0)
+    // The request's own sweep starts once the failed one is over, not beside it.
     expect(run).toHaveBeenCalledTimes(2)
-    stop()
+    release(true)
+    await late
+    // A success: the next sweep is 6 hours away, not 15 minutes.
+    await vi.advanceTimersByTimeAsync(SWEEP_RETRY_MS)
+    expect(run).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(SWEEP_EVERY_MS)
+    expect(run).toHaveBeenCalledTimes(3)
+    sweeper.stop()
+  })
+
+  it('a request after a sweep that worked sweeps nothing', async () => {
+    const run = vi.fn(async (): Promise<SweepResult | null> => done)
+    const sweeper = new Sweeper(run)
+    sweeper.start()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(sweeper.fromRequest()).toBeNull()
+    expect(run).toHaveBeenCalledTimes(1)
+    sweeper.stop()
+  })
+
+  it('the request sweep never rejects, even when it fails', async () => {
+    const run = vi.fn(async (): Promise<SweepResult | null> => { throw new Error('blobs down') })
+    const sweeper = new Sweeper(run)
+    const late = sweeper.fromRequest()
+    await expect(late).resolves.toBeUndefined()
+    expect(run).toHaveBeenCalledTimes(1)
+    sweeper.stop()
   })
 })

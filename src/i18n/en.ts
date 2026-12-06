@@ -158,7 +158,6 @@ export const en = {
   'santa.gotIt': 'Got it!',
   'santa.delivered': 'Delivered',
   'santa.hoho': 'Ho ho ho!',
-  'santa.cookiesNeeded': 'Santa needs {n} cookies — count with me!',
   'santa.cookiesLeft': '{name} left {n} cookies for Santa!',
   'santa.cookiesLeftOne': '{name} left 1 cookie for Santa!',
   'santa.plateLeft': '{name} left {n} cookies and {m} carrots!',

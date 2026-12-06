@@ -137,12 +137,23 @@ export class BlobsStore implements Store {
   }
 }
 
+/**
+ * The workshop, or null when there is none or it has expired (then it is deleted, with its remembered commands).
+ * `deleted` says whether this call deleted one.
+ */
+export async function loadOrExpire(store: Store, code: string, now: number): Promise<{ workshop: Workshop | null; deleted: boolean }> {
+  const w = await store.get(code)
+  if (!w) return { workshop: null, deleted: false }
+  if (isExpired(w, now)) {
+    await store.delete(code)
+    return { workshop: null, deleted: true }
+  }
+  return { workshop: w, deleted: false }
+}
+
 /** The workshop, or null when there is none or it has expired (then it is deleted, with its remembered commands). */
 export async function loadLive(store: Store, code: string, now: number): Promise<Workshop | null> {
-  const w = await store.get(code)
-  if (!w) return null
-  if (isExpired(w, now)) { await store.delete(code); return null }
-  return w
+  return (await loadOrExpire(store, code, now)).workshop
 }
 
 /** A list of this workshop's that is newer than the workshop saved: a save went back in time, so it is never trusted. */
