@@ -75,6 +75,12 @@ describe('reducer', () => {
     expect(activeElf(w, 'd1')).toBe(false)
   })
 
+  it('disconnectDevice leaves the workshop as it is for a device it does not know: no new version to send', () => {
+    const w = base()
+    expect(disconnectDevice(w, 'nobody', 70)).toBe(w)
+    expect(w.version).toBe(0)
+  })
+
   it('addPerson trims the name and rejects empty, 21 chars, unknown avatar, bad or duplicate id, 13th person', () => {
     const add = (w: Workshop, person: { id: string; name: string; avatar: string }) =>
       run(w, 'd1', { type: 'addPerson', person: person as never })
@@ -238,6 +244,12 @@ describe('reducer', () => {
   it('takeOff skips unknown kids and omits home without a family letter', () => {
     const w = kidLetter(kidLetter(base(), 'nobody', 'in_sleigh'), 'yuki', 'in_sleigh')
     expect(ok(run(w, 'd1', { type: 'takeOff' })).workshop.flight!.stops).toEqual(['JP'])
+  })
+
+  it('takeOff with only letters from unknown kids still flies, to one stop: home', () => {
+    const w = kidLetter(kidLetter(base(), 'nobody', 'in_sleigh'), 'ghost', 'in_sleigh')
+    const r = ok(applyCommand(w, 'd1', { type: 'takeOff' }, 5000))
+    expect(r.workshop.flight).toEqual({ round: 1, startsAt: 8000, endsAt: 8000 + 3000 + 2000, stops: ['home'] })
   })
 
   it('takeOff during a flight is rejected with flying, and an empty sleigh with empty', () => {

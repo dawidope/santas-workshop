@@ -83,13 +83,13 @@ export function connectDevice(
   return { ok: true, workshop: bump(next, now), fx: [] }
 }
 
+/** The device goes offline. A device the workshop does not know changes nothing: the same workshop comes back. */
 export function disconnectDevice(w: Workshop, deviceId: string, now: number): Workshop {
+  if (!w.devices.some((x) => x.id === deviceId)) return w
   const next = structuredClone(w)
-  const d = next.devices.find((x) => x.id === deviceId)
-  if (d) {
-    d.online = false
-    d.lastSeen = now
-  }
+  const d = next.devices.find((x) => x.id === deviceId)!
+  d.online = false
+  d.lastSeen = now
   return bump(next, now)
 }
 
@@ -220,7 +220,8 @@ export function applyCommand(w: Workshop, deviceId: string, cmd: Command, now: n
         l.status = 'flown'
         l.round = next.round
       }
-      if (home) stops.push('home')
+      // A flight always has a stop: a sleigh of letters from kids no longer known still lands at home.
+      if (home || stops.length === 0) stops.push('home')
       const startsAt = now + COUNTDOWN_MS
       next.flight = { round: next.round, startsAt, endsAt: startsAt + flightMs(stops.length), stops }
       next.round += 1

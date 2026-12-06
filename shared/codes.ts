@@ -3,11 +3,13 @@ export const CODE_WORDS: string[] = [
   'GLOW', 'SLED', 'GIFT', 'BERRY', 'CAROL', 'TINSEL', 'CEDAR', 'FUDGE', 'MITTEN', 'SCARF', 'SPRUCE', 'CHEER',
 ]
 
-const digit = (random: () => number) => 2 + Math.floor(random() * 8)
+/** An index below `n` from `random()`, which may give exactly 1 (some generators do), not only [0, 1). */
+const pick = (random: () => number, n: number) => Math.min(n - 1, Math.floor(random() * n))
+const digit = (random: () => number) => 2 + pick(random, 8)
 
 /** WORD-ddd: 24 words × 8³ = 12,288 codes. */
 export function makeCode(random: () => number): string {
-  const word = CODE_WORDS[Math.floor(random() * CODE_WORDS.length)]
+  const word = CODE_WORDS[pick(random, CODE_WORDS.length)]
   return `${word}-${digit(random)}${digit(random)}${digit(random)}`
 }
 

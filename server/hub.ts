@@ -348,7 +348,8 @@ export class Hub {
     if (!room || client.deviceId === null) return
     client.room = null
     room.clients.delete(client)
-    this.commit(room, disconnectDevice(room.w, client.deviceId, this.now()), [])
+    const next = disconnectDevice(room.w, client.deviceId, this.now())
+    if (next !== room.w) this.commit(room, next, [])
     if (room.clients.size === 0) this.emptied(room)
   }
 
