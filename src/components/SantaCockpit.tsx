@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { KIDS } from '../../shared/kids.ts'
-import { flightMode } from '../../shared/pilot.ts'
-import { DROP_RADIUS, FLIGHT_STOP_MS } from '../../shared/rules.ts'
+import { canTakeControl, flightMode, handoverAt } from '../../shared/pilot.ts'
+import { DROP_RADIUS } from '../../shared/rules.ts'
 import type { Flight, Workshop } from '../../shared/types.ts'
 import { INK } from '../art/defs.tsx'
 import { Flag } from '../art/flags.tsx'
@@ -12,7 +12,8 @@ import { playSound } from '../audio/sfx.ts'
 import { speak, voiceLang } from '../audio/voice.ts'
 import { useLang, useT, type Key } from '../i18n/index.tsx'
 import { personName } from '../i18n/personName.ts'
-import { PENDING_MS } from '../screens/pending.ts'
+import { SteerContext } from '../net/steerContext.ts'
+import { PENDING_MS, usePending } from '../screens/pending.ts'
 import type { RoleScreenProps } from '../screens/types.ts'
 import Button from './Button.tsx'
 import './cockpit.css'
@@ -20,8 +21,10 @@ import FlightOverlay from './FlightOverlay.tsx'
 import { flightKey } from './flightMoment.ts'
 import { POLE, spotOf, type Spot } from './flightPath.ts'
 import {
-  clampPan, distance, dropReady, endHold, mapPoint, moveHold, panStep, pressHold, showTarget, steerToSend, type Hold, type PilotLevel, type Sent,
+  clampPan, distance, dropReady, edgeArrow, endHold, idleCue, mapPoint, moveHold, panStep, pressHold, retakeStart, showTarget, steerToSend,
+  type Hold, type PilotLevel, type Sent,
 } from './pilotTarget.ts'
+import { takeoverLeg } from './santaView.ts'
 import { varWriter } from './styleVars.ts'
 import { countryInSentence, countryName } from './worldLines.ts'
 
@@ -34,6 +37,24 @@ const RING_W = `${((DROP_RADIUS * 2) / MAP_W) * 100}%`
 /** A few stars over the oceans, in map units: [x, y, size]. */
 const STARS: [number, number, number][] = [[70, 160, 1.5], [215, 505, 1.3], [470, 215, 1], [540, 455, 1.3], [820, 540, 1], [1005, 548, 1], [1150, 300, 1.2]]
 
+/** After a drop the card of that stop stays this long, with the greeting; then the next stop is shown. */
+const CARD_HOLD_MS = 1500
+/** The arrow to a stop out of view keeps this far from the edges of the map's window, in px. */
+const ARROW_MARGIN = 46
+
+/**
+ * The automatic flight this page saw last that the autopilot had taken over from Santa: its first leg starts where
+ * the sleigh was left. `takeControl` overwrites `reached`, so the cockpit that gets the reins back looks here to
+ * start its sleigh where that leg had it.
+ */
+let autoLeg: { round: number; startsAt: number; reached: number } | null = null
+/** Called with every state by the screens that can get the reins back. */
+export function noteAutoFlight(flight: Flight | null): void {
+  if (flight && flightMode(flight) === 'auto' && flight.reached !== undefined) autoLeg = { round: flight.round, startsAt: flight.startsAt, reached: flight.reached }
+}
+
+const prefers = (query: string) => typeof matchMedia === 'function' && matchMedia(query).matches
+
 /** What the pilot is told about one stop of the route. */
 interface Target {
   code: string
@@ -41,6 +62,8 @@ interface Target {
   spot: Spot
   /** Who the gift is for. */
   names: string[]
+  /** Who says the greeting: the children there, or the one the greeting belongs to. */
+  greeter: string[]
   /** How they say Merry Christmas there, as printed; empty at home. */
   greeting: string
   /** The greeting as the voice reads it, and in which language; null at home. */
@@ -62,7 +85,7 @@ function targetsOf(flight: Flight, w: Workshop, t: (k: Key) => string): Target[]
         const name = person && personName(person, t)
         if (name && !names.includes(name)) names.push(name)
       }
-      return { code, home: true, spot, names, greeting: '', say: null, language: undefined }
+      return { code, home: true, spot, names, greeter: names, greeting: '', say: null, language: undefined }
     }
     const kids = []
     for (const l of loaded) {
@@ -72,8 +95,9 @@ function targetsOf(flight: Flight, w: Workshop, t: (k: Key) => string): Target[]
       if (kid && kid.country === code) kids.push(kid)
     }
     const first = kids[0] ?? KIDS.find((k) => k.country === code)
+    const names = [...new Set(kids.map((k) => k.name))]
     return {
-      code, home: false, spot, names: [...new Set(kids.map((k) => k.name))], greeting: first?.greeting ?? '',
+      code, home: false, spot, names, greeter: names.length > 0 || !first ? names : [first.name], greeting: first?.greeting ?? '',
       say: first ? { text: first.speak ?? first.greeting, lang: first.speechLang } : null, language: first?.language,
     }
   })
@@ -97,6 +121,52 @@ interface View {
   shown: boolean
   /** The drop button is there. */
   ready: boolean
+  /** The stop is out of view: the arrow at the edge points to it. */
+  arrow: boolean
+  /** The hand that shows how to drag the sleigh. */
+  hand: boolean
+  /** The seconds left before the reindeer fly on their own; null while that is far off. */
+  warn: number | null
+}
+
+/** A wrapped gift, as the automatic flight draws it. */
+function GiftArt() {
+  return (
+    <svg className="ck-gift" viewBox="0 0 60 70" aria-hidden="true" focusable="false">
+      <rect x="4" y="24" width="52" height="43" rx="5" fill={INK.yellow} />
+      <rect x="1" y="17" width="58" height="14" rx="4" fill={INK.yellow} />
+      <rect x="4" y="31" width="52" height="4" fill={INK.navy} opacity=".14" />
+      <rect x="25" y="17" width="10" height="50" fill={INK.pink} />
+      <path d="M30 17C20 2 7 6 13 14C17 19 26 18 30 17C34 18 43 19 47 14C53 6 40 2 30 17Z" fill={INK.pink} />
+    </svg>
+  )
+}
+
+/** The hand that drags the sleigh; its fingertip is the top of the picture, a third from the left. */
+function HandArt() {
+  return (
+    <svg viewBox="0 0 60 78" aria-hidden="true" focusable="false">
+      <g fill={INK.white} stroke={INK.navy} strokeWidth="4" strokeLinejoin="round" strokeLinecap="round">
+        <path d="M14 36V11a8 8 0 0 1 16 0v19h14a11 11 0 0 1 11 11v10a16 16 0 0 1-16 16H29a16 16 0 0 1-13-7L4 44a6 6 0 0 1 10-7z" />
+        <path d="M30 30v9M39 31v8M47 34v6" fill="none" strokeWidth="3" />
+      </g>
+      <rect x="18" y="64" width="34" height="12" rx="5" fill={INK.pink} stroke={INK.navy} strokeWidth="4" />
+    </svg>
+  )
+}
+
+/** Home on the map, in map units: a small house with a lit window, standing on its place. */
+function HouseMark({ spot }: { spot: Spot }) {
+  return (
+    <g transform={`translate(${spot.x} ${spot.y})`}>
+      <circle cy="-15" r="34" fill={INK.yellow} opacity=".26" />
+      <g stroke={INK.navy} strokeWidth="4" strokeLinejoin="round">
+        <path d="M-17 0V-19H17V0Z" fill={INK.white} />
+        <path d="M-24 -18L0 -39L24 -18Z" fill={INK.red} />
+      </g>
+      <rect x="-7" y="-14" width="14" height="14" rx="2" fill={INK.yellow} />
+    </g>
+  )
 }
 
 /**
@@ -110,11 +180,21 @@ function Cockpit({ flight, workshop, send, steer, serverNow, level }: Omit<Props
   const reached = Math.min(flight.reached ?? 0, targets.length)
   const target = targets[reached] ?? null
   const over = target === null
+  const { getLastSteer } = useContext(SteerContext)
 
   const root = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
-  // Where the sleigh is, in map units. A phone that comes back in the middle of the flight starts at the last stop.
-  const pos = useRef<Spot>(reached > 0 ? { ...targets[reached - 1].spot } : { ...POLE })
+  // Where the sleigh starts, in map units. The reins just taken back: where the automatic flight had it, so nothing
+  // jumps. A phone that comes back in the middle of the flight: the last stop. Otherwise the pole.
+  const [start] = useState(() => {
+    const spots = targets.map((s) => s.spot)
+    const leg = autoLeg && autoLeg.round === flight.round && autoLeg.startsAt === flight.startsAt
+      ? takeoverLeg({ ...flight, mode: 'auto', reached: autoLeg.reached }, getLastSteer(), spots)
+      : null
+    const from = retakeStart(flight, spots, prefers('(prefers-reduced-motion: reduce)'), leg)
+    return from ?? { ...(reached > 0 ? targets[reached - 1].spot : POLE), face: 1 }
+  })
+  const pos = useRef<Spot>({ x: start.x, y: start.y })
   /** The finger that holds the sleigh. */
   const drag = useRef<Hold | null>(null)
   /** What the server was last told: the frames and the lift share it, so the lift is never sent twice. */
@@ -125,10 +205,18 @@ function Cockpit({ flight, workshop, send, steer, serverNow, level }: Omit<Props
   const asked = useRef<{ index: number; at: number } | null>(null)
   /** On the harder level a stop that has lit up stays lit. */
   const lit = useRef<number>(-1)
-  const [view, setView] = useState<View>({ count: 0, shown: false, ready: false })
-  const [face, setFace] = useState(1)
-  /** The stop whose greeting is on the screen after a drop. */
-  const [hello, setHello] = useState<number | null>(null)
+  /** When the child last touched the map (server clock); null before the first touch. */
+  const touchAt = useRef<number | null>(null)
+  /** When this phone last told the server where the sleigh is (server clock): the idle rules count from there. */
+  const steerAt = useRef<number | null>(null)
+  /** Until when the card of the stop just dropped on stays (the page's clock). */
+  const holdUntil = useRef(0)
+  const [view, setView] = useState<View>({ count: 0, shown: false, ready: false, arrow: false, hand: false, warn: null })
+  const [face, setFace] = useState(start.face)
+  /** The stop whose greeting is on the card after a drop, and where the sleigh was over it, as shares of the map. */
+  const [hello, setHello] = useState<{ index: number; fx: number; fy: number } | null>(null)
+  /** A mouse aims and clicks; it is told so. */
+  const fine = useMemo(() => prefers('(pointer: fine)'), [])
 
   const live = useRef({ flight, target, reached, level, steer, serverNow, view, face })
   live.current = { flight, target, reached, level, steer, serverNow, view, face }
@@ -139,6 +227,7 @@ function Cockpit({ flight, workshop, send, steer, serverNow, level }: Omit<Props
     const out = steerToSend(sent.current, pos.current, performance.now(), { started: c.serverNow() >= c.flight.startsAt, over: c.target === null, lift })
     if (!out) return
     sent.current = out
+    steerAt.current = c.serverNow()
     c.steer(out.x, out.y)
   }
   const sendRef = useRef(sendSteer)
@@ -201,7 +290,11 @@ function Cockpit({ flight, workshop, send, steer, serverNow, level }: Omit<Props
 
       let shown = false
       let ready = false
-      if (c.target && started) {
+      // Just after a drop the card and the falling gift belong to that stop: the next one waits its turn.
+      const holding = nowMs < holdUntil.current
+      if (holding) {
+        // nothing of the next stop yet
+      } else if (c.target && started) {
         const far = distance(p, c.target.spot)
         const moved = Math.max(c.flight.movedAt ?? c.flight.startsAt, c.flight.startsAt)
         if (lit.current === c.reached || showTarget(c.level, far, now - moved)) {
@@ -214,9 +307,34 @@ function Cockpit({ flight, workshop, send, steer, serverNow, level }: Omit<Props
         // Through the countdown the easy level already shows where to go.
         shown = c.level === 'easy'
       }
+      // A stop that would glow but is off the screen: the arrow at the nearest edge points to it.
+      let arrow = false
+      if (shown && c.target) {
+        const a = edgeArrow({ x: pan + c.target.spot.x * scale, y: c.target.spot.y * scale }, { left: 0, top: 0, width: viewW, height: mapH }, ARROW_MARGIN)
+        if (a) {
+          arrow = true
+          write('--ax', `${a.x.toFixed(1)}px`)
+          write('--ay', `${a.y.toFixed(1)}px`)
+          write('--aa', `${Math.round(a.angle)}deg`)
+        }
+      }
+      // A child who is not steering is shown how, and told before the reindeer take the flight.
+      if (d) touchAt.current = now
+      const cue = idleCue({ now, lastTouchAt: touchAt.current, flightHandoverAt: handoverAt(c.flight, steerAt.current) })
+      const flying = started && c.target !== null
+      const hand = flying && !holding && !ready && cue.hand
+      const warn = flying ? cue.warnIn : null
+      if (hand && c.target) {
+        // The hand drags towards the stop when the map shows it, else simply down onto the map.
+        const far = distance(p, c.target.spot)
+        const to = shown && far > 1 ? { x: (c.target.spot.x - p.x) / far, y: (c.target.spot.y - p.y) / far } : { x: 0, y: 1 }
+        write('--hx', to.x.toFixed(1))
+        write('--hy', to.y.toFixed(1))
+      }
       const count = started ? 0 : Math.min(3, Math.max(1, Math.ceil((c.flight.startsAt - now) / 1000)))
-      if (count !== c.view.count || shown !== c.view.shown || ready !== c.view.ready) {
-        c.view = { count, shown, ready }
+      const v = c.view
+      if (count !== v.count || shown !== v.shown || ready !== v.ready || arrow !== v.arrow || hand !== v.hand || warn !== v.warn) {
+        c.view = { count, shown, ready, arrow, hand, warn }
         setView(c.view)
       }
     }
@@ -232,10 +350,10 @@ function Cockpit({ flight, workshop, send, steer, serverNow, level }: Omit<Props
     if (view.count > 0) playSound('tick')
   }, [view.count])
 
-  // The greeting leaves on its own; the drop button of the next stop takes its place sooner when it is in range.
+  // The card of the stop just dropped on leaves on its own; then the next stop is shown.
   useEffect(() => {
     if (hello === null) return
-    const timer = setTimeout(() => setHello(null), FLIGHT_STOP_MS)
+    const timer = setTimeout(() => setHello(null), CARD_HOLD_MS)
     return () => clearTimeout(timer)
   }, [hello])
 
@@ -269,6 +387,7 @@ function Cockpit({ flight, workshop, send, steer, serverNow, level }: Omit<Props
     const by = step[e.key]
     if (!by || serverNow() < flight.startsAt) return
     e.preventDefault()
+    touchAt.current = serverNow()
     pos.current.x = clamp(pos.current.x + by[0] * KEY_STEP, 0, MAP_W)
     pos.current.y = clamp(pos.current.y + by[1] * KEY_STEP, 0, MAP_H)
   }
@@ -276,26 +395,45 @@ function Cockpit({ flight, workshop, send, steer, serverNow, level }: Omit<Props
   const drop = () => {
     if (!target || !view.ready) return
     asked.current = { index: reached, at: performance.now() }
-    live.current.view = { ...view, ready: false }
+    holdUntil.current = performance.now() + CARD_HOLD_MS
+    touchAt.current = serverNow()
+    live.current.view = { ...view, shown: false, ready: false, arrow: false, hand: false }
     setView(live.current.view)
     send({ type: 'dropGift', index: reached })
     playSound('pop')
     if (target.home) speak(t('flight.home'), voiceLang(lang))
     else if (target.say) speak(target.say.text, target.say.lang)
-    setHello(reached)
+    setHello({ index: reached, fx: (pos.current.x - target.spot.x) / MAP_W, fy: (pos.current.y - target.spot.y) / MAP_H })
   }
 
-  const greeted = hello !== null ? targets[hello] ?? null : null
+  const greeted = hello !== null ? targets[hello.index] ?? null : null
   const country = target && !target.home ? countryInSentence(lang, target.code) : ''
   const find = !target ? '' : target.home ? t('pilot.findHome') : t('pilot.find', { country })
   const who = !target ? '' : target.home ? listOf(lang, target.names) : [listOf(lang, target.names), countryName(lang, target.code)].filter(Boolean).join(', ')
-  // What the bottom row says: the button when the gift can go, else the greeting just heard, else what to do.
-  const dock = view.count > 0 ? 'count' : view.ready ? 'drop' : greeted ? 'hello' : over ? 'over' : 'hint'
+  // The card after a drop: who says the greeting, then the greeting ("Davi: Feliz Natal!"); at home, "Home!" and who lives there.
+  const greeter = greeted ? listOf(lang, greeted.greeter) : ''
+  const said = !greeted ? '' : greeted.home ? t('flight.home') : greeted.greeting
+  const warning = view.warn !== null ? t('pilot.warn', { n: view.warn }) : ''
+  const dragHint = t(fine ? 'pilot.dragMouse' : 'pilot.drag')
+  // What the bottom row says: the button when the gift can go, else the countdown to the reindeer, else what to do.
+  const dock = view.count > 0 ? 'count' : view.ready ? 'drop' : view.warn !== null ? 'warn' : over ? 'over' : 'hint'
+  const homeAt = targets.findIndex((s) => s.home)
 
   return (
     <div ref={root} className={over ? 'sw-ck over' : 'sw-ck'}>
       <div className="ck-in">
-        {target && (
+        {greeted && hello ? (
+          <article key={`said ${hello.index}`} className="ck-card">
+            <span className="ck-flag"><Flag country={greeted.code} width={96} /></span>
+            <div>
+              <h1>
+                {!greeted.home && greeter && <>{greeter}: </>}
+                <span lang={greeted.home ? undefined : greeted.language}>{said}</span>
+              </h1>
+              <p>{greeted.home ? greeter : countryName(lang, greeted.code)}</p>
+            </div>
+          </article>
+        ) : target && (
           <article key={reached} className="ck-card">
             <span className="ck-flag"><Flag country={target.code} width={96} /></span>
             <div>
@@ -304,10 +442,10 @@ function Cockpit({ flight, workshop, send, steer, serverNow, level }: Omit<Props
             </div>
           </article>
         )}
-        {over && <p className="ck-hoho" aria-hidden="true">{t('santa.hoho')}</p>}
+        {over && !greeted && <p className="ck-hoho" aria-hidden="true">{t('santa.hoho')}</p>}
 
         <div
-          ref={stage} className="ck-stage" tabIndex={0} role="application" aria-label={t('pilot.drag')}
+          ref={stage} className="ck-stage" tabIndex={0} role="application" aria-label={dragHint}
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onKeyDown={key}
         >
           <div className="ck-map" style={{ '--ring-w': RING_W } as CSSProperties}>
@@ -315,7 +453,9 @@ function Cockpit({ flight, workshop, send, steer, serverNow, level }: Omit<Props
               <g fill={INK.yellow}>
                 {STARS.map(([x, y, s]) => <use key={x} href="#sw-starp" transform={`translate(${x} ${y}) scale(${s * 1.5})`} />)}
               </g>
-              {targets.map((s, i) => i < reached && (
+              {/* Home has its place on the map from the start, so "Fly home!" is somewhere to go. */}
+              {homeAt >= 0 && <HouseMark spot={targets[homeAt].spot} />}
+              {targets.map((s, i) => i < reached && !s.home && (
                 <g key={i} transform={`translate(${s.spot.x} ${s.spot.y})`}>
                   <circle r="9.5" fill={INK.navy} />
                   <circle r="6" fill={INK.yellow} />
@@ -325,6 +465,16 @@ function Cockpit({ flight, workshop, send, steer, serverNow, level }: Omit<Props
             {view.shown && target && ['ck-ring', 'ck-ring ck-ring2'].map((cls) => (
               <i key={`${cls} ${reached}`} className={cls} style={{ left: `${(target.spot.x / MAP_W) * 100}%`, top: `${(target.spot.y / MAP_H) * 100}%` }} />
             ))}
+            {greeted && hello && (
+              <span
+                key={hello.index} className="ck-fall" aria-hidden="true"
+                style={{ left: `${(greeted.spot.x / MAP_W) * 100}%`, top: `${(greeted.spot.y / MAP_H) * 100}%`, '--fx': hello.fx.toFixed(4), '--fy': hello.fy.toFixed(4) } as CSSProperties}
+              >
+                <i className="ck-burst" />
+                <i className="ck-burst ck-burst2" />
+                <GiftArt />
+              </span>
+            )}
             <div className="ck-team" aria-hidden="true">
               <i className="ck-spot" />
               <div className="ck-turn" style={{ transform: `scaleX(${face})` }}>
@@ -333,47 +483,87 @@ function Cockpit({ flight, workshop, send, steer, serverNow, level }: Omit<Props
                 <span className="ck-rd"><Reindeer size={120} /></span>
                 <span className="ck-rd"><Reindeer size={120} /></span>
               </div>
+              {view.hand && <span className="ck-hand"><i /><HandArt /></span>}
             </div>
           </div>
+          {view.arrow && target && (
+            <div className="ck-arrow" aria-hidden="true">
+              <div className="ck-arrow-dir">
+                <div className="ck-arrow-bob">
+                  <i className="ck-arrow-tip" />
+                  <span className="ck-arrow-flag"><Flag country={target.code} width={48} /></span>
+                </div>
+              </div>
+            </div>
+          )}
           {view.count > 0 && <b key={view.count} className="ck-count" aria-hidden="true">{view.count}</b>}
         </div>
 
         <div className={`ck-dock is-${dock}`}>
-          <p className="ck-say ck-hint">{view.count > 0 ? t('flight.holdOn') : t('pilot.drag')}</p>
-          {greeted && (
-            <p key={hello} className="ck-say ck-hello" lang={greeted.home ? undefined : greeted.language}>
-              {greeted.home ? t('flight.home') : greeted.greeting}
-            </p>
-          )}
+          <p className="ck-say ck-hint">{view.count > 0 ? t('flight.holdOn') : dragHint}</p>
+          <p className="ck-say ck-warn" aria-hidden="true">{warning}</p>
           <Button ink="red" icon="box" wide className="ck-drop" disabled={dock !== 'drop'} onClick={drop}>
             {t('pilot.drop')}
           </Button>
         </div>
       </div>
-      <p className="sw-vh" role="status">{view.count > 0 ? t('flight.countdown', { n: view.count }) : over ? t('santa.hoho') : find}</p>
+      <p className="sw-vh" role="status">
+        {view.count > 0 ? t('flight.countdown', { n: view.count }) : greeted ? [greeter, said].filter(Boolean).join(': ') : over ? t('santa.hoho') : warning || find}
+      </p>
     </div>
   )
 }
 
 /**
+ * "The reindeer know the way! Touch to steer again": the reins of an automatic flight, for the screen that may take
+ * them (`canTakeControl`). It is there only while it works: not in the countdown, not once the sleigh flies home.
+ */
+export function RetakeButton({ workshop, deviceId, send, serverNow, className }: Pick<Props, 'workshop' | 'deviceId' | 'send' | 'serverNow'> & { className?: string }) {
+  const t = useT()
+  const auto = workshop.flight !== null && flightMode(workshop.flight) === 'auto'
+  // Whether the reins can be taken changes with the clock alone (the start, the last stop), so it is looked at again.
+  const [, look] = useState(0)
+  useEffect(() => {
+    if (!auto) return
+    const timer = setInterval(() => look((x) => x + 1), 250)
+    return () => clearInterval(timer)
+  }, [auto])
+  const can = canTakeControl(workshop, deviceId, serverNow())
+  const { state, begin } = usePending(!can)
+  if (!can) return null
+  const take = () => {
+    if (!begin()) return
+    playSound('pop')
+    send({ type: 'takeControl' })
+  }
+  return (
+    <button type="button" className={className ? `sw-retake ${className}` : 'sw-retake'} disabled={state === 'waiting'} onClick={take}>
+      <span className="deer" aria-hidden="true"><Reindeer size={52} /></span>
+      <span>{t('pilot.retake')}</span>
+    </button>
+  )
+}
+
+/**
  * Santa's phone in a flight it steers: the cockpit. When the autopilot has taken the flight over, the same
- * phone watches the rest of it like any other screen, with one calm line that says so.
+ * phone watches the rest of it like any other screen, with a button that gives the reins back.
  */
 export default function SantaCockpit({ workshop, deviceId, send, steer, serverNow, level }: Props) {
-  const t = useT()
   // The flight that has landed here, by its key, as in `LocalFlight`.
   const [landed, setLanded] = useState<string | null>(null)
   const flight = workshop.flight
+  noteAutoFlight(flight)
   if (!flight) return null
   if (flightMode(flight) === 'santa' && flight.pilot === deviceId) {
-    return <Cockpit key={flight.round} flight={flight} workshop={workshop} send={send} steer={steer} serverNow={serverNow} level={level} />
+    // A new cockpit for every flight, and for every time the reins come back: it starts where the sleigh is then.
+    return <Cockpit key={`${flight.round}:${flight.startsAt}`} flight={flight} workshop={workshop} send={send} steer={steer} serverNow={serverNow} level={level} />
   }
   const key = flightKey(flight)
   if (landed === key) return null
   return (
     <>
       <FlightOverlay key={key} flight={flight} workshop={workshop} serverNow={serverNow} onDone={() => setLanded(key)} />
-      <p className="sw-ck-auto" role="status">{t('pilot.auto')}</p>
+      <RetakeButton workshop={workshop} deviceId={deviceId} send={send} serverNow={serverNow} className="over" />
     </>
   )
 }

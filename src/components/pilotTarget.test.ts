@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { DROP_COOLDOWN_MS, DROP_RADIUS, HARD_HINT_AFTER_MS, HINT_RADIUS } from '../../shared/rules.ts'
 import type { Flight } from '../../shared/types.ts'
 import {
-  clampPan, distance, dropReady, endHold, inDropRange, LEVEL_KEY, mapPoint, moveHold, PAN_CALM, panStep, pilotedRound, pressHold, readLevel,
-  showTarget, STEER_EVERY_MS, steerToSend, writeLevel, type Hold, type Sent,
+  clampPan, distance, dropReady, edgeArrow, endHold, HAND_AGAIN_MS, idleCue, inDropRange, LEVEL_KEY, mapPoint, moveHold, PAN_CALM, panStep, pilotedRound, pressHold, readLevel,
+  retakeStart, showTarget, STEER_EVERY_MS, steerToSend, TAKEOVER_WARN_MS, writeLevel, type Hold, type Sent,
 } from './pilotTarget.ts'
 
 function memoryStorage(): Storage {
@@ -235,5 +235,99 @@ describe('steerToSend', () => {
     expect(steerToSend(sent, { x: 5, y: 5 }, 0, { ...flying, started: false, lift: true })).toBeNull()
     expect(steerToSend(sent, { x: 5, y: 5 }, 0, { ...flying, over: true })).toBeNull()
     expect(steerToSend(sent, { x: 5, y: 5 }, 0, { ...flying, over: true, lift: true })).toBeNull()
+  })
+})
+
+describe('edgeArrow', () => {
+  const view = { left: 0, top: 0, width: 400, height: 500 }
+  it('is null while the target is inside the view, edges included', () => {
+    expect(edgeArrow({ x: 200, y: 250 }, view, 40)).toBeNull()
+    expect(edgeArrow({ x: 0, y: 0 }, view, 40)).toBeNull()
+    expect(edgeArrow({ x: 400, y: 500 }, view, 40)).toBeNull()
+  })
+  it('right of the view: pinned to the right edge less the margin, pointing east', () => {
+    expect(edgeArrow({ x: 900, y: 120 }, view, 40)).toEqual({ x: 360, y: 120, angle: 0 })
+  })
+  it('left of the view: pinned to the left edge, pointing west', () => {
+    expect(edgeArrow({ x: -300, y: 300 }, view, 40)).toEqual({ x: 40, y: 300, angle: 180 })
+  })
+  it('above the view: pinned to the top edge, pointing up (-90 degrees)', () => {
+    expect(edgeArrow({ x: 200, y: -80 }, view, 40)).toEqual({ x: 200, y: 40, angle: -90 })
+  })
+  it('past a corner: pinned inside the corner, pointing at the target', () => {
+    expect(edgeArrow({ x: 460, y: -60 }, view, 40)).toEqual({ x: 360, y: 40, angle: -45 })
+  })
+  it('keeps the arrow off the other edges too, and works in a view that does not start at 0', () => {
+    // Off to the right, level with the very top: the arrow stays a margin below the top edge.
+    expect(edgeArrow({ x: 900, y: 105 }, { left: 100, top: 100, width: 400, height: 500 }, 40)).toEqual({ x: 460, y: 140, angle: Math.atan2(-35, 440) * 180 / Math.PI })
+  })
+})
+
+describe('idleCue', () => {
+  const far = 1_000_000
+  it('shows the hand from the first second, before any touch', () => {
+    expect(idleCue({ now: 1000, lastTouchAt: null, flightHandoverAt: far })).toEqual({ hand: true, warnIn: null })
+  })
+  it('hides the hand after a touch and brings it back after 5 s without one', () => {
+    const t = 50_000
+    expect(HAND_AGAIN_MS).toBe(5000)
+    expect(idleCue({ now: t, lastTouchAt: t, flightHandoverAt: far }).hand).toBe(false)
+    expect(idleCue({ now: t + 4999, lastTouchAt: t, flightHandoverAt: far }).hand).toBe(false)
+    expect(idleCue({ now: t + 5000, lastTouchAt: t, flightHandoverAt: far }).hand).toBe(true)
+  })
+  it('counts the last 5 s before the handover down in whole seconds', () => {
+    const at = 80_000
+    expect(TAKEOVER_WARN_MS).toBe(5000)
+    expect(idleCue({ now: at - 5001, lastTouchAt: null, flightHandoverAt: at }).warnIn).toBeNull()
+    expect(idleCue({ now: at - 5000, lastTouchAt: null, flightHandoverAt: at }).warnIn).toBe(5)
+    expect(idleCue({ now: at - 4001, lastTouchAt: null, flightHandoverAt: at }).warnIn).toBe(5)
+    expect(idleCue({ now: at - 4000, lastTouchAt: null, flightHandoverAt: at }).warnIn).toBe(4)
+    expect(idleCue({ now: at - 1, lastTouchAt: null, flightHandoverAt: at }).warnIn).toBe(1)
+  })
+  it('never counts below 1: the server takes over at its next tick', () => {
+    expect(idleCue({ now: 80_000, lastTouchAt: null, flightHandoverAt: 80_000 }).warnIn).toBe(1)
+    expect(idleCue({ now: 80_700, lastTouchAt: null, flightHandoverAt: 80_000 }).warnIn).toBe(1)
+  })
+})
+
+describe('retakeStart', () => {
+  const S = 3000 // FLIGHT_STOP_MS
+  const spots = [{ x: 300, y: 200 }, { x: 900, y: 300 }, { x: 620, y: 150 }]
+  const stops = ['BR', 'JP', 'home']
+  // The reins taken back at `at` from an auto flight that started at 100_000.
+  const retaken = (at: number, reached: number): Flight => ({ round: 2, startsAt: 100_000, endsAt: at + 500_000, stops, mode: 'santa', pilot: 'me', reached, movedAt: at })
+
+  it('is null for a flight Santa has steered from the start, and after a drop', () => {
+    expect(retakeStart({ round: 2, startsAt: 100_000, endsAt: 900_000, stops, mode: 'santa', pilot: 'me', reached: 0, movedAt: 100_000 }, spots, false, null)).toBeNull()
+    expect(retakeStart({ round: 2, startsAt: 100_000, endsAt: 900_000, stops, mode: 'santa', pilot: 'me', reached: 0 }, spots, false, null)).toBeNull()
+    // A drop 40 s in: the auto arithmetic would be far past stop 1.
+    expect(retakeStart({ round: 2, startsAt: 100_000, endsAt: 900_000, stops, mode: 'santa', pilot: 'me', reached: 1, movedAt: 140_000 }, spots, false, null)).toBeNull()
+    expect(retakeStart({ round: 2, startsAt: 100_000, endsAt: 900_000, stops, reached: 1, movedAt: 103_000 }, spots, false, null)).toBeNull()
+  })
+  it('is the stop the auto flight hovered over', () => {
+    // 2 s into stop 0: there since 0.9 s; the stop has been passed (reached 1).
+    expect(retakeStart(retaken(102_000, 1), spots, false, null)).toMatchObject({ x: 300, y: 200 })
+    // 1.2 s into stop 1: hovering over it, not yet passed.
+    expect(retakeStart(retaken(100_000 + S + 1200, 1), spots, false, null)).toMatchObject({ x: 900, y: 300 })
+  })
+  it('agrees with the stop boundary of stopsPassed: half a stop in, the sleigh is over the stop just passed', () => {
+    for (let i = 0; i < 2; i++) expect(retakeStart(retaken(100_000 + (i + 0.5) * S, i + 1), spots, false, null)).toMatchObject(spots[i])
+  })
+  it('is on the way between two stops while the auto flight was travelling', () => {
+    const at = retakeStart(retaken(100_000 + S + 450, 1), spots, false, null)!
+    expect(at.x).toBeGreaterThan(300)
+    expect(at.x).toBeLessThan(900)
+    expect(at.face).toBe(1)
+  })
+  it('starts the first leg after a takeover where the sleigh was left', () => {
+    // The autopilot took over at stop 1 with the sleigh at (500, 500); 300 ms later the reins come back.
+    const from = { x: 500, y: 500 }
+    const at = retakeStart(retaken(100_000 + S + 300, 1), spots, false, { index: 1, from })!
+    const plain = retakeStart(retaken(100_000 + S + 300, 1), spots, false, null)!
+    expect(at.y).toBeGreaterThan(plain.y)
+    expect(retakeStart(retaken(100_000 + S, 1), spots, false, { index: 1, from })).toMatchObject(from)
+  })
+  it('with reduced motion is simply the current stop', () => {
+    expect(retakeStart(retaken(100_000 + S + 450, 1), spots, true, null)).toMatchObject({ x: 900, y: 300 })
   })
 })

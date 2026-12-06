@@ -1,7 +1,9 @@
-import { flightMode } from '../../shared/pilot.ts'
+import { flightMode, stopsPassed } from '../../shared/pilot.ts'
 import { DROP_COOLDOWN_MS, DROP_RADIUS, HARD_HINT_AFTER_MS, HINT_RADIUS } from '../../shared/rules.ts'
 import type { Flight } from '../../shared/types.ts'
 import { MAP_H, MAP_W } from '../art/project.ts'
+import { flightMoment } from './flightMoment.ts'
+import { flightSpot, type Spot } from './flightPath.ts'
 
 /** How much help the child steering the sleigh gets: on `easy` the stop glows from the start, on `hard` it has to be found. */
 export type PilotLevel = 'easy' | 'hard'
@@ -139,4 +141,51 @@ export function steerToSend(sent: Sent, place: { x: number; y: number }, nowMs: 
   if (x === sent.x && y === sent.y) return null
   if (!o.lift && nowMs - sent.at < STEER_EVERY_MS) return null
   return { x, y, at: nowMs }
+}
+
+/**
+ * Where the arrow to a stop outside the view is pinned, and which way it points. `view` is the part of the map
+ * on the screen and `target` the stop, in the same units. Null while the stop is in view. Otherwise the stop's
+ * place brought back into the view, `margin` inside its edges, and the angle from there to the stop in degrees:
+ * 0 points right, -90 up.
+ */
+export function edgeArrow(target: { x: number; y: number }, view: { left: number; top: number; width: number; height: number }, margin: number): { x: number; y: number; angle: number } | null {
+  const right = view.left + view.width
+  const bottom = view.top + view.height
+  if (target.x >= view.left && target.x <= right && target.y >= view.top && target.y <= bottom) return null
+  const x = clamp(target.x, Math.min(view.left + margin, right), Math.max(right - margin, view.left))
+  const y = clamp(target.y, Math.min(view.top + margin, bottom), Math.max(bottom - margin, view.top))
+  return { x, y, angle: (Math.atan2(target.y - y, target.x - x) * 180) / Math.PI }
+}
+
+/** The hand that shows how to drag the sleigh comes back after this long without a touch. */
+export const HAND_AGAIN_MS = 5000
+/** The cockpit counts the last seconds before the autopilot takes the flight. */
+export const TAKEOVER_WARN_MS = 5000
+
+/**
+ * What the cockpit shows a child who is not steering. `hand`: the hand that drags the sleigh, before the first
+ * touch and again after `HAND_AGAIN_MS` without one. `warnIn`: the whole seconds left before the reindeer fly on
+ * their own (`flightHandoverAt`, from `handoverAt`), in the last `TAKEOVER_WARN_MS`; never less than 1, since the
+ * server takes over at its next tick. All times are on one clock.
+ */
+export function idleCue(o: { now: number; lastTouchAt: number | null; flightHandoverAt: number }): { hand: boolean; warnIn: number | null } {
+  const hand = o.lastTouchAt === null || o.now - o.lastTouchAt >= HAND_AGAIN_MS
+  const left = o.flightHandoverAt - o.now
+  return { hand, warnIn: left <= TAKEOVER_WARN_MS ? Math.max(1, Math.ceil(left / 1000)) : null }
+}
+
+/**
+ * Where the cockpit puts the sleigh when the reins have just come back (`takeControl`): where the automatic flight
+ * had it at that moment, so nothing jumps. `takeControl` keeps the auto flight's start, counts the stops it had
+ * passed into `reached` and sets `movedAt` to its own time; a flight that says exactly that was retaken and has
+ * had no drop since. Null for any other flight. `first` is the leg the autopilot started with when it took the
+ * flight over from Santa (`takeoverLeg`), `still` the reduced-motion picture.
+ */
+export function retakeStart(flight: Flight, spots: Spot[], still: boolean, first: { index: number; from: Spot; face?: number } | null): { x: number; y: number; face: number } | null {
+  const at = flight.movedAt
+  if (flightMode(flight) !== 'santa' || at === undefined || at <= flight.startsAt) return null
+  if (stopsPassed(flight, at) !== (flight.reached ?? 0)) return null
+  const spot = flightSpot(flightMoment({ ...flight, endsAt: Infinity }, at), spots, still, first)
+  return { x: spot.x, y: spot.y, face: spot.face >= 0 ? 1 : -1 }
 }
