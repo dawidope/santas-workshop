@@ -302,6 +302,8 @@ const words: Record<Key, string> & Forms = {
   'conn.notFound': 'Ten warsztat się roztopił',
   'conn.notFound.hint': 'Warsztat znika po tygodniu ciszy. Nowy otworzysz jednym dotknięciem.',
   'conn.openNew': 'Otwórz nowy',
+  'conn.demoGone': 'To demo się roztopiło',
+  'conn.demoGone.hint': 'Demo znika po dwóch godzinach ciszy. Nowe otworzysz jednym dotknięciem.',
   'conn.replaced': 'Ten warsztat jest otwarty w innej karcie',
   'conn.replaced.hint': 'Ekran może grać tylko w jednej karcie naraz.',
   'conn.reconnect': 'Graj tutaj',

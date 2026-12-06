@@ -4,6 +4,7 @@ import { Reindeer } from '../art/scene.tsx'
 import { fxSound } from '../audio/fxSound.ts'
 import { playSound, setSoundSink } from '../audio/sfx.ts'
 import ConnBanner, { ConnScreen, connBlock } from '../components/ConnBanner.tsx'
+import { fromDemo } from '../components/melted.ts'
 import NeedsElf from '../components/NeedsElf.tsx'
 import RoleBar from '../components/RoleBar.tsx'
 import SettingsSheet from '../components/SettingsSheet.tsx'
@@ -146,7 +147,10 @@ export default function Workshop({ code }: { code: string }) {
   const closeSettings = useCallback(() => setSettings(false), [])
 
   const block = connBlock(status, lastError?.reason ?? null, workshop !== null)
-  if (block) return <LangProvider lang={lang}><ConnScreen kind={block} /></LangProvider>
+  if (block) {
+    const demo = fromDemo({ frame, deviceId, demo: workshop?.demo === true })
+    return <LangProvider lang={lang}><ConnScreen kind={block} demo={demo} /></LangProvider>
+  }
   if (!workshop || !me) return <LangProvider lang={lang}><Waiting /></LangProvider>
 
   const pick = (next: Role) => {

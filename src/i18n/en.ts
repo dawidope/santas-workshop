@@ -264,6 +264,8 @@ export const en = {
   'conn.notFound': 'This workshop has melted away',
   'conn.notFound.hint': 'Workshops close after a week of quiet. A fresh one takes one tap.',
   'conn.openNew': 'Open a new one',
+  'conn.demoGone': 'This demo has melted away',
+  'conn.demoGone.hint': 'A demo closes after two hours of quiet. A fresh one takes one tap.',
   'conn.replaced': 'This workshop is open in another tab',
   'conn.replaced.hint': 'One screen can play in one tab at a time.',
   'conn.reconnect': 'Play here instead',

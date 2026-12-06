@@ -8,6 +8,7 @@ import { openWorkshop } from '../net/api.ts'
 import type { ConnStatus } from '../net/socket.ts'
 import { navigate } from '../router.ts'
 import Button from './Button.tsx'
+import { meltedCopy } from './melted.ts'
 
 export type ConnBlock = 'melted' | 'replaced' | 'full'
 
@@ -44,11 +45,27 @@ function MeltedArt() {
   )
 }
 
-/** "This workshop has melted away", with a way straight into a new one. Also used for codes that cannot exist. */
-export function MeltedAway() {
+/** The demo page, from a demo frame too: the whole page goes back to the demo's cover, not just the little screen. */
+function backToDemo() {
+  const top = window.top
+  if (top && top !== window) {
+    try {
+      top.location.assign('/demo')
+      return
+    } catch { /* a page around us that is not ours: go in this frame */ }
+  }
+  navigate('/demo')
+}
+
+/**
+ * "This workshop has melted away", with a way straight into a new one. Also used for codes that cannot exist.
+ * A demo that has melted away (`demo`) says so in its own words and goes back to the demo instead.
+ */
+export function MeltedAway({ demo = false }: { demo?: boolean }) {
   const t = useT()
   const lang = useLang()
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const copy = meltedCopy(demo)
   const open = async () => {
     setState('busy')
     const code = await openWorkshop()
@@ -59,13 +76,19 @@ export function MeltedAway() {
   return (
     <main className="sw-full" lang={lang}>
       <MeltedArt />
-      <h1>{t('conn.notFound')}</h1>
-      <p>{t('conn.notFound.hint')}</p>
-      {state === 'failed' && <p className="sw-note err" role="alert">{t('start.failed')}</p>}
-      <Button onClick={open} disabled={state === 'busy'}>
-        {state === 'busy' ? t('start.opening') : t('conn.openNew')}
-      </Button>
-      <Button ink="plain" onClick={() => navigate('/')}>{t('conn.home')}</Button>
+      <h1>{t(copy.title)}</h1>
+      <p>{t(copy.hint)}</p>
+      {demo ? (
+        <Button onClick={backToDemo}>{t(copy.action)}</Button>
+      ) : (
+        <>
+          {state === 'failed' && <p className="sw-note err" role="alert">{t('start.failed')}</p>}
+          <Button onClick={open} disabled={state === 'busy'}>
+            {state === 'busy' ? t('start.opening') : t(copy.action)}
+          </Button>
+          <Button ink="plain" onClick={() => navigate('/')}>{t('conn.home')}</Button>
+        </>
+      )}
     </main>
   )
 }
@@ -74,10 +97,10 @@ export function MeltedAway() {
  * "This workshop is full" and "open in another tab". Drawn inside the workshop's own LangProvider, so its
  * language can differ from the page around it; hence the `lang` on the element.
  */
-export function ConnScreen({ kind }: { kind: ConnBlock }) {
+export function ConnScreen({ kind, demo = false }: { kind: ConnBlock; demo?: boolean }) {
   const t = useT()
   const lang = useLang()
-  if (kind === 'melted') return <MeltedAway />
+  if (kind === 'melted') return <MeltedAway demo={demo} />
   const replaced = kind === 'replaced'
   return (
     <main className="sw-full" lang={lang}>
