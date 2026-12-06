@@ -152,7 +152,7 @@ export default function Workshop({ code }: { code: string }) {
           onChangePerson={() => send({ type: 'selectPerson', personId: null })}
           onSettings={() => setSettings(true)}
         />
-        {!choosing && !(role === 'letters' && !person) && <NeedsElf workshop={workshop} role={role} frame={frame} send={send} />}
+        {!choosing && !(role === 'letters' && !person) && <NeedsElf workshop={workshop} role={role} />}
         <main className="sw-stage"><SteerContext.Provider value={steering}>{screen}</SteerContext.Provider></main>
         <ConnBanner status={status} />
         {settings && !frame && <SettingsSheet settings={workshop.settings} send={send} onClose={closeSettings} />}

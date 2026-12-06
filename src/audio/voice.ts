@@ -120,18 +120,27 @@ export function speak(text: string, lang: string): void {
   speakAll([{ text, lang }])
 }
 
+/** How long after `cancel()` the new words are spoken: Chrome drops an utterance spoken in the same tick. */
+export const SAY_GAP_MS = 50
+
 /**
- * Says `text` right now in the screen's language: whatever was being said stops and this takes its place, inside
- * the same tap. For words that follow a child's fingers (a toy's name on every pick), where a queue of old names
- * would be worse than a clipped one. Rapid calls never stack: each one cancels the one before it.
+ * Says `text` now in the screen's language, in place of whatever was being said. For words that follow a child's
+ * fingers (a toy's name on every pick). The old words stop at once; the new ones start a moment later, because
+ * Chrome drops an utterance spoken in the same tick as `cancel()`. A newer call takes the place of one still
+ * waiting, so rapid taps never stack: only the last name is said.
  */
 export function sayNow(text: string, lang: Lang): void {
   if (!canSpeak()) return
   const synth = globalThis.speechSynthesis
-  // Anything `speakAll` still has waiting (its gap after a cancel, a slow voice list) is now out of date.
-  latest += 1
+  // Anything still waiting (an older `sayNow`, `speakAll`'s gap or its slow voice list) is now out of date.
+  const mine = ++latest
   synth.cancel()
   synth.resume?.()
-  // The voices may not be listed yet; `say` then asks the engine for the language itself.
-  say(synth, synth.getVoices(), [{ text, lang: voiceLang(lang) }])
+  // iOS allows the first speech of a page only inside the tap itself, and the words come from a timer.
+  primeSpeech()
+  setTimeout(() => {
+    if (mine !== latest) return
+    // The voices may not be listed yet; `say` then asks the engine for the language itself.
+    say(synth, synth.getVoices(), [{ text, lang: voiceLang(lang) }])
+  }, SAY_GAP_MS)
 }

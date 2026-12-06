@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { canSpeak, pickVoice, sayNow, speak, speakAll, voiceLang } from './voice.ts'
+import { canSpeak, pickVoice, SAY_GAP_MS, sayNow, speak, speakAll, voiceLang } from './voice.ts'
 
 const vs = [{ lang: 'es-ES', name: 'A' }, { lang: 'es-MX', name: 'B' }, { lang: 'en-US', name: 'C' }]
 
@@ -95,35 +95,52 @@ describe('voiceLang', () => {
 })
 
 describe('sayNow', () => {
-  // A synth that behaves: it is speaking from `speak` until `cancel`.
+  // A synth that behaves: it is speaking from `speak` until `cancel`. The silent utterance that primes iOS is left out.
   const fake = () => {
     const calls: string[] = []
     const synth = {
       speaking: false, pending: false, getVoices: () => [{ lang: 'en-US', name: 'En' }, { lang: 'pl-PL', name: 'Pl' }],
       cancel: () => { calls.push('cancel'); synth.speaking = false },
       resume: () => {},
-      speak: (u: { text: string; lang: string }) => { calls.push(`speak:${u.text}:${u.lang}`); synth.speaking = true },
+      speak: (u: { text: string; lang: string }) => { if (u.text === '') return; calls.push(`speak:${u.text}:${u.lang}`); synth.speaking = true },
     }
-    vi.stubGlobal('SpeechSynthesisUtterance', class { lang = ''; constructor(public text: string) {} })
+    vi.stubGlobal('SpeechSynthesisUtterance', class { lang = ''; volume = 1; constructor(public text: string) {} })
     vi.stubGlobal('speechSynthesis', synth)
     return calls
   }
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
-  it('cancels, then speaks, in the same tick and in the language of the screen', () => {
+  it('cancels at once, then speaks a moment later, in the language of the screen', () => {
+    vi.useFakeTimers()
     const calls = fake()
     sayNow('Samochód', 'pl')
+    expect(calls).toEqual(['cancel'])
+    vi.advanceTimersByTime(SAY_GAP_MS - 1)
+    expect(calls).toEqual(['cancel'])
+    vi.advanceTimersByTime(1)
     expect(calls).toEqual(['cancel', 'speak:Samochód:pl-PL'])
   })
 
-  it('three rapid taps never queue: each phrase cancels the one before it', () => {
+  it('three rapid taps never queue: only the last phrase is spoken, after a cancel', () => {
+    vi.useFakeTimers()
     const calls = fake()
     sayNow('Car', 'en')
+    vi.advanceTimersByTime(10)
     sayNow('Rocket', 'en')
+    vi.advanceTimersByTime(10)
     sayNow('Puzzle', 'en')
-    expect(calls).toEqual(['cancel', 'speak:Car:en-US', 'cancel', 'speak:Rocket:en-US', 'cancel', 'speak:Puzzle:en-US'])
-    expect(calls.filter((c) => c === 'cancel')).toHaveLength(3)
-    expect(calls.filter((c) => c.startsWith('speak:'))).toHaveLength(3)
+    vi.runAllTimers()
+    expect(calls).toEqual(['cancel', 'cancel', 'cancel', 'speak:Puzzle:en-US'])
+  })
+
+  it('a phrase that had started is cut off by the next one', () => {
+    vi.useFakeTimers()
+    const calls = fake()
+    sayNow('Car', 'en')
+    vi.runAllTimers()
+    sayNow('Rocket', 'en')
+    vi.runAllTimers()
+    expect(calls).toEqual(['cancel', 'speak:Car:en-US', 'cancel', 'speak:Rocket:en-US'])
   })
 
   it('does nothing where the browser cannot speak', () => {
@@ -137,8 +154,6 @@ describe('sayNow', () => {
     speak('Pick up to 3 toys', 'en-US') // busy: waits 60 ms after its cancel
     sayNow('Car', 'en')
     vi.runAllTimers()
-    vi.useRealTimers()
-    expect(calls.filter((c) => c.startsWith('speak:')).at(-1)).toBe('speak:Car:en-US')
-    expect(calls.filter((c) => c.startsWith('speak:'))).toHaveLength(2)
+    expect(calls.filter((c) => c.startsWith('speak:'))).toEqual(['speak:Pick up to 3 toys:en-US', 'speak:Car:en-US'])
   })
 })

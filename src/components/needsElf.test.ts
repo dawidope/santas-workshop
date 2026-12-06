@@ -3,19 +3,17 @@ import { needsElfMode } from './NeedsElf.tsx'
 
 describe('needsElfMode', () => {
   it("gives the child's phone and Santa's phone a note that cannot be tapped", () => {
-    expect(needsElfMode('letters', false)).toBe('note')
-    expect(needsElfMode('santa', false)).toBe('note')
-    expect(needsElfMode('letters', true)).toBe('note')
-    expect(needsElfMode('santa', true)).toBe('note')
+    expect(needsElfMode('letters')).toBe('note')
+    expect(needsElfMode('santa')).toBe('note')
   })
-  it('keeps the button on the board', () => {
-    expect(needsElfMode('board', false)).toBe('button')
-  })
-  it('never offers a role switch inside a demo frame', () => {
-    expect(needsElfMode('board', true)).toBe('note')
+  it('lets the board only announce it, as it always did', () => {
+    expect(needsElfMode('board')).toBe('announce')
   })
   it('says nothing to the elf, or before a role is chosen', () => {
-    expect(needsElfMode('elf', false)).toBe('none')
-    expect(needsElfMode(null, false)).toBe('none')
+    expect(needsElfMode('elf')).toBe('none')
+    expect(needsElfMode(null)).toBe('none')
+  })
+  it('never offers a button', () => {
+    for (const role of ['letters', 'elf', 'santa', 'board', null] as const) expect(needsElfMode(role)).not.toBe('button')
   })
 })

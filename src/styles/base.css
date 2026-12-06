@@ -205,8 +205,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; touch-action:
 .sw-needs b { font: 400 clamp(18px, 4.9vw, 22px)/1.05 var(--disp); flex: 1; }
 .sw-needs .sw-disc { background: var(--red); width: 44px; height: 44px; box-shadow: none; }
 .sw-needs .sw-btn { flex: none; font-size: 19px; padding: 6px 18px 8px; }
-.sw-needs.tv { position: absolute; left: 50%; bottom: 3.2vh; z-index: 20; margin: 0; transform: translateX(-50%) rotate(-.8deg); padding: 14px 26px 14px 16px; gap: 16px; }
-.sw-needs.tv:has(.sw-btn) { padding-right: 16px; }
+.sw-needs.tv { position: absolute; left: 50%; bottom: 3.2vh; z-index: 20; margin: 0; transform: translateX(-50%) rotate(-.8deg); padding: 14px 26px 14px 16px; }
 .sw-needs.tv b { font-size: 30px; white-space: nowrap; }
 
 /* ---------- Role picker ---------- */
