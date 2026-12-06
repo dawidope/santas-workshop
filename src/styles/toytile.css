@@ -18,6 +18,12 @@ button.sw-toy:active:not(:disabled) { transform: translate(2px, 3px) scale(.985)
 .sw-toy.lg b { font-size: 20px; }
 .sw-toy.lg .sw-stampdot { width: 48px; height: 48px; }
 
+/* The wish a surprise stands in for: small in the corner, struck through with one stroke of red. */
+.sw-toy .was { position: absolute; left: 8px; top: 8px; display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: var(--paper); transform: rotate(-6deg); }
+.sw-toy .was > svg { opacity: .6; }
+.sw-toy .was::after { content: ''; position: absolute; left: -3px; right: -3px; top: calc(50% - 2.5px); height: 5px; border-radius: 3px; background: var(--red); transform: rotate(-38deg); }
+.sw-toy:not(.lg) .was { width: 46px; height: 46px; left: 5px; top: 5px; }
+
 .sw-toy { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 
 /* Hold to hear the name: a ring closes round the tile for as long as the hold takes. Its own layer, moved with

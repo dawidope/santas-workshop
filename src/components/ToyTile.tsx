@@ -23,12 +23,14 @@ interface Props {
   size?: 'md' | 'lg'
   /** A short line under the name, e.g. the packing state on the elf's tablet. */
   children?: ReactNode
+  /** The wish this tile stands in for (a surprise): drawn small and crossed out in a corner. `label` says so in words. */
+  was?: { toy: ToyId; label: string }
 }
 
 export const HOLD_MS = 500
 
 /** One toy on a card: picture, name and an optional round stamp in the corner. */
-export default function ToyTile({ toy, label, selected, stamp, stampInk = 'pink', onPress, onHold, disabled, size = 'md', children }: Props) {
+export default function ToyTile({ toy, label, selected, stamp, stampInk = 'pink', onPress, onHold, disabled, size = 'md', children, was }: Props) {
   const lg = size === 'lg'
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const forget = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -75,6 +77,12 @@ export default function ToyTile({ toy, label, selected, stamp, stampInk = 'pink'
       <Toy id={toy} size={lg ? 112 : 84} />
       <b>{label}</b>
       {children != null && <span className="note">{children}</span>}
+      {was && (
+        <span className="was">
+          <Toy id={was.toy} size={lg ? 50 : 40} />
+          <span className="sw-vh">{was.label}</span>
+        </span>
+      )}
       {stamp === 'check' && (
         <i className={stampInk === 'green' ? 'sw-stampdot green' : 'sw-stampdot'}>
           <Icon name="check" size={lg ? 22 : 19} />

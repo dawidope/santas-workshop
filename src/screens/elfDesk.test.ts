@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { base, kidLetter } from '../../shared/testkit.ts'
 import type { Letter, LetterStatus, Workshop } from '../../shared/types.ts'
-import { desk, emptyDeskLine } from './elfDesk.ts'
+import { desk, deskHeadline, emptyDeskLine, takeoffLook } from './elfDesk.ts'
 
 function familyLetter(w: Workshop, status: LetterStatus, overrides: Partial<Letter> = {}): Workshop {
   w.seq += 1
@@ -51,5 +51,43 @@ describe('emptyDeskLine', () => {
   it('says nothing while another elf is packing: there is a letter, it is just taken', () => {
     expect(emptyDeskLine('off', 1)).toBeNull()
     expect(emptyDeskLine('many', 2)).toBeNull()
+  })
+})
+
+describe('takeoffLook', () => {
+  it('is not full until every slot has a gift, and says how many are left', () => {
+    expect(takeoffLook(1, 4)).toEqual({ full: false, left: 3 })
+    expect(takeoffLook(0, 3)).toEqual({ full: false, left: 3 })
+    expect(takeoffLook(2, 3)).toEqual({ full: false, left: 1 })
+  })
+
+  it('is full at the sleigh size, whatever the size', () => {
+    expect(takeoffLook(4, 4)).toEqual({ full: true, left: 0 })
+    expect(takeoffLook(3, 3)).toEqual({ full: true, left: 0 })
+  })
+
+  it('never counts below zero when the sleigh was made smaller after loading', () => {
+    expect(takeoffLook(5, 4)).toEqual({ full: true, left: 0 })
+  })
+})
+
+describe('deskHeadline', () => {
+  const quiet = { sleighFull: false, flying: false, hasNext: false, worldLetters: 'few' as const, heldByOthers: 0 }
+
+  it("calls for the takeoff when the sleigh is full, whatever is on the desk", () => {
+    expect(deskHeadline({ ...quiet, sleighFull: true })).toBe('sleighFull')
+    expect(deskHeadline({ ...quiet, sleighFull: true, hasNext: true })).toBe('sleighFull')
+    expect(deskHeadline({ ...quiet, sleighFull: true, heldByOthers: 1 })).toBe('sleighFull')
+  })
+
+  it('does not call while a flight is in the air: the button cannot be pressed then', () => {
+    expect(deskHeadline({ ...quiet, sleighFull: true, flying: true, hasNext: true })).toBe('arrived')
+  })
+
+  it('otherwise says what the desk said before', () => {
+    expect(deskHeadline({ ...quiet, hasNext: true })).toBe('arrived')
+    expect(deskHeadline(quiet)).toBe('worldComing')
+    expect(deskHeadline({ ...quiet, worldLetters: 'off' })).toBe('askLetter')
+    expect(deskHeadline({ ...quiet, heldByOthers: 1 })).toBeNull()
   })
 })
