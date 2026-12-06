@@ -10,7 +10,7 @@ export const en = {
   'start.failed': 'The workshop could not open. Try again!',
   'start.retry': 'Try again',
   'start.back': 'Back to {code}',
-  'start.privacy': 'Names and letters stay on the screens in your workshop. The world sees only your country and how many gifts were packed, and you can switch that off in the settings.',
+  'start.privacy': "Names and letters stay on the screens in your workshop. The world map shows only your country and that you're open, and you can switch that off in the settings. Packed gifts always add to the worldwide total, with no names.",
   'start.joinBack': 'Not now',
   // offered on the start page; each language names itself
   'start.langPl': 'Polski?',

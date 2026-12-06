@@ -22,7 +22,7 @@ const words: Record<Key, string> & Forms = {
   'start.failed': 'Warsztat się nie otworzył. Spróbuj jeszcze raz!',
   'start.retry': 'Spróbuj jeszcze raz',
   'start.back': 'Wróć do warsztatu {code}',
-  'start.privacy': 'Imiona i listy zostają na ekranach Twojego warsztatu. Świat widzi tylko Twój kraj i liczbę spakowanych prezentów, a w ustawieniach możesz to wyłączyć.',
+  'start.privacy': 'Imiona i listy zostają na ekranach Twojego warsztatu. Mapa świata pokazuje tylko Twój kraj i to, że warsztat jest otwarty, a w ustawieniach możesz to wyłączyć. Spakowane prezenty zawsze wliczają się do światowej sumy, bez imion.',
   'start.joinBack': 'Nie teraz',
   'start.langPl': 'Polski?',
   'start.langEn': 'English',
