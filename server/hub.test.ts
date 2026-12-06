@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Command, ServerMsg } from '../shared/protocol.ts'
 import {
-  COUNTDOWN_MS, DEMO_TTL_MS, DROP_EMPTY_MS, FLIGHT_TAIL_MS, HELLO_TIMEOUT_MS, MAX_DEVICES, MAX_MSG_BYTES,
+  COUNTDOWN_MS, DEMO_TTL_MS, DROP_EMPTY_MS, FLIGHT_TAIL_MS, HELLO_TIMEOUT_MS, LIVE_EVERY_MS, MAX_DEVICES, MAX_MSG_BYTES,
   PERSIST_DEBOUNCE_MS, PERSIST_MAX_WAIT_MS, PERSIST_RETRY_MS, PILOT_GRACE_MS, PILOT_IDLE_MS, PILOT_START_IDLE_MS,
-  SANTA_LEG_MAX_MS, STEER_PER_SEC, WORLD_EVERY_MS,
+  SANTA_LEG_MAX_MS, SANTA_TAIL_MS, STEER_PER_SEC, WORLD_EVERY_MS,
 } from '../shared/rules.ts'
 import { base, kidLetter } from '../shared/testkit.ts'
 import type { Role, Workshop } from '../shared/types.ts'
@@ -1015,7 +1015,7 @@ describe('Hub: santa steering', () => {
     pilot.cmd('g1', { type: 'dropGift', index: 0 })
     pilot.cmd('g2', { type: 'dropGift', index: 1 })
     await settle()
-    vi.advanceTimersByTime(FLIGHT_TAIL_MS)
+    vi.advanceTimersByTime(SANTA_TAIL_MS)
     hub.tick()
     expect(board.last('fx').fx[0]).toEqual({ kind: 'landed' })
     expect(board.last('state').workshop.flight).toBeNull()
@@ -1026,5 +1026,87 @@ describe('Hub: santa steering', () => {
     await vi.advanceTimersByTimeAsync(COUNTDOWN_MS)
     const tv = await join('d5', 'board')
     expect(tv.sent.map((m) => m.t)).toEqual(['state', 'world'])
+  })
+})
+
+describe('Hub: take the reins back', () => {
+  it('a santa retakes an auto flight through the hub; a screen joining after it gets no steer from before', async () => {
+    const { pilot, board } = await santaFlight()
+    pilot.steer(400, 300)
+    await settle()
+    // The pilot leaves the sleigh alone: the autopilot has it.
+    vi.advanceTimersByTime(PILOT_IDLE_MS + 1)
+    hub.tick()
+    expect(board.last('state').workshop.flight).toMatchObject({ mode: 'auto', pilot: null })
+    vi.advanceTimersByTime(500)
+    pilot.cmd('r1', { type: 'takeControl' })
+    await settle()
+    expect(pilot.last('ack')).toEqual({ t: 'ack', cmdId: 'r1' })
+    const now = T0 + COUNTDOWN_MS + PILOT_IDLE_MS + 501
+    expect(board.last('state').workshop.flight).toMatchObject({ mode: 'santa', pilot: 'd3', reached: 0, movedAt: now })
+    // The finger of the first stint is not where the sleigh is now.
+    const tv = await join('d5', 'board')
+    expect(tv.of('steer')).toEqual([])
+    // The retake counts as activity: the autopilot waits a full minute again.
+    vi.advanceTimersByTime(PILOT_IDLE_MS)
+    hub.tick()
+    expect(board.last('state').workshop.flight).toMatchObject({ mode: 'santa', pilot: 'd3' })
+    vi.advanceTimersByTime(1)
+    hub.tick()
+    expect(board.last('state').workshop.flight).toMatchObject({ mode: 'auto' })
+  })
+})
+
+describe('Hub: live numbers for the demo page', () => {
+  it('sends a demo room `live` after every commit, to every socket: open sockets, messages sent so far, uptime', async () => {
+    await stored((w) => { w.demo = true })
+    const phone = await join('d2', 'letters')
+    // The state, then `live`, which counts itself.
+    expect(phone.sent).toEqual([phone.sent[0], { t: 'live', sockets: 1, sent: 2, upMs: 0 }])
+    vi.advanceTimersByTime(1500)
+    const tv = await join('d4', 'board')
+    // A state to each of the two (4 so far), then `live` to each (6); the TV's world comes after.
+    expect(tv.sent.map((m) => m.t)).toEqual(['state', 'live', 'world'])
+    expect(tv.last('live')).toEqual({ t: 'live', sockets: 2, sent: 6, upMs: 1500 })
+    expect(phone.last('live')).toEqual(tv.last('live'))
+    const p0 = phone.mark()
+    phone.cmd('c1', letter())
+    await settle()
+    expect(phone.since(p0).map((m) => m.t)).toEqual(['ack', 'state', 'fx', 'live'])
+    // world 7, ack 8, two states 10, two fx 12, two lives 14.
+    expect(phone.last('live')).toEqual({ t: 'live', sockets: 2, sent: 14, upMs: 1500 })
+    // A socket that hangs up is no longer counted.
+    tv.hangUp()
+    await settle()
+    expect(phone.last('live')).toMatchObject({ sockets: 1, sent: 16 })
+  })
+
+  it('sends a demo room `live` on the tick once LIVE_EVERY_MS has passed without one', async () => {
+    await stored((w) => { w.demo = true })
+    const phone = await join('d2', 'letters')
+    expect(phone.of('live')).toHaveLength(1)
+    vi.advanceTimersByTime(LIVE_EVERY_MS - 1)
+    hub.tick()
+    expect(phone.of('live')).toHaveLength(1)
+    vi.advanceTimersByTime(1)
+    hub.tick()
+    expect(phone.of('live')).toHaveLength(2)
+    expect(phone.last('live')).toEqual({ t: 'live', sockets: 1, sent: 3, upMs: LIVE_EVERY_MS })
+    // And again with the hub's own timer.
+    hub.start()
+    await vi.advanceTimersByTimeAsync(LIVE_EVERY_MS)
+    expect(phone.of('live')).toHaveLength(3)
+    expect(phone.last('live')).toMatchObject({ sent: 4, upMs: 2 * LIVE_EVERY_MS })
+  })
+
+  it('never sends `live` to a family room', async () => {
+    await stored()
+    const phone = await join('d2', 'letters')
+    const tv = await join('d4', 'board')
+    phone.cmd('c1', letter())
+    await settle()
+    hub.start()
+    await vi.advanceTimersByTimeAsync(3 * LIVE_EVERY_MS)
+    expect([...phone.sent, ...tv.sent].filter((m) => m.t === 'live')).toEqual([])
   })
 })

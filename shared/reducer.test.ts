@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { botTick } from './bots.ts'
+import { KIDS } from './kids.ts'
 import { choosePilot } from './pilot.ts'
 import { activeElf, applyCommand, prune, connectDevice, createWorkshop, disconnectDevice, queueCount, sleighCount } from './reducer.ts'
+import { FLIGHT_STOP_MS, FLIGHT_TAIL_MS, SANTA_LEG_MAX_MS, SANTA_TAIL_MS, flightMs } from './rules.ts'
 import { base, kidLetter, ok, why } from './testkit.ts'
 import type { Command } from './protocol.ts'
 import type { Workshop } from './types.ts'
@@ -35,6 +37,26 @@ describe('reducer', () => {
     expect([w.round, w.version, w.seq, w.letters, w.flight]).toEqual([1, 0, 0, [], null])
     expect(createWorkshop({ code: 'STAR-23', demo: true, country: null, homeSpot: null, now: 0 }).settings).toMatchObject({ worldLetters: 'many', sleighSize: 3 })
     expect(createWorkshop({ code: 'STAR-23', demo: true, country: null, homeSpot: null, now: 0 }).people).toEqual([{ id: 'p_demoyou', name: 'You', avatar: 'penguin' }])
+  })
+
+  it('a demo workshop starts with one packed parcel from a world kid in the sleigh; a family one starts empty', () => {
+    const now = 1_765_000_123_456
+    const w = createWorkshop({ code: 'STAR-23', demo: true, country: null, homeSpot: null, now })
+    const kid = KIDS[Math.floor(now / 1000) % KIDS.length]
+    expect(w.letters).toEqual([{
+      id: 'L1', from: { kind: 'kid', kidId: kid.id },
+      items: [{ toy: 'teddy', packed: true, surprise: false }, { toy: 'train', packed: true, surprise: false }],
+      status: 'in_sleigh', elfDeviceId: null, createdAt: now, round: 1, reindeer: 2, thanks: null,
+    }])
+    expect([w.seq, sleighCount(w), queueCount(w), w.round, w.flight]).toEqual([1, 1, 0, 1, null])
+    // The kid changes with the second the demo opens, so two demos rarely fly to the same country first.
+    const next = createWorkshop({ code: 'STAR-24', demo: true, country: null, homeSpot: null, now: now + 1000 })
+    expect(next.letters[0].from).toEqual({ kind: 'kid', kidId: KIDS[(Math.floor(now / 1000) + 1) % KIDS.length].id })
+    // Its first flight goes through that kid's country.
+    const flown = ok(applyCommand(santa(w, 'd3'), 'd3', { type: 'takeOff' }, now)).workshop
+    expect(flown.flight!.stops).toEqual([kid.country])
+    const family = createWorkshop({ code: 'PINE-42', demo: false, country: 'PL', homeSpot: null, now })
+    expect([family.letters, family.seq, sleighCount(family)]).toEqual([[], 0, 0])
   })
 
   it('connectDevice keeps the earlier role when hello has none, and rejects a 13th device while all 12 are online', () => {
@@ -204,17 +226,29 @@ describe('reducer', () => {
     expect(why(run(unopened, 'd1', { type: 'togglePacked', letterId: 'L1', index: 0 }))).toBe('invalid')
   })
 
-  it('useSurprise packs the item as a surprise and counts toward ready', () => {
+  it('useSurprise swaps the toy for a surprise that still waits to be packed; a second one swaps it back', () => {
     let w = send(base(), ['car', 'ball'])
     w = ok(run(w, 'd1', { type: 'openLetter', letterId: 'L1' })).workshop
     w = ok(run(w, 'd1', { type: 'togglePacked', letterId: 'L1', index: 0 })).workshop
     const r = ok(run(w, 'd1', { type: 'useSurprise', letterId: 'L1', index: 1 }))
-    expect(r.workshop.letters[0].items[1]).toMatchObject({ packed: true, surprise: true })
-    expect(r.workshop.letters[0].status).toBe('ready')
-    expect(r.fx).toEqual([{ kind: 'packed', letterId: 'L1' }])
-    const back = ok(run(r.workshop, 'd1', { type: 'togglePacked', letterId: 'L1', index: 1 })).workshop
-    expect(back.letters[0].items[1]).toMatchObject({ packed: false, surprise: false })
-    expect(back.letters[0].status).toBe('packing')
+    expect(r.workshop.letters[0].items[1]).toEqual({ toy: 'ball', packed: false, surprise: true })
+    expect(r.workshop.letters[0].status).toBe('packing')
+    expect(r.fx).toEqual([])
+    // Packing the surprise counts toward ready and keeps it a surprise, both ways.
+    const packed = ok(run(r.workshop, 'd1', { type: 'togglePacked', letterId: 'L1', index: 1 }))
+    expect(packed.workshop.letters[0].items[1]).toEqual({ toy: 'ball', packed: true, surprise: true })
+    expect(packed.workshop.letters[0].status).toBe('ready')
+    expect(packed.fx).toEqual([{ kind: 'packed', letterId: 'L1' }])
+    const unpacked = ok(run(packed.workshop, 'd1', { type: 'togglePacked', letterId: 'L1', index: 1 })).workshop
+    expect(unpacked.letters[0].items[1]).toEqual({ toy: 'ball', packed: false, surprise: true })
+    expect(unpacked.letters[0].status).toBe('packing')
+    // The undo: the wish comes back, unpacked, from a waiting or a packed surprise alike.
+    for (const from of [r.workshop, packed.workshop]) {
+      const undone = ok(run(from, 'd1', { type: 'useSurprise', letterId: 'L1', index: 1 }))
+      expect(undone.workshop.letters[0].items[1]).toEqual({ toy: 'ball', packed: false, surprise: false })
+      expect(undone.workshop.letters[0].status).toBe('packing')
+      expect(undone.fx).toEqual([])
+    }
     expect(why(run(w, 'd2', { type: 'useSurprise', letterId: 'L1', index: 1 }))).toBe('held')
     expect(why(run(w, 'd1', { type: 'useSurprise', letterId: 'L1', index: 9 }))).toBe('invalid')
   })
@@ -247,7 +281,7 @@ describe('reducer', () => {
     kidLetter(w, 'mateo', 'in_sleigh')
     kidLetter(w, 'lukas', 'written')
     const r = ok(applyCommand(w, 'd1', { type: 'takeOff' }, 5000))
-    expect(r.workshop.flight).toEqual({ round: 1, startsAt: 8000, endsAt: 8000 + 3 * 3000 + 2000, stops: ['MX', 'JP', 'home'], mode: 'auto' })
+    expect(r.workshop.flight).toEqual({ round: 1, startsAt: 8000, endsAt: 8000 + 3 * 3000 + 2000, stops: ['MX', 'JP', 'home'], mode: 'auto', by: 'd1' })
     expect(r.workshop.round).toBe(2)
     expect(r.workshop.letters.filter((l) => l.status === 'flown').map((l) => l.round)).toEqual([1, 1, 1, 1])
     expect(r.workshop.letters[4]).toMatchObject({ status: 'written', round: null })
@@ -262,7 +296,7 @@ describe('reducer', () => {
   it('takeOff with only letters from unknown kids still flies, to one stop: home', () => {
     const w = kidLetter(kidLetter(base(), 'nobody', 'in_sleigh'), 'ghost', 'in_sleigh')
     const r = ok(applyCommand(w, 'd1', { type: 'takeOff' }, 5000))
-    expect(r.workshop.flight).toEqual({ round: 1, startsAt: 8000, endsAt: 8000 + 3000 + 2000, stops: ['home'], mode: 'auto' })
+    expect(r.workshop.flight).toEqual({ round: 1, startsAt: 8000, endsAt: 8000 + 3000 + 2000, stops: ['home'], mode: 'auto', by: 'd1' })
   })
 
   it('takeOff during a flight is rejected with flying, and an empty sleigh with empty', () => {
@@ -275,12 +309,12 @@ describe('reducer', () => {
   it('takeOff makes a santa flight when a santa device is online, auto otherwise', () => {
     const w = kidLetter(kidLetter(base(), 'mateo', 'in_sleigh'), 'yuki', 'in_sleigh')
     const takeOff = (ww: Workshop) => ok(applyCommand(ww, 'd1', { type: 'takeOff' }, 5000))
-    expect(takeOff(w).workshop.flight).toEqual({ round: 1, startsAt: 8000, endsAt: 8000 + 2 * 3000 + 2000, stops: ['MX', 'JP'], mode: 'auto' })
+    expect(takeOff(w).workshop.flight).toEqual({ round: 1, startsAt: 8000, endsAt: 8000 + 2 * 3000 + 2000, stops: ['MX', 'JP'], mode: 'auto', by: 'd1' })
     expect(takeOff(santa(structuredClone(w), 'd3', 0, false)).workshop.flight!.mode).toBe('auto')
     const r = takeOff(santa(structuredClone(w), 'd3'))
     expect(r.workshop.flight).toEqual({
       round: 1, startsAt: 8000, endsAt: 8000 + 2 * 90_000 + 2000, stops: ['MX', 'JP'],
-      mode: 'santa', pilot: 'd3', reached: 0, movedAt: 8000,
+      mode: 'santa', pilot: 'd3', reached: 0, movedAt: 8000, by: 'd1',
     })
     expect(r.workshop.letters.map((l) => l.status)).toEqual(['flown', 'flown'])
     expect(r.fx).toEqual([{ kind: 'takeoff' }])
@@ -324,15 +358,86 @@ describe('reducer', () => {
     expect(why(drop(w, 5, 10_000, 'd4'))).toBe('held')
   })
 
-  it('the last drop sets endsAt to now + FLIGHT_TAIL_MS', () => {
+  it('the last drop sets endsAt to now + SANTA_TAIL_MS: the longer landing at home', () => {
+    expect(SANTA_TAIL_MS).toBe(4500)
     const w = ok(drop(santaFlight(), 0, 10_000)).workshop
     const r = ok(drop(w, 1, 15_000))
-    expect(r.workshop.flight).toMatchObject({ mode: 'santa', reached: 2, movedAt: 15_000, endsAt: 17_000 })
+    expect(r.workshop.flight).toMatchObject({ mode: 'santa', reached: 2, movedAt: 15_000, endsAt: 19_500 })
     expect(r.fx).toEqual([{ kind: 'dropped', stop: 'JP' }])
-    expect(ok(botTick(r.workshop, 16_999, () => 0)!).workshop.flight).not.toBeNull()
-    const landed = ok(botTick(r.workshop, 17_000, () => 0)!)
+    expect(ok(botTick(r.workshop, 19_499, () => 0)!).workshop.flight).not.toBeNull()
+    const landed = ok(botTick(r.workshop, 19_500, () => 0)!)
     expect(landed.workshop.flight).toBeNull()
     expect(landed.fx).toContainEqual({ kind: 'landed' })
+  })
+
+  it('takeOff records the device that pressed it, for every new flight', () => {
+    expect(santaFlight().flight!.by).toBe('d3')
+    const w = kidLetter(base(), 'mateo', 'in_sleigh')
+    expect(ok(run(w, 'd1', { type: 'takeOff' })).workshop.flight!.by).toBe('d1')
+    expect(ok(run(santa(w, 'd3'), 'd1', { type: 'takeOff' })).workshop.flight).toMatchObject({ mode: 'santa', pilot: 'd3', by: 'd1' })
+  })
+
+  // An auto flight to MX, JP and DE: the elf d1 takes off at 5000 with no santa online; it starts at 8000.
+  const autoFlight = (withSanta = true) => {
+    const w = base()
+    for (const kid of ['mateo', 'yuki', 'lukas']) kidLetter(w, kid, 'in_sleigh')
+    const flown = ok(applyCommand(w, 'd1', { type: 'takeOff' }, 5000)).workshop
+    return withSanta ? santa(flown, 'd3') : flown
+  }
+  const retake = (w: Workshop, now: number, by = 'd3') => applyCommand(w, by, { type: 'takeControl' }, now)
+
+  it('takeControl gives an auto flight to the santa, from the stops the auto flight has passed', () => {
+    const w = autoFlight()
+    expect(w.flight).toMatchObject({ mode: 'auto', startsAt: 8000, endsAt: 8000 + flightMs(3) })
+    const now = 8000 + FLIGHT_STOP_MS + 200
+    const r = ok(retake(w, now))
+    expect(r.workshop.flight).toEqual({
+      round: 1, stops: ['MX', 'JP', 'DE'], by: 'd1', startsAt: 8000,
+      mode: 'santa', pilot: 'd3', reached: 1, movedAt: now, endsAt: now + 2 * SANTA_LEG_MAX_MS + FLIGHT_TAIL_MS,
+    })
+    expect(r.fx).toEqual([])
+    expect(r.workshop.version).toBe(w.version + 1)
+    expect(r.workshop.updatedAt).toBe(now)
+    // At the very start nothing is passed yet: the whole flight is the santa's.
+    expect(ok(retake(w, 8000)).workshop.flight).toMatchObject({ reached: 0, movedAt: 8000, endsAt: 8000 + 3 * SANTA_LEG_MAX_MS + FLIGHT_TAIL_MS })
+    // The pilot can drop the next gift at once.
+    const next = ok(drop(r.workshop, 1, now + 100)).workshop
+    expect(next.flight).toMatchObject({ reached: 2, movedAt: now + 100 })
+  })
+
+  it('takeControl is invalid in the countdown, past the last stop, in the tail, after the landing, or when the santa already steers (Review Focus 1)', () => {
+    const w = autoFlight()
+    expect(why(retake(w, 7999))).toBe('invalid')
+    // The auto flight drops the last gift halfway through the last stop: from then on it is flying home.
+    expect(ok(retake(w, 8000 + 2.5 * FLIGHT_STOP_MS - 1)).workshop.flight).toMatchObject({ reached: 2 })
+    expect(why(retake(w, 8000 + 2.5 * FLIGHT_STOP_MS))).toBe('invalid')
+    expect(why(retake(w, 8000 + 3 * FLIGHT_STOP_MS + 500))).toBe('invalid')
+    expect(why(retake(w, w.flight!.endsAt))).toBe('invalid')
+    expect(why(retake(santa(base(), 'd3'), 8000))).toBe('invalid')
+    // A santa flight is already steered: a second press, or one that comes just before the autopilot's, changes nothing.
+    const taken = ok(retake(w, 9000)).workshop
+    expect(why(retake(taken, 9100))).toBe('invalid')
+    expect(why(retake(santaFlight(), 9000))).toBe('invalid')
+    // Never a santa flight past its stops or with its fuse in the past.
+    for (let now = 8000; now < w.flight!.endsAt; now += 250) {
+      const r = retake(w, now)
+      if (!r.ok) continue
+      expect(r.workshop.flight!.reached!).toBeLessThan(3)
+      expect(r.workshop.flight!.endsAt).toBeGreaterThan(now)
+    }
+  })
+
+  it('takeControl is held for a device that may not fly', () => {
+    const w = autoFlight()
+    // With a santa online, neither the elf who pressed nor the letters phone.
+    expect(why(retake(w, 9000, 'd1'))).toBe('held')
+    expect(why(retake(w, 9000, 'd2'))).toBe('held')
+    // An offline santa.
+    expect(why(retake(disconnectDevice(w, 'd3', 8500), 9000))).toBe('held')
+    // With no santa online, the elf who pressed Take off flies it.
+    const alone = autoFlight(false)
+    expect(ok(retake(alone, 9000, 'd1')).workshop.flight).toMatchObject({ mode: 'santa', pilot: 'd1', reached: 0 })
+    expect(why(retake(alone, 9000, 'd2'))).toBe('held')
   })
 
   it('a stored flight without mode behaves as auto', () => {

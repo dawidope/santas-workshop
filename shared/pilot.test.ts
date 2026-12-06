@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { autopilot, flightMode } from './pilot.ts'
+import { autopilot, canTakeControl, flightMode, handoverAt, stopsPassed } from './pilot.ts'
 import { applyCommand, connectDevice, disconnectDevice } from './reducer.ts'
-import { FLIGHT_STOP_MS, FLIGHT_TAIL_MS, flightMs } from './rules.ts'
+import { AUTO_DROP_SHARE, FLIGHT_STOP_MS, FLIGHT_TAIL_MS, PILOT_IDLE_MS, PILOT_START_IDLE_MS, flightMs } from './rules.ts'
 import { base, kidLetter, ok } from './testkit.ts'
-import type { Workshop } from './types.ts'
+import type { Flight, Workshop } from './types.ts'
 
 const T = 8000 // when the flight starts
 // Santa d3 takes off at 5000 to MX, JP and DE: the flight starts at T.
@@ -42,11 +42,32 @@ describe('autopilot', () => {
     expect(flightAfter(gone, T + 1000, T + 900).mode).toBe('auto')
   })
 
-  it('hands over at once when the pilot leaves the santa role', () => {
+  it('hands over at once when the pilot leaves the santa role for a screen with no cockpit', () => {
     const w = flying()
     expect(autopilot(w, T + 1000, T + 900)).toBeNull()
-    const elf = ok(applyCommand(w, 'd3', { type: 'setRole', role: 'elf' }, T + 1000)).workshop
+    const kid = ok(applyCommand(w, 'd3', { type: 'setRole', role: 'letters' }, T + 1000)).workshop
+    expect(flightAfter(kid, T + 1000, T + 900)).toMatchObject({ mode: 'auto', pilot: null, startsAt: T + 1000 })
+    // A santa made the pilot by the elf's Take off has no sleigh of its own on the elf's screen.
+    const byElf = base()
+    byElf.devices.push({ id: 'd3', role: 'santa', personId: null, online: true, lastSeen: 0 })
+    kidLetter(byElf, 'mateo', 'in_sleigh')
+    const flown = ok(applyCommand(byElf, 'd1', { type: 'takeOff' }, 5000)).workshop
+    expect(flown.flight).toMatchObject({ mode: 'santa', pilot: 'd3', by: 'd1' })
+    const elf = ok(applyCommand(flown, 'd3', { type: 'setRole', role: 'elf' }, T + 1000)).workshop
     expect(flightAfter(elf, T + 1000, T + 900)).toMatchObject({ mode: 'auto', pilot: null, startsAt: T + 1000 })
+  })
+
+  it('leaves the reins with the elf who pressed Take off and took them', () => {
+    // No santa: the elf d1 takes off, the flight goes on its own, and the elf takes the reins.
+    const w = ok(applyCommand(kidLetter(kidLetter(base(), 'mateo', 'in_sleigh'), 'yuki', 'in_sleigh'), 'd1', { type: 'takeOff' }, 5000)).workshop
+    const taken = ok(applyCommand(w, 'd1', { type: 'takeControl' }, T + 1000)).workshop
+    expect(taken.flight).toMatchObject({ mode: 'santa', pilot: 'd1', by: 'd1', reached: 0 })
+    expect(autopilot(taken, T + 2000, T + 1500)).toBeNull()
+    expect(autopilot(taken, T + 61_000, null)).toBeNull()
+    expect(flightAfter(taken, T + 61_001, null).mode).toBe('auto')
+    // Off to the letters screen, the elf has no cockpit any more.
+    const away = ok(applyCommand(taken, 'd1', { type: 'setRole', role: 'letters' }, T + 2000)).workshop
+    expect(flightAfter(away, T + 2000, T + 1500).mode).toBe('auto')
   })
 
   it('takes a steer from before the flight started for no steer at all', () => {
@@ -133,5 +154,149 @@ describe('autopilot', () => {
     const early = flying()
     early.devices = early.devices.filter((d) => d.id !== 'd3')
     expect(flightAfter(early, T - 2000, null)).toMatchObject({ mode: 'auto', startsAt: T, endsAt: T + flightMs(3) })
+  })
+})
+
+// An auto flight to MX, JP and DE starting at T: the elf d1 took off with no santa online.
+function autoFlying(): Workshop {
+  const w = base()
+  for (const kid of ['mateo', 'yuki', 'lukas']) kidLetter(w, kid, 'in_sleigh')
+  return ok(applyCommand(w, 'd1', { type: 'takeOff' }, 5000)).workshop
+}
+const withSanta = (w: Workshop, online = true): Workshop => {
+  const next = structuredClone(w)
+  next.devices.push({ id: 'd3', role: 'santa', personId: null, online, lastSeen: 0 })
+  return next
+}
+
+describe('stopsPassed', () => {
+  const f: Flight = { round: 1, startsAt: T, endsAt: T + flightMs(3), stops: ['MX', 'JP', 'DE'], mode: 'auto' }
+
+  it('counts a stop as passed from its middle, where the auto flight drops its gifts', () => {
+    expect(AUTO_DROP_SHARE).toBe(0.5)
+    expect(stopsPassed(f, T + 1499)).toBe(0)
+    expect(stopsPassed(f, T + 1500)).toBe(1)
+    expect(stopsPassed(f, T + 4500)).toBe(2)
+  })
+
+  it('agrees at every stop boundary, so a retake there does not jump (Review Focus 2)', () => {
+    for (let i = 0; i < f.stops.length; i++) {
+      const edge = T + (i + 0.5) * FLIGHT_STOP_MS
+      expect(stopsPassed(f, edge - 1)).toBe(i)
+      expect(stopsPassed(f, edge)).toBe(i + 1)
+    }
+  })
+
+  it('clamps to 0 before the start and to the number of stops after them', () => {
+    expect(stopsPassed(f, T - 3000)).toBe(0)
+    expect(stopsPassed(f, T + 3 * FLIGHT_STOP_MS)).toBe(3)
+    expect(stopsPassed(f, f.endsAt + 60_000)).toBe(3)
+  })
+})
+
+describe('handoverAt', () => {
+  it('is 20 s after the start for a pilot who has neither steered nor dropped', () => {
+    const f = flying().flight!
+    expect(handoverAt(f, null)).toBe(T + PILOT_START_IDLE_MS)
+    // A steer from before this flight started belongs to an earlier one.
+    expect(handoverAt(f, T - 1)).toBe(T + PILOT_START_IDLE_MS)
+    // Once steered, 60 s after the last steer.
+    expect(handoverAt(f, T + 1000)).toBe(T + 1000 + PILOT_IDLE_MS)
+  })
+
+  it('mid-flight is 60 s after the last steer or drop, whichever came later', () => {
+    const f = drop(flying(), 0, T + 10_000).flight!
+    expect(handoverAt(f, null)).toBe(T + 10_000 + PILOT_IDLE_MS)
+    expect(handoverAt(f, T + 9000)).toBe(T + 10_000 + PILOT_IDLE_MS)
+    expect(handoverAt(f, T + 30_000)).toBe(T + 30_000 + PILOT_IDLE_MS)
+  })
+
+  it('for a retaken flight (movedAt past startsAt) is 60 s after the retake, even at reached 0', () => {
+    const f: Flight = { ...flying().flight!, movedAt: T + 40_000 }
+    expect(handoverAt(f, null)).toBe(T + 40_000 + PILOT_IDLE_MS)
+    expect(handoverAt(f, T + 5000)).toBe(T + 40_000 + PILOT_IDLE_MS)
+  })
+
+  it('is when autopilot takes over: never at handoverAt, always 1 ms later', () => {
+    for (const [w, steer] of [[flying(), null], [flying(), T + 3000], [drop(flying(), 0, T + 10_000), T + 12_000]] as const) {
+      const at = handoverAt(w.flight!, steer)
+      expect(autopilot(w, at, steer)).toBeNull()
+      expect(flightAfter(w, at + 1, steer).mode).toBe('auto')
+    }
+  })
+})
+
+describe('canTakeControl', () => {
+  it('lets an online santa take an auto flight between its start and its last stop', () => {
+    const w = withSanta(autoFlying())
+    expect(w.flight).toMatchObject({ mode: 'auto', by: 'd1' })
+    expect(canTakeControl(w, 'd3', T)).toBe(true)
+    expect(canTakeControl(w, 'd3', T + 7499)).toBe(true)
+  })
+
+  it('refuses a santa flight, the countdown, the last half stop and the tail, and no flight at all', () => {
+    expect(canTakeControl(flying(), 'd3', T + 1000)).toBe(false)
+    const w = withSanta(autoFlying())
+    expect(canTakeControl(w, 'd3', T - 1)).toBe(false)
+    expect(canTakeControl(w, 'd3', T + 7500)).toBe(false)
+    expect(canTakeControl(w, 'd3', T + 3 * FLIGHT_STOP_MS + 1000)).toBe(false)
+    expect(canTakeControl(w, 'd3', w.flight!.endsAt)).toBe(false)
+    expect(canTakeControl(withSanta(base()), 'd3', T)).toBe(false)
+  })
+
+  it('lets the device that pressed Take off fly only while no santa is online', () => {
+    const alone = autoFlying()
+    expect(canTakeControl(alone, 'd1', T + 1000)).toBe(true)
+    // Nobody else: the letters phone did not press Take off.
+    expect(canTakeControl(alone, 'd2', T + 1000)).toBe(false)
+    expect(canTakeControl(withSanta(alone), 'd1', T + 1000)).toBe(false)
+    expect(canTakeControl(withSanta(alone), 'd2', T + 1000)).toBe(false)
+    // An offline santa neither flies nor stands in the elf's way.
+    expect(canTakeControl(withSanta(alone, false), 'd3', T + 1000)).toBe(false)
+    expect(canTakeControl(withSanta(alone, false), 'd1', T + 1000)).toBe(true)
+  })
+
+  it('refuses an unknown or offline device and an old flight with no presser', () => {
+    const w = autoFlying()
+    expect(canTakeControl(w, 'zz', T + 1000)).toBe(false)
+    const off = disconnectDevice(w, 'd1', T)
+    expect(canTakeControl(off, 'd1', T + 1000)).toBe(false)
+    const old = withSanta(base())
+    old.flight = { round: 1, startsAt: T, endsAt: T + flightMs(1), stops: ['MX'] }
+    expect(canTakeControl(old, 'd3', T + 1000)).toBe(true)
+    expect(canTakeControl(old, 'd1', T + 1000)).toBe(false)
+  })
+})
+
+describe('a retake (Review Focus 3)', () => {
+  it('retaken at reached 0, 40 s after startsAt, is not handed over again for 60 s', () => {
+    const w = flying()
+    w.flight = { ...w.flight!, movedAt: T + 40_000 }
+    expect(autopilot(w, T + 40_000, null)).toBeNull()
+    expect(autopilot(w, T + 40_000 + 59_000, null)).toBeNull()
+    expect(autopilot(w, T + 40_000 + PILOT_IDLE_MS, null)).toBeNull()
+    expect(flightAfter(w, T + 40_000 + PILOT_IDLE_MS + 1, null).mode).toBe('auto')
+  })
+
+  it('after the 20 s start rule handed it over: no start rule, no stale steer, the full 60 s', () => {
+    const w = flying()
+    const auto = ok(autopilot(w, T + 20_001, null)!).workshop
+    expect(auto.flight).toMatchObject({ mode: 'auto', startsAt: T + 20_001 })
+    const back = ok(applyCommand(auto, 'd3', { type: 'takeControl' }, T + 20_501)).workshop
+    expect(back.flight).toMatchObject({ mode: 'santa', pilot: 'd3', reached: 0, startsAt: T + 20_001, movedAt: T + 20_501 })
+    // 20 s after the new start, the start rule would have fired: it does not.
+    expect(autopilot(back, T + 40_002, null)).toBeNull()
+    expect(autopilot(back, T + 20_501 + PILOT_IDLE_MS, null)).toBeNull()
+    expect(flightAfter(back, T + 20_501 + PILOT_IDLE_MS + 1, null).mode).toBe('auto')
+  })
+
+  it('after a 60 s idle handover: the steer of the first stint does not shorten the second', () => {
+    const w = flying()
+    const auto = ok(autopilot(w, T + 5000 + PILOT_IDLE_MS + 1, T + 5000)!).workshop
+    const at = T + 70_000
+    const back = ok(applyCommand(auto, 'd3', { type: 'takeControl' }, at)).workshop
+    expect(back.flight!.reached).toBe(stopsPassed(auto.flight!, at))
+    expect(autopilot(back, at + PILOT_IDLE_MS, T + 5000)).toBeNull()
+    expect(flightAfter(back, at + PILOT_IDLE_MS + 1, T + 5000).mode).toBe('auto')
   })
 })

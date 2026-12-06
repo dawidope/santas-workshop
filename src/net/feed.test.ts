@@ -120,3 +120,21 @@ describe('steer feed', () => {
     expect(k.get()).toBeNull()
   })
 })
+
+describe('live feed', () => {
+  it('routes `live` to its handler, and a screen without one ignores it', () => {
+    const got: unknown[] = []
+    const on = workshopFeed({ state: () => {}, world: () => {}, fx: () => {}, error: () => {}, live: (m) => got.push(m) })
+    on({ t: 'live', sockets: 3, sent: 41, upMs: 90_000 })
+    expect(got).toEqual([{ sockets: 3, sent: 41, upMs: 90_000 }])
+    const f = feed()
+    expect(() => f.on({ t: 'live', sockets: 3, sent: 41, upMs: 90_000 })).not.toThrow()
+    expect([f.errors, f.states, f.fx]).toEqual([[], [], []])
+  })
+
+  it('ignores a message type it does not know, as older screens ignore `live`', () => {
+    const f = feed()
+    f.on({ t: 'someday', what: 1 } as unknown as ServerMsg)
+    expect([f.errors, f.states, f.fx]).toEqual([[], [], []])
+  })
+})

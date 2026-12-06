@@ -4,7 +4,7 @@ import type { ClientMsg, Command, Fx, ServerMsg } from '../shared/protocol.ts'
 import { applyCommand, connectDevice, disconnectDevice } from '../shared/reducer.ts'
 import type { Result } from '../shared/reducer.ts'
 import {
-  DROP_EMPTY_MS, HELLO_TIMEOUT_MS, MAX_MSG_BYTES, PERSIST_DEBOUNCE_MS, PERSIST_MAX_WAIT_MS, PERSIST_RETRY_MS,
+  DROP_EMPTY_MS, HELLO_TIMEOUT_MS, LIVE_EVERY_MS, MAX_MSG_BYTES, PERSIST_DEBOUNCE_MS, PERSIST_MAX_WAIT_MS, PERSIST_RETRY_MS,
   STEER_PER_SEC, WORLD_EVERY_MS,
 } from '../shared/rules.ts'
 import type { Role, Workshop } from '../shared/types.ts'
@@ -72,6 +72,10 @@ interface Room {
   // The flight's steering, kept only here: never in the state, never saved. Forgotten when the flight is over.
   lastSteer: Steer | null // the pilot's last steer, for a socket that joins mid-flight
   lastSteerAt: number | null // for the autopilot: when the pilot last steered (after a restart: the restart)
+  // For the demo page's plate (`live`, demo rooms only): messages sent to this room's sockets since it loaded, and
+  // when the last `live` went out.
+  sent: number
+  liveAt: number
 }
 
 const utf8 = new TextDecoder()
@@ -128,12 +132,14 @@ export class Hub {
   private tickTimer: ReturnType<typeof setInterval> | null = null
   private worldTimer: ReturnType<typeof setInterval> | null = null
   private closing: number | null = null
+  private bornAt: number // when this server instance started, for the uptime in `live`
 
   constructor(deps: HubDeps) {
     this.store = deps.store
     this.world = deps.world
     this.random = deps.random
     this.now = deps.now ?? (() => Date.now())
+    this.bornAt = this.now()
   }
 
   attach(code: string, socket: SocketLike): void {
@@ -178,6 +184,8 @@ export class Hub {
       // The autopilot first: a santa flight it takes over goes on as an auto flight, which botTick lands in time.
       this.step(room, 'autopilot', () => autopilot(room.w, now, room.lastSteerAt))
       this.step(room, 'botTick', () => botTick(room.w, now, this.random))
+      // A demo room's plate keeps counting up even while nothing changes.
+      if (room.w.demo && now - room.liveAt >= LIVE_EVERY_MS) this.sendLive(room)
     }
   }
 
@@ -284,7 +292,23 @@ export class Hub {
 
   private sendRaw(client: Client, data: string): void {
     if (client.closed) return
-    try { client.socket.send(data) } catch { /* socket gone */ }
+    try {
+      client.socket.send(data)
+      if (client.room) client.room.sent += 1
+    } catch { /* socket gone */ }
+  }
+
+  /**
+   * Demo rooms only: the server's own numbers to every socket of the room, for the demo page's plate. `sent` counts
+   * this message too, once per socket it goes to.
+   */
+  private sendLive(room: Room): void {
+    if (!room.w.demo) return
+    const now = this.now()
+    room.liveAt = now
+    const open = [...room.clients].filter((c) => !c.closed)
+    const msg = JSON.stringify({ t: 'live', sockets: open.length, sent: room.sent + open.length, upMs: now - this.bornAt } satisfies ServerMsg)
+    for (const c of open) this.sendRaw(c, msg)
   }
 
   // --- per-room work, one task at a time ---
@@ -424,6 +448,8 @@ export class Hub {
       // during the countdown is older than the start, so there the 20 s from the start still apply, as without one.
       lastSteer: null,
       lastSteerAt: f && flightMode(f) === 'santa' ? now : null,
+      sent: 0,
+      liveAt: now,
     }
     this.rooms.set(code, room)
     return room
@@ -434,6 +460,10 @@ export class Hub {
     if (workshop.flight?.round !== room.w.flight?.round) {
       room.lastSteer = null
       room.lastSteerAt = null
+    } else if ((workshop.flight?.pilot ?? null) !== (room.w.flight?.pilot ?? null)) {
+      // Another pilot, or none (the autopilot), or the reins taken back: the last finger is no longer where the sleigh
+      // is. Its time may stay: after a retake `handoverAt` counts from the retake (`movedAt`), never from older steers.
+      room.lastSteer = null
     }
     room.w = workshop
     const state = JSON.stringify({ t: 'state', now: this.now(), workshop } satisfies ServerMsg)
@@ -442,6 +472,7 @@ export class Hub {
       const msg = JSON.stringify({ t: 'fx', fx } satisfies ServerMsg)
       for (const c of room.clients) this.sendRaw(c, msg)
     }
+    this.sendLive(room)
     for (const f of fx) {
       if (f.kind === 'inSleigh') this.world.addPacked(1)
       else if (f.kind === 'takeoff') this.world.recordTakeoff({ country: workshop.country, showOnMap: workshop.settings.showOnMap })

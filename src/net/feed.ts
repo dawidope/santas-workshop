@@ -13,7 +13,12 @@ export interface FeedHandlers {
   fx(list: Fx[]): void
   error(note: ErrorNote | null): void
   steer?(s: Steer): void
+  /** Demo rooms only: the server's own numbers. */
+  live?(m: LiveNumbers): void
 }
+
+/** What a `live` message tells the demo page: the room's open sockets, the messages sent to it, the server's uptime. */
+export interface LiveNumbers { sockets: number; sent: number; upMs: number }
 
 export interface Steer { x: number; y: number; at: number }
 
@@ -56,7 +61,7 @@ export function steerKeeper() {
   }
 }
 
-/** Routes each server message to the part of the screen's state it changes. */
+/** Routes each server message to the part of the screen's state it changes. A type it does not know is ignored. */
 export function workshopFeed(h: FeedHandlers): (m: ServerMsg) => void {
   let key = 0
   return (m) => {
@@ -66,6 +71,7 @@ export function workshopFeed(h: FeedHandlers): (m: ServerMsg) => void {
     } else if (m.t === 'world') h.world(m.world)
     else if (m.t === 'fx') h.fx(m.fx)
     else if (m.t === 'steer') h.steer?.({ x: m.x, y: m.y, at: m.at })
+    else if (m.t === 'live') h.live?.({ sockets: m.sockets, sent: m.sent, upMs: m.upMs })
     else if (m.t === 'error') h.error({ reason: m.reason, cmdId: m.cmdId ?? null, key: ++key })
   }
 }

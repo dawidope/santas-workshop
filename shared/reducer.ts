@@ -1,12 +1,12 @@
 import { AVATARS, TOYS } from './catalog.ts'
 import { KIDS } from './kids.ts'
-import { choosePilot, flightMode } from './pilot.ts'
+import { canTakeControl, choosePilot, flightMode, retakable, stopsPassed } from './pilot.ts'
 import type { Command, ErrorReason, Fx } from './protocol.ts'
 import {
   COUNTDOWN_MS, FLIGHT_TAIL_MS, MAX_DEVICES, MAX_LETTERS_KEPT, MAX_OPEN_LETTERS, MAX_PEOPLE, MAX_TOYS, NAME_MAX,
-  SANTA_LEG_MAX_MS, SLEIGH_DEFAULT, SLEIGH_MAX, SLEIGH_MIN, flightMs,
+  SANTA_LEG_MAX_MS, SANTA_TAIL_MS, SLEIGH_DEFAULT, SLEIGH_MAX, SLEIGH_MIN, flightMs,
 } from './rules.ts'
-import type { Letter, Role, Stop, Workshop } from './types.ts'
+import type { Letter, Role, Stop, ToyId, Workshop } from './types.ts'
 
 export type Result = { ok: true; workshop: Workshop; fx: Fx[] } | { ok: false; reason: ErrorReason }
 
@@ -14,11 +14,13 @@ const ROLES: Role[] = ['letters', 'elf', 'santa', 'board']
 const WORLD_LETTERS = ['off', 'few', 'many']
 const LANGS = ['en', 'pl']
 const PERSON_ID = /^p_[a-z0-9]{6,16}$/
+/** The parcel a demo starts with: a kid's own pick would need chance, and a new demo is the same every time. */
+const DEMO_TOYS: ToyId[] = ['teddy', 'train']
 
 export function createWorkshop(init: {
   code: string; demo: boolean; country: string | null; homeSpot: { lat: number; lon: number } | null; now: number
 }): Workshop {
-  return {
+  const w: Workshop = {
     code: init.code, demo: init.demo, country: init.country, homeSpot: init.homeSpot,
     createdAt: init.now, updatedAt: init.now, version: 0, seq: 0,
     settings: init.demo
@@ -27,6 +29,28 @@ export function createWorkshop(init: {
     people: init.demo ? [{ id: 'p_demoyou', name: 'You', avatar: 'penguin' }] : [],
     devices: [], letters: [],
     round: 1, flight: null, nextKidAt: null, lastFamilyLetterAt: null, recentKids: [], packedTotal: 0,
+  }
+  if (init.demo) demoParcel(w, init.now)
+  return w
+}
+
+/**
+ * A demo's first flight always goes through a country: one world kid's parcel waits packed in the sleigh from the
+ * start. The kid goes with the second the demo opens. Mutates `w`.
+ */
+function demoParcel(w: Workshop, now: number): void {
+  const first = Math.floor(now / 1000)
+  for (let i = 0; i < KIDS.length; i++) {
+    const kid = KIDS[(((first + i) % KIDS.length) + KIDS.length) % KIDS.length]
+    if (kid.country === 'home') continue
+    w.seq += 1
+    w.letters.push({
+      id: 'L' + w.seq, from: { kind: 'kid', kidId: kid.id },
+      items: DEMO_TOYS.map((toy) => ({ toy, packed: true, surprise: false })),
+      status: 'in_sleigh', elfDeviceId: null, createdAt: now, round: 1, reindeer: 1 + (w.seq % 3), thanks: null,
+    })
+    w.recentKids = [kid.id]
+    return
   }
 }
 
@@ -184,12 +208,10 @@ export function applyCommand(w: Workshop, deviceId: string, cmd: Command, now: n
       const item = l.items[cmd.index]
       const wasPacked = item.packed
       if (cmd.type === 'useSurprise') {
-        item.surprise = true
-        item.packed = true
-      } else if (item.packed) {
+        // The swap waits to be packed like any toy; a second one takes it back to the wish.
+        item.surprise = !item.surprise
         item.packed = false
-        item.surprise = false
-      } else item.packed = true
+      } else item.packed = !item.packed
       if (item.packed && !wasPacked) fx.push({ kind: 'packed', letterId: l.id })
       l.status = l.items.every((i) => i.packed) ? 'ready' : 'packing'
       break
@@ -226,11 +248,12 @@ export function applyCommand(w: Workshop, deviceId: string, cmd: Command, now: n
       const startsAt = now + COUNTDOWN_MS
       // An online santa steers the sleigh; `endsAt` is then only a safety fuse. Without one it flies on its own.
       const pilot = choosePilot(next, deviceId)
+      // `by` remembers who pressed: with no santa online, that elf may take the reins later (`canTakeControl`).
       next.flight = pilot === null
-        ? { round: next.round, startsAt, endsAt: startsAt + flightMs(stops.length), stops, mode: 'auto' }
+        ? { round: next.round, startsAt, endsAt: startsAt + flightMs(stops.length), stops, mode: 'auto', by: deviceId }
         : {
             round: next.round, startsAt, endsAt: startsAt + stops.length * SANTA_LEG_MAX_MS + FLIGHT_TAIL_MS, stops,
-            mode: 'santa', pilot, reached: 0, movedAt: startsAt,
+            mode: 'santa', pilot, reached: 0, movedAt: startsAt, by: deviceId,
           }
       next.round += 1
       fx.push({ kind: 'takeoff' })
@@ -245,9 +268,23 @@ export function applyCommand(w: Workshop, deviceId: string, cmd: Command, now: n
       const stop = f.stops[reached]
       f.reached = reached + 1
       f.movedAt = now
-      // After the last stop the sleigh flies home like an auto flight's tail, and botTick lands it.
-      if (f.reached === f.stops.length) f.endsAt = now + FLIGHT_TAIL_MS
+      // After the last stop the sleigh flies home, and botTick lands it.
+      if (f.reached === f.stops.length) f.endsAt = now + SANTA_TAIL_MS
       fx.push({ kind: 'dropped', stop })
+      break
+    }
+    case 'takeControl': {
+      // Wrong mode or wrong moment (the countdown, the last half stop, the tail) is invalid; a wrong device is held.
+      const f = next.flight
+      if (!retakable(f, now)) return fail('invalid')
+      if (!canTakeControl(next, deviceId, now)) return fail('held')
+      // The santa goes on from where the auto flight is: the stops it has passed are dropped.
+      const reached = stopsPassed(f, now)
+      f.mode = 'santa'
+      f.pilot = deviceId
+      f.reached = reached
+      f.movedAt = now
+      f.endsAt = now + (f.stops.length - reached) * SANTA_LEG_MAX_MS + FLIGHT_TAIL_MS
       break
     }
     case 'deliver': {

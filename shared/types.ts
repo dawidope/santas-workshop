@@ -30,7 +30,8 @@ export interface Flight {
   round: number; startsAt: number; endsAt: number; stops: Stop[]
   mode?: 'auto' | 'santa'   // missing = 'auto' (stored by production deploy #1)
   pilot?: string | null     // the deviceId steering a 'santa' flight
-  reached?: number          // stops already dropped (0..stops.length)
+  reached?: number          // stops already dropped (0..stops.length); in 'auto' only as the santa left it
+  by?: string               // the device that pressed "Take off!" (missing on flights stored before it was kept)
   movedAt?: number          // server time of the last drop, or of the start
 }
 export interface Workshop {

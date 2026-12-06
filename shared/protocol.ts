@@ -14,6 +14,8 @@ export type Command =
   | { type: 'updateSettings'; patch: Partial<Settings> }
   | { type: 'newGame' }
   | { type: 'dropGift'; index: number }
+  /** Takes the reins of an auto flight back (see `canTakeControl` in pilot.ts). */
+  | { type: 'takeControl' }
 export type FxKind = 'newLetter' | 'packed' | 'inSleigh' | 'sleighFull' | 'takeoff' | 'landed' | 'delivered' | 'thanked' | 'dropped'
 export interface Fx { kind: FxKind; letterId?: string; stop?: Stop }
 export type ErrorReason = 'bad_message' | 'not_found' | 'invalid' | 'held' | 'sleigh_full' | 'empty' | 'flying' | 'count' | 'full' | 'rate'
@@ -31,5 +33,10 @@ export type ServerMsg =
   | { t: 'error'; cmdId?: string; reason: ErrorReason }
   /** The pilot's steer, relayed to the room's other sockets; `at` is server time. Not part of the state. */
   | { t: 'steer'; x: number; y: number; at: number }
+  /**
+   * Demo rooms only: the server's own numbers for the demo page. The room's open sockets, the messages the server has
+   * sent to the room since it loaded (this one included), and how long the server has been up. Older screens ignore it.
+   */
+  | { t: 'live'; sockets: number; sent: number; upMs: number }
 // Kody zamknięcia WebSocket: 4000 brak hello w 5 s, 4001 zastąpione nowszym połączeniem
 // tego samego urządzenia, 4004 nieznany lub wygasły warsztat, 1009 wiadomość > 4 KB, 1012 restart serwera.

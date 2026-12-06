@@ -15,6 +15,8 @@ export const MAX_OPEN_LETTERS = 20
 export const COUNTDOWN_MS = 3000
 export const FLIGHT_STOP_MS = 3000
 export const FLIGHT_TAIL_MS = 2000
+/** The auto flight drops a stop's gifts at this share of the stop: from there on the stop counts as passed. */
+export const AUTO_DROP_SHARE = 0.5
 
 // Santa's flight: the child in the santa role steers the sleigh
 /** A santa flight's safety fuse: `endsAt` allows this long per stop. */
@@ -35,6 +37,8 @@ export const HINT_RADIUS = 160
 export const HARD_HINT_AFTER_MS = 20_000
 /** After a drop, the next drop button waits this long. */
 export const DROP_COOLDOWN_MS = 1_500
+/** After the last drop the steered sleigh flies home this long: the "Home!" card, the landing and the "Ho ho ho!". */
+export const SANTA_TAIL_MS = 4500
 
 // Virtual kids
 export const KID_QUEUE_MAX = 2
@@ -57,6 +61,8 @@ export const PERSIST_MAX_WAIT_MS = 10_000
 export const PERSIST_RETRY_MS: readonly number[] = [2000, 5000, 10_000]
 export const DROP_EMPTY_MS = 60_000
 export const WORLD_EVERY_MS = 5000
+/** A demo room hears the server's own numbers (`live`) after every change, and at least this often. */
+export const LIVE_EVERY_MS = 5000
 export const HELLO_TIMEOUT_MS = 5000
 export const MAX_MSG_BYTES = 4096
 
