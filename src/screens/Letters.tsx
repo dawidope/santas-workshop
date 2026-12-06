@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { TOYS } from '../../shared/catalog.ts'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { TOY_GROUPS, TOYS, toysIn } from '../../shared/catalog.ts'
 import { MAX_TOYS } from '../../shared/rules.ts'
-import type { Person, ToyId } from '../../shared/types.ts'
+import type { Person, ToyGroup, ToyId } from '../../shared/types.ts'
 import { INK } from '../art/defs.tsx'
 import { Icon } from '../art/icons.tsx'
 import { SleighArt } from '../art/scene.tsx'
@@ -15,6 +15,7 @@ import { canSpeak, speak, voiceLang } from '../audio/voice.ts'
 import { useLang, useT, type Key } from '../i18n/index.tsx'
 import '../styles/letters.css'
 import { lateLetter, newLetter } from './lettersPost.ts'
+import { togglePick } from './toyPicks.ts'
 import type { RoleScreenProps } from './types.ts'
 
 const FLY_MS = 1700
@@ -22,6 +23,10 @@ const FLY_MS_STILL = 900
 const HINT_MS = 1900
 /** How long after the envelope has gone we still wait for the server to show the new letter. */
 const CONFIRM_MS = 2500
+
+/** The picture on a group's tab is its first toy. */
+const GROUP_TABS = TOY_GROUPS.map((group) => ({ group, toys: toysIn(group) }))
+const groupOf = (id: ToyId) => TOYS.find((toy) => toy.id === id)?.group
 
 const stillMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -68,6 +73,11 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
   const [mode, setMode] = useState<'write' | 'fly' | 'track'>(() => (mine.length > 0 ? 'track' : 'write'))
   const [picked, setPicked] = useState<ToyId[]>([])
   const [fullHint, setFullHint] = useState(false)
+  // The group of toys on show. The picks are not its business: they stay when the child turns to another group.
+  const [group, setGroup] = useState<ToyGroup>('move')
+  const cat = useRef<HTMLDivElement>(null)
+  // Each group starts from its top, wherever the last one was left.
+  useLayoutEffect(() => { if (cat.current) cat.current.scrollTop = 0 }, [group])
   // Sending: the envelope has finished flying / we stopped waiting for the letter / it did not go.
   const [flown, setFlown] = useState(false)
   const [gaveUp, setGaveUp] = useState(false)
@@ -135,13 +145,10 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
 
   const toggle = (id: ToyId) => {
     setFailed(false)
-    if (picked.includes(id)) {
-      setPicked(picked.filter((x) => x !== id))
+    const next = togglePick(picked, id, MAX_TOYS)
+    if (!next.full) {
+      setPicked(next.picks)
       setFullHint(false)
-      return
-    }
-    if (picked.length < MAX_TOYS) {
-      setPicked([...picked, id])
       return
     }
     // The letter is full: the tray shakes its head and says why. Nothing is lost.
@@ -219,8 +226,22 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
         )}
       </header>
 
-      <div className={full ? 'sw-cat full' : 'sw-cat'}>
-        {TOYS.map(({ id }) => {
+      <div className="sw-groups">
+        {GROUP_TABS.map(({ group: g, toys }) => {
+          const n = picked.filter((id) => groupOf(id) === g).length
+          return (
+            <button key={g} type="button" className={g === group ? 'tab on' : 'tab'} aria-pressed={g === group} onClick={() => setGroup(g)}>
+              <span className="pic"><Toy id={toys[0]} size={44} /></span>
+              <span className="lbl">{t(`toyGroup.${g}` as Key)}</span>
+              {/* How many toys from this group are in the letter, so a pick in another group is not forgotten. */}
+              {n > 0 && <i className="n">{n}</i>}
+            </button>
+          )
+        })}
+      </div>
+
+      <div className={full ? 'sw-cat full' : 'sw-cat'} ref={cat}>
+        {toysIn(group).map((id) => {
           const on = picked.includes(id)
           return <ToyTile key={id} toy={id} label={t(`toy.${id}` as Key)} selected={on} stamp={on ? 'check' : null} onPress={() => toggle(id)} onHold={speech ? () => speak(t(`toy.${id}` as Key), voice) : undefined} />
         })}
