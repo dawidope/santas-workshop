@@ -155,6 +155,12 @@ button { border: 0; background: none; padding: 0; cursor: pointer; touch-action:
 .sw-bar.float .tip { top: auto; bottom: 62px; }
 
 /* ---------- The elf banner ---------- */
+/* On a phone the banner's place is always kept, so the screen under it never moves when an elf comes or goes. */
+.sw-needs-slot { flex: none; height: 78px; margin: 0 var(--pad) 10px; }
+.sw-needs-slot .sw-needs { height: 100%; margin: 0; padding: 4px 9px 4px 12px; animation: sw-needs-in .22s ease-out; }
+.sw-needs-slot .sw-needs b { text-wrap: balance; }
+@keyframes sw-needs-in { from { opacity: 0; } }
+@media (max-width: 379px) { .sw-needs-slot .sw-needs .sw-disc { display: none; } }
 .sw-needs { flex: none; margin: 0 var(--pad) 12px; display: flex; align-items: center; gap: 12px; background: var(--yel); border-radius: 18px; padding: 10px 12px 10px 14px; transform: rotate(-.5deg); box-shadow: var(--mis-s) var(--navy); }
 .sw-needs b { font: 400 clamp(18px, 4.9vw, 22px)/1.05 var(--disp); flex: 1; }
 .sw-needs .sw-disc { background: var(--red); width: 44px; height: 44px; box-shadow: none; }
@@ -299,4 +305,6 @@ button { border: 0; background: none; padding: 0; cursor: pointer; touch-action:
   *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; }
   /* The hold ring is the only feedback that a long press is working, so it keeps its timing. */
   .sw-gear.holding .ring .fill { transition: stroke-dashoffset 1.5s linear !important; }
+  /* The same for a toy's hold ring: it only fades in, without the move. */
+  .sw-toy.holding .hold { animation: sw-toy-hold-still .5s linear .12s both !important; }
 }
