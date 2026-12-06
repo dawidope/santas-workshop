@@ -2,7 +2,7 @@
 //
 //   node scripts/smoke.mjs                      BASE defaults to http://localhost:8893
 //   BASE=http://localhost:5174 node scripts/smoke.mjs   through the Vite proxy
-//   CODE=PINE-42                                use an existing workshop instead of creating one
+//   CODE=PINE-427                               use an existing workshop instead of creating one
 //   STOP_AT=sent|packing|inSleigh|flown         stop after that step, close the sockets and print one JSON line
 //                                               {"code":"…","letters":"<deviceId>","elf":"<deviceId>"}
 //

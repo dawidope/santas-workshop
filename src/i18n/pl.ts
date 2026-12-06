@@ -29,7 +29,7 @@ const words: Record<Key, string> & Forms = {
   // join
   'join.title': 'Dołącz kodem',
   'join.hint': 'Wpisz kod z tablicy Bieguna Północnego',
-  'join.placeholder': 'PINE-42',
+  'join.placeholder': 'PINE-427',
   'join.go': 'Dołącz',
   'join.notFound': 'Nie ma warsztatu z takim kodem. Sprawdź tablicę i spróbuj jeszcze raz!',
   'join.tooMany': 'Za dużo prób. Poczekaj chwilę i spróbuj jeszcze raz.',

@@ -43,7 +43,7 @@ describe('app', () => {
     const res = await post('/api/workshops')
     expect(res.status).toBe(201)
     const { code } = await res.json() as { code: string }
-    expect(code).toMatch(/^[A-Z]{3,6}-[2-9]{2}$/)
+    expect(code).toMatch(/^[A-Z]{3,6}-[2-9]{3}$/)
     expect(await store.get(code)).toMatchObject({ demo: false, country: 'PL', homeSpot: { lat: 50, lon: 15 } })
   })
   it('treats a home spot of exactly 0/0 as unknown', async () => {
@@ -58,6 +58,13 @@ describe('app', () => {
     const w = await store.get(code)
     expect(w).toMatchObject({ demo: true, settings: { worldLetters: 'many', sleighSize: 3 } })
     expect(w?.people[0].name).toBe('You')
+  })
+  it('looks up three-digit codes, and two-digit ones from before', async () => {
+    await store.put(createWorkshop({ code: 'PINE-427', demo: false, country: null, homeSpot: null, now }))
+    await store.put(createWorkshop({ code: 'STAR-42', demo: false, country: null, homeSpot: null, now }))
+    expect(await (await app.request('/api/workshops/' + encodeURIComponent('pine 427'))).json()).toEqual({ code: 'PINE-427', demo: false })
+    expect(await (await app.request('/api/workshops/star42')).json()).toEqual({ code: 'STAR-42', demo: false })
+    expect((await ws('/ws/PINE-427')).status).toBe(200)
   })
   it('looks up codes case-insensitively and returns 404 for unknown', async () => {
     await store.put(createWorkshop({ code: 'PINE-42', demo: false, country: null, homeSpot: null, now }))

@@ -18,7 +18,7 @@ export const en = {
   // join
   'join.title': 'Join with a code',
   'join.hint': 'Type the code from the North Pole board',
-  'join.placeholder': 'PINE-42',
+  'join.placeholder': 'PINE-427',
   'join.go': 'Join',
   'join.notFound': 'No workshop with that code. Check the board and try again!',
   'join.tooMany': 'Too many tries. Wait a moment and try again.',
