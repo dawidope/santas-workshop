@@ -13,7 +13,7 @@ import WorldBar from '../components/WorldBar.tsx'
 import Ticket, { activeTickets } from '../components/Ticket.tsx'
 import { plateKey } from '../components/thanksHint.ts'
 import { useT } from '../i18n/index.tsx'
-import { useAfterFirstTap, useWakeLock } from '../useWakeLock.ts'
+import { useWakeLock } from '../useWakeLock.ts'
 import '../styles/board.css'
 import type { RoleScreenProps } from './types.ts'
 
@@ -48,7 +48,8 @@ function shoutLines(s: string): [string, string | null] {
 /** The TV: the North Pole at night, the letters as tickets, the sleigh filling up, and the flight. */
 export default function Board({ workshop, send, onFx, serverNow, world }: RoleScreenProps) {
   const t = useT()
-  useWakeLock(useAfterFirstTap())
+  // The TV asks for the lock as soon as it shows: it may have been opened, or reloaded, with no tap at all.
+  useWakeLock(true)
   const n = sleighCount(workshop)
   const m = workshop.settings.sleighSize
   const flight = workshop.flight

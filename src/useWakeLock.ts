@@ -1,19 +1,30 @@
 import { useEffect, useState } from 'react'
 
-/** Keeps the screen awake while `active`, and takes the lock again whenever the page comes back into view. Errors are ignored. */
+/**
+ * Keeps the screen awake while `active`. The lock is asked for at once; a browser that refuses it
+ * without a tap is asked again at the next tap or key press. The lock is taken again whenever the
+ * page comes back into view. Errors are ignored.
+ */
 export function useWakeLock(active: boolean): void {
   useEffect(() => {
     if (!active || typeof navigator === 'undefined' || !('wakeLock' in navigator) || !navigator.wakeLock) return
     const wakeLock = navigator.wakeLock
     let gone = false
     let sentinel: WakeLockSentinel | null = null
+    const retry = () => { void acquire() }
+    const tapOpts = { capture: true, once: true } as const
     const acquire = async () => {
-      if (document.visibilityState !== 'visible' || (sentinel && !sentinel.released)) return
+      if (gone || document.visibilityState !== 'visible' || (sentinel && !sentinel.released)) return
       try {
         const s = await wakeLock.request('screen')
         if (gone) void s.release().catch(() => {})
         else sentinel = s
-      } catch { /* a refused lock just means the screen may sleep */ }
+      } catch {
+        // Refused, often for want of a tap: try once more at the first one. A refused lock just means the screen may sleep.
+        if (gone) return
+        window.addEventListener('pointerdown', retry, tapOpts)
+        window.addEventListener('keydown', retry, tapOpts)
+      }
     }
     const onVisible = () => { if (document.visibilityState === 'visible') void acquire() }
     void acquire()
@@ -21,6 +32,8 @@ export function useWakeLock(active: boolean): void {
     return () => {
       gone = true
       document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('pointerdown', retry, { capture: true })
+      window.removeEventListener('keydown', retry, { capture: true })
       void sentinel?.release().catch(() => {})
     }
   }, [active])
