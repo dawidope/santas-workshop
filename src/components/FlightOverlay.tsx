@@ -12,7 +12,7 @@ import { useLang, useT } from '../i18n/index.tsx'
 import '../styles/flight.css'
 import { flightKey, flightMoment, flightPose, flightRuns, giftsDropped, type FlightMoment } from './flightMoment.ts'
 import { flightSpot, legPath, POLE, spotOf, type Spot } from './flightPath.ts'
-import { countryName } from './LetterCard.tsx'
+import { countryInSentence } from './worldLines.ts'
 
 interface Props {
   flight: Flight
@@ -233,7 +233,8 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
   let aboard = total
   if (view.phase === 'tail') aboard = 0
   else if (view.phase === 'stop') aboard = total - stops.slice(0, view.index).reduce((sum, s) => sum + s.gifts, 0) - view.dropped
-  const country = stop && !stop.home ? countryName(lang, stop.code) : ''
+  // Both lines it goes into are sentences: "Now flying over the Netherlands".
+  const country = stop && !stop.home ? countryInSentence(lang, stop.code) : ''
 
   let spoken = ''
   if (view.phase === 'countdown') spoken = t('flight.countdown', { n: view.count })

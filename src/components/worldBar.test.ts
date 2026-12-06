@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { worldLines } from './worldLines.ts'
+import { countryInSentence, countryName, worldLines } from './worldLines.ts'
+
+describe('countryInSentence', () => {
+  it('puts "the" before the countries that take it in English', () => {
+    expect(countryInSentence('en', 'US')).toBe('the United States')
+    expect(countryInSentence('en', 'NL')).toBe('the Netherlands')
+    expect(countryInSentence('en', 'PH')).toBe('the Philippines')
+    expect(countryInSentence('en', 'gb')).toBe('the United Kingdom')
+  })
+
+  it('leaves every other country, and Polish, as countryName has it', () => {
+    expect(countryInSentence('en', 'MX')).toBe('Mexico')
+    expect(countryInSentence('en', '??')).toBe('??')
+    expect(countryInSentence('pl', 'US')).toBe(countryName('pl', 'US'))
+    expect(countryInSentence('pl', 'NL')).toBe(countryName('pl', 'NL'))
+  })
+})
 
 describe('worldLines', () => {
   it('always shows packed today', () => {
@@ -26,6 +42,11 @@ describe('worldLines', () => {
     const world = { packedToday: 0, open: null, countries: null, recent: [{ country: 'CA', at: 1000 }, { country: 'JP', at: 500 }] }
     expect(worldLines(world, 'en', 2000)).toEqual(['Gifts packed today in all workshops: 0', 'A sleigh just took off from Canada!'])
     expect(worldLines(world, 'en', 121_000)).toEqual(['Gifts packed today in all workshops: 0'])
+  })
+
+  it('says "the" for a takeoff from the United States', () => {
+    const world = { packedToday: 0, open: null, countries: null, recent: [{ country: 'US', at: 0 }] }
+    expect(worldLines(world, 'en', 1)[1]).toBe('A sleigh just took off from the United States!')
   })
 
   it('falls back to the code for a country it cannot name', () => {

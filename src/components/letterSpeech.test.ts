@@ -17,6 +17,11 @@ describe('letterSpeech', () => {
     expect(s.greeting).toEqual({ text: '¡Feliz Navidad!', lang: 'es-MX' })
   })
 
+  it('says "the" before the Netherlands in English', () => {
+    const w = kidLetter(base(), 'daan', 'written')
+    expect(letterSpeech(w.letters[0], w, say, 'en').text).toBe('Daan, age 8, from the Netherlands. Daan wants: Car.')
+  })
+
   it('says the native script for the greeting when the kid has one', () => {
     const w = kidLetter(base(), 'yuki', 'written')
     expect(letterSpeech(w.letters[0], w, say, 'en').greeting).toEqual({ text: 'メリークリスマス', lang: 'ja-JP' })

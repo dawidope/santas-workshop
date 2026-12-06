@@ -2,7 +2,7 @@ import { KIDS } from '../../shared/kids.ts'
 import type { Lang, Letter, Workshop } from '../../shared/types.ts'
 import { voiceLang } from '../audio/voice.ts'
 import type { Key, Vars } from '../i18n/t.ts'
-import { countryName } from './worldLines.ts'
+import { countryInSentence } from './worldLines.ts'
 
 export interface LetterSpeech {
   /** The letter in the workshop's language: who wrote it and which toys they want. */
@@ -21,7 +21,7 @@ export function letterSpeech(letter: Letter, workshop: Workshop, t: (key: Key, v
     const kid = KIDS.find((k) => k.id === id)
     if (kid) {
       return {
-        text: t('speech.kid', { name: kid.name, age: kid.age, country: countryName(lang, kid.country), toys }),
+        text: t('speech.kid', { name: kid.name, age: kid.age, country: countryInSentence(lang, kid.country), toys }),
         lang: voiceLang(lang),
         greeting: { text: kid.speak ?? kid.greeting, lang: kid.speechLang },
       }

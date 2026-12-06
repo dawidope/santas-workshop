@@ -7,7 +7,7 @@ import { useLang, useT, type Key } from '../i18n/index.tsx'
 import { canSpeak, speakAll } from '../audio/voice.ts'
 import Button from './Button.tsx'
 import { letterSpeech } from './letterSpeech.ts'
-import { countryName } from './worldLines.ts'
+import { countryInSentence, countryName } from './worldLines.ts'
 import '../styles/lettercard.css'
 
 export { countryName }
@@ -72,7 +72,7 @@ export default function LetterCard({ letter, workshop }: { letter: Letter; works
       <div className="who">
         <Flag country={from.country} width={78} />
         <h2>{from.name}</h2>
-        <p>{t('letter.age', { n: from.age, country: countryName(lang, from.country) })}</p>
+        <p>{t('letter.age', { n: from.age, country: countryInSentence(lang, from.country) })}</p>
       </div>
       <Wave />
       <div className="say">

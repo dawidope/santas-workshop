@@ -18,6 +18,18 @@ export function countryName(lang: Lang, code: string): string {
   }
 }
 
+/** Countries whose English name takes "the" inside a sentence: "from the United States", not "from United States". */
+const WITH_THE = new Set(['US', 'GB', 'NL', 'PH', 'AE', 'BS', 'CF', 'DO', 'GM', 'KM', 'KY', 'MH', 'MV', 'SB', 'SC'])
+
+/**
+ * The country's name as it sits inside a sentence ("Age 6, from the United States"). Only English needs this;
+ * everywhere else, and for a label standing on its own, it is the same as `countryName`.
+ */
+export function countryInSentence(lang: Lang, code: string): string {
+  const name = countryName(lang, code)
+  return lang === 'en' && WITH_THE.has(code.toUpperCase()) ? `the ${name}` : name
+}
+
 /** What the world bar has to say, in order. `now` is the server's clock, like `recent[].at`. */
 export function worldItems(world: WorldView, lang: Lang, now: number): WorldItem[] {
   const items: WorldItem[] = [{ kind: 'packed', text: t(lang, 'board.worldPacked', { n: world.packedToday }) }]
@@ -25,7 +37,7 @@ export function worldItems(world: WorldView, lang: Lang, now: number): WorldItem
   // Newest first: only the latest takeoff is news, an older one never comes back.
   const latest = world.recent[0]
   if (latest && now - latest.at < TAKEOFF_NEWS_MS) {
-    items.push({ kind: 'takeoff', text: t(lang, 'board.tookOff', { country: countryName(lang, latest.country) }), country: latest.country, at: latest.at })
+    items.push({ kind: 'takeoff', text: t(lang, 'board.tookOff', { country: countryInSentence(lang, latest.country) }), country: latest.country, at: latest.at })
   }
   return items
 }
