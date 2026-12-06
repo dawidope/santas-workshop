@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import type { Letter, Workshop } from '../../shared/types.ts'
 import { Flag } from '../art/flags.tsx'
 import { Icon, type IconName } from '../art/icons.tsx'
@@ -27,6 +28,8 @@ export function activeTickets(w: Workshop, max: number): Letter[] {
     .slice(0, max)
 }
 
+const TILT = ['-1deg', '.8deg', '-.5deg']
+
 const ICON: Record<TicketState, IconName> = {
   new: 'mail', packing: 'box', in_sleigh: 'sleigh', flying: 'sleigh', waiting: 'house', delivered: 'check',
 }
@@ -34,8 +37,9 @@ const ICON: Record<TicketState, IconName> = {
 /**
  * One letter on the North Pole board: flag or house, name, how they say Merry Christmas, and the
  * status as icon, colour and word. `compact` is the shorter ticket used when four or five are up.
+ * `slot` is the ticket's fixed place in the TV's column; its tilt goes with the place, not with its neighbours.
  */
-export default function Ticket({ letter, workshop, compact }: { letter: Letter; workshop: Workshop; compact?: boolean }) {
+export default function Ticket({ letter, workshop, compact, slot }: { letter: Letter; workshop: Workshop; compact?: boolean; slot?: number }) {
   const t = useT()
   const lang = useLang()
   const state = ticketState(letter, workshop)
@@ -55,7 +59,7 @@ export default function Ticket({ letter, workshop, compact }: { letter: Letter; 
   else word = t('santa.delivered')
 
   return (
-    <li className={`sw-tk s-${state}${compact ? ' compact' : ''}`}>
+    <li className={`sw-tk s-${state}${compact ? ' compact' : ''}`} style={slot === undefined ? undefined : { gridRow: slot + 1, '--rot': TILT[slot % TILT.length] } as CSSProperties}>
       <span className="fl"><Flag country={kid ? from.country : 'home'} width={72} /></span>
       <b>{from.name}</b>
       <em>{t('board.says', { place, greeting })}</em>

@@ -12,6 +12,7 @@ import Qr from '../components/Qr.tsx'
 import WorldBar from '../components/WorldBar.tsx'
 import Ticket, { activeTickets } from '../components/Ticket.tsx'
 import { plateKey } from '../components/thanksHint.ts'
+import { seatTickets, ticketForm } from '../components/ticketSlots.ts'
 import { useT } from '../i18n/index.tsx'
 import { useWakeLock } from '../useWakeLock.ts'
 import '../styles/board.css'
@@ -56,7 +57,13 @@ export default function Board({ workshop, send, onFx, serverNow, world }: RoleSc
   const full = n >= m && flight === null
   const total = workshop.letters.length
   const tickets = activeTickets(workshop, TICKETS_MAX)
-  const compact = tickets.length > ROOMY_MAX
+  // Every ticket keeps its slot, and the short form stays once it is on, so the column does not reshuffle
+  // each time a letter comes or goes. Both are pure steps from the last render, safe to repeat.
+  const form = useRef(false)
+  form.current = ticketForm(form.current, tickets.length, ROOMY_MAX)
+  const compact = form.current
+  const seats = useRef<(string | null)[]>([])
+  seats.current = seatTickets(seats.current, tickets.map((l) => l.id), compact ? TICKETS_MAX : ROOMY_MAX)
   const url = `${location.origin}/w/${workshop.code}`
 
   // A gift that has just been loaded makes the sleigh dip and bounce once.
@@ -178,7 +185,10 @@ export default function Board({ workshop, send, onFx, serverNow, world }: RoleSc
         </div>
         {tickets.length > 0 ? (
           <ul className={`tix${compact ? ' compact' : ''}`} aria-label={t('board.tickets')}>
-            {tickets.map((l) => <Ticket key={l.id} letter={l} workshop={workshop} compact={compact} />)}
+            {seats.current.map((id, slot) => {
+              const l = id === null ? undefined : tickets.find((x) => x.id === id)
+              return l && <Ticket key={l.id} letter={l} workshop={workshop} compact={compact} slot={slot} />
+            })}
           </ul>
         ) : (
           <p className="tix-empty">

@@ -1,0 +1,30 @@
+/**
+ * Where each ticket hangs on the TV. A ticket keeps the slot it first took for as long as it is shown;
+ * a new one takes the first free slot (the oldest newcomer first). So a letter arriving or leaving never
+ * makes the other tickets move. `ids` are the letters to show, newest first; at most `size` are seated.
+ */
+export function seatTickets(prev: readonly (string | null)[], ids: readonly string[], size: number): (string | null)[] {
+  const want = new Set(ids)
+  const slots = Array.from({ length: size }, (_, i) => {
+    const id = prev[i] ?? null
+    return id !== null && want.has(id) ? id : null
+  })
+  const seated = new Set(slots)
+  for (let i = ids.length - 1; i >= 0; i--) {
+    if (seated.has(ids[i])) continue
+    const free = slots.indexOf(null)
+    if (free < 0) break
+    slots[free] = ids[i]
+  }
+  return slots
+}
+
+/**
+ * Roomy tickets for up to `roomyMax` letters, short ones above that. Once short they stay short until
+ * there are fewer than `roomyMax`, so a board hovering around the limit does not keep changing its form.
+ */
+export function ticketForm(wasCompact: boolean, count: number, roomyMax: number): boolean {
+  if (count > roomyMax) return true
+  if (count < roomyMax) return false
+  return wasCompact
+}
