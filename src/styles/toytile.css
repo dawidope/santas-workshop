@@ -23,6 +23,7 @@ button.sw-toy:active:not(:disabled) { transform: translate(2px, 3px) scale(.985)
 /* Hold to hear the name: a ring closes round the tile for as long as the hold takes. Its own layer, moved with
    transform and opacity only; a press that is let go early just drops it. */
 .sw-toy .hold { position: absolute; inset: -4px; border-radius: calc(var(--r-card) + 4px); border: 4px solid var(--pink); pointer-events: none; opacity: 0; }
-.sw-toy.holding .hold { animation: sw-toy-hold .5s cubic-bezier(.3, 0, .6, 1) .12s both; }
+/* .12 s of nothing (a plain tap shows no ring), then .38 s: the ring is whole exactly when the hold fires (HOLD_MS). */
+.sw-toy.holding .hold { animation: sw-toy-hold .38s cubic-bezier(.3, 0, .6, 1) .12s both; }
 @keyframes sw-toy-hold { from { opacity: 0; transform: scale(1.09); } to { opacity: 1; transform: scale(1); } }
 @keyframes sw-toy-hold-still { from { opacity: 0; } to { opacity: 1; } }

@@ -61,7 +61,7 @@ export default function People({ people, send }: { people: Person[]; send: (cmd:
             </div>
           </div>
           <div className="sw-formend">
-            {/* Said in a bubble above the buttons, so they keep their place. */}
+            {/* Said in a bubble under the buttons, so they keep their place. */}
             {state === 'retry' && <p className="note" role="status">{t('join.retry')}</p>}
             {people.length > 0 && <Button ink="plain" onClick={() => setAdding(false)}>{t('join.back')}</Button>}
             <Button type="submit" disabled={name.trim() === '' || state === 'waiting' || state === 'done'}>{t('join.save')}</Button>

@@ -40,7 +40,7 @@ export default function ToyTile({ toy, label, selected, stamp, stampInk = 'pink'
     if (forget.current) clearTimeout(forget.current)
   }, [])
   const hold = onHold && {
-    onPointerDown: (e: { button: number; pointerType?: string }) => {
+    onPointerDown: (e: { button: number; pointerType?: string; isPrimary?: boolean }) => {
       // Only a finger, a pen tip or the left mouse button holds; the right button is for the menu.
       if (!isPrimaryPress(e)) return
       primeSpeech()

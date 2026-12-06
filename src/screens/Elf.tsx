@@ -158,7 +158,6 @@ export default function Elf({ workshop, deviceId, send, onFx, serverNow }: RoleS
 
   const next = free[0] ?? null
   const line = emptyDeskLine(workshop.settings.worldLetters, others.length)
-  const emptyLine = workshop.settings.worldLetters === 'off' ? 'elf.askLetter' : 'elf.worldComing'
   let body
   if (mine) {
     body = <Bench key={mine.id} letter={mine} workshop={workshop} more={free.length} sleighFull={sleighFull} send={send} />
@@ -177,7 +176,7 @@ export default function Elf({ workshop, deviceId, send, onFx, serverNow }: RoleS
             {/* With a letter in another elf's hands the note takes the line's place: the line is unseen but
                 keeps its room, so the reindeer stays where it is when that elf picks a letter up or loads it. */}
             <div className="say">
-              <h1 className={line ? undefined : 'off'}>{t(line ?? emptyLine)}</h1>
+              <h1 className={line ? undefined : 'off'}>{t(line ?? emptyDeskLine(workshop.settings.worldLetters, 0) ?? 'elf.askLetter')}</h1>
               {others.length > 0 && <HeldNote letter={others[0]} workshop={workshop} />}
             </div>
           </div>

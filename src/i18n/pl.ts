@@ -176,7 +176,7 @@ const words: Record<Key, string> & Forms = {
   'board.fresh': 'Nowy!',
   // sleigh
   'sleigh.count': '{n} z {m} w saniach',
-  // The TV breaks the line after the first '! '; the shout itself never splits.
+  // The TV prints the call on two lines from the two keys below; together they are this phrase.
   'sleigh.full': 'Sanie są pełne! Zawołajcie: Ho\u00a0ho\u00a0ho!',
   'sleigh.fullNews': 'Sanie są pełne!',
   'sleigh.fullCall': 'Zawołajcie: Ho\u00a0ho\u00a0ho!',
