@@ -90,13 +90,37 @@ describe('WorkshopSocket', () => {
     s.close()
   })
 
-  it('reconnects at once after 1012', async () => {
+  it('reconnects 300–800 ms after 1012, so a restarted server is not hit by every screen at once', async () => {
     const s = make(async () => 200)
     sockets[0].open()
     sockets[0].drop(1012)
     await flush()
+    expect(statuses.at(-1)).toBe('connecting')
+    await vi.advanceTimersByTimeAsync(299)
+    expect(sockets).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(501)
     expect(sockets).toHaveLength(2)
     s.close()
+  })
+
+  it('spreads the reconnects after 1012 across the window', async () => {
+    const spy = vi.spyOn(Math, 'random')
+    try {
+      for (const [r, ms] of [[0, 300], [0.999, 800]] as const) {
+        spy.mockReturnValue(r)
+        sockets = []
+        const s = make(async () => 200)
+        sockets[0].open()
+        sockets[0].drop(1012)
+        await vi.advanceTimersByTimeAsync(ms - 1)
+        expect(sockets).toHaveLength(1)
+        await vi.advanceTimersByTimeAsync(1)
+        expect(sockets).toHaveLength(2)
+        s.close()
+      }
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   it('stops retrying after 4004 with not_found, and after 4001 with replaced', async () => {

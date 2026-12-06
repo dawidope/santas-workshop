@@ -20,6 +20,8 @@ export interface SocketOpts {
 }
 
 const BACKOFF = [500, 1000, 2000, 4000, 8000]
+/** After 1012 (the server restarting) every screen comes back somewhere in this window, not all in the same instant. */
+const RESTART_MS: readonly [number, number] = [300, 800]
 const MAX_QUEUE = 20
 const PROBE_TIMEOUT = 5000
 
@@ -137,7 +139,8 @@ export class WorkshopSocket {
     if (code === 4001) return this.setStatus('replaced')
     if (code === 1012) {
       this.setStatus('connecting')
-      return this.connect()
+      const [lo, hi] = RESTART_MS
+      return this.retryAfter(lo + Math.floor(Math.random() * (hi - lo + 1)))
     }
     this.setStatus('offline')
     if (hadState) return this.retryAfter(this.nextDelay())
