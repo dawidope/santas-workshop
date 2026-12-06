@@ -174,11 +174,15 @@ export default function Elf({ workshop, deviceId, send, onFx, serverNow }: RoleS
         ) : (
           <div className="none">
             <Reindeer size={150} />
-            {/* With a letter in another elf's hands the line is unseen but keeps its room: the reindeer stays put. */}
-            <h1 className={line ? undefined : 'off'}>{t(line ?? emptyLine)}</h1>
+            {/* With a letter in another elf's hands the note takes the line's place: the line is unseen but
+                keeps its room, so the reindeer stays where it is when that elf picks a letter up or loads it. */}
+            <div className="say">
+              <h1 className={line ? undefined : 'off'}>{t(line ?? emptyLine)}</h1>
+              {others.length > 0 && <HeldNote letter={others[0]} workshop={workshop} />}
+            </div>
           </div>
         )}
-        {others.length > 0 && <HeldNote letter={others[0]} workshop={workshop} />}
+        {next && others.length > 0 && <HeldNote letter={others[0]} workshop={workshop} />}
       </div>
     )
   }

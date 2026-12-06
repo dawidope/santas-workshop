@@ -66,6 +66,8 @@
 .sw-desk2 .none { display: grid; justify-items: center; gap: 12px; }
 .sw-desk2 .none h1 { font-size: clamp(30px, 4.4vw, 44px); max-width: 13em; }
 .sw-desk2 .none h1.off { visibility: hidden; }
+.sw-desk2 .none .say { position: relative; display: grid; justify-items: center; align-content: center; min-height: 82px; }
+.sw-desk2 .none .say .sw-heldnote { position: absolute; left: 50%; top: 50%; width: max-content; max-width: calc(100vw - 2 * var(--pad)); transform: translate(-50%, -50%) rotate(.6deg); }
 
 .sw-env { position: relative; display: block; width: min(470px, 100%); margin: 8px 12px 10px; text-align: left; color: var(--navy); }
 .sw-env::before, .sw-env::after { content: ''; position: absolute; inset: 0; border-radius: 24px; background: var(--white); display: none; }
