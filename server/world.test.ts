@@ -5,7 +5,10 @@ import { World } from './world.ts'
 
 const D1 = Date.UTC(2026, 11, 5, 23, 59, 0)
 beforeEach(() => { vi.useFakeTimers() })
-afterEach(() => { vi.useRealTimers() })
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 describe('World', () => {
   it('counts packed gifts for today and resets at UTC midnight', async () => {
@@ -40,6 +43,60 @@ describe('World', () => {
     await store.putCounter('packed-2026-12-05', 99)
     await vi.advanceTimersByTimeAsync(PERSIST_DEBOUNCE_MS)
     expect(await store.getCounter('packed-2026-12-05')).toBe(99)
+  })
+  it("at UTC midnight first saves the old day's pending count under the old key, then starts the new day at 0", async () => {
+    let t = D1
+    const store = new MemoryStore()
+    await store.putCounter('packed-2026-12-05', 10)
+    const w = new World({ store, now: () => t })
+    await w.load()
+    w.addPacked(2) // pending: its debounced write has not run yet
+    t = Date.UTC(2026, 11, 6, 0, 0, 1)
+    w.addPacked(1)
+    expect(w.view([]).packedToday).toBe(1)
+    await vi.advanceTimersByTimeAsync(PERSIST_DEBOUNCE_MS)
+    expect(await store.getCounter('packed-2026-12-05')).toBe(12)
+    expect(await store.getCounter('packed-2026-12-06')).toBe(1)
+  })
+  it("a rollover seen first by view still saves the old day's pending count", async () => {
+    let t = D1
+    const store = new MemoryStore()
+    const w = new World({ store, now: () => t })
+    w.addPacked(4)
+    t = Date.UTC(2026, 11, 6, 0, 0, 1)
+    expect(w.view([]).packedToday).toBe(0)
+    await w.flush()
+    expect(await store.getCounter('packed-2026-12-05')).toBe(4)
+    expect(await store.getCounter('packed-2026-12-06')).toBe(0)
+  })
+  it('flush waits for a write that is already on its way', async () => {
+    const store = new MemoryStore()
+    const put = store.putCounter.bind(store)
+    let release!: () => void
+    const gate = new Promise<void>((r) => { release = r })
+    vi.spyOn(store, 'putCounter').mockImplementation(async (key, n) => { await gate; return put(key, n) })
+    const w = new World({ store, now: () => D1 })
+    w.addPacked(3)
+    await vi.advanceTimersByTimeAsync(PERSIST_DEBOUNCE_MS) // the debounced write starts, and hangs
+    let flushed = false
+    const f = w.flush().then(() => { flushed = true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(flushed).toBe(false)
+    release()
+    await f
+    expect(await store.getCounter('packed-2026-12-05')).toBe(3)
+  })
+  it('logs a write that fails, and the next count is written again', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const store = new MemoryStore()
+    vi.spyOn(store, 'putCounter').mockRejectedValueOnce(new Error('blobs down'))
+    const w = new World({ store, now: () => D1 })
+    w.addPacked(1)
+    await vi.advanceTimersByTimeAsync(PERSIST_DEBOUNCE_MS)
+    expect(error).toHaveBeenCalled()
+    w.addPacked(1)
+    await w.flush()
+    expect(await store.getCounter('packed-2026-12-05')).toBe(2)
   })
   it('shows open and countries only with at least 2 visible rooms', () => {
     const w = new World({ store: new MemoryStore(), now: () => D1 })

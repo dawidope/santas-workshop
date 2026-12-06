@@ -17,6 +17,7 @@ export class World {
   private packed = 0
   private recent: { country: string; at: number }[] = []
   private timer: ReturnType<typeof setTimeout> | null = null
+  private writing: Promise<void> = Promise.resolve() // counter writes, one after another
 
   constructor(deps: { store: Store; now: () => number }) {
     this.store = deps.store
@@ -29,9 +30,27 @@ export class World {
     this.packed = await this.store.getCounter(this.key)
   }
 
+  // A new UTC day: the old day's pending count is written under the old key first, then the count starts at 0.
   private roll(): void {
     const k = dayKey(this.now())
-    if (k !== this.key) { this.key = k; this.packed = 0 }
+    if (k === this.key) return
+    if (this.timer) {
+      clearTimeout(this.timer)
+      this.timer = null
+      void this.write()
+    }
+    this.key = k
+    this.packed = 0
+  }
+
+  // Writes the count as it is now, under today's key, after any write already on its way. A failure is logged.
+  private write(): Promise<void> {
+    const key = this.key
+    const n = this.packed
+    this.writing = this.writing.then(() => this.store.putCounter(key, n)).catch((err: unknown) => {
+      console.error(`[world] could not save ${key}`, err)
+    })
+    return this.writing
   }
 
   addPacked(n: number): void {
@@ -40,16 +59,19 @@ export class World {
     if (this.timer) return
     this.timer = setTimeout(() => {
       this.timer = null
-      this.store.putCounter(this.key, this.packed).catch(() => {})
+      void this.write()
     }, PERSIST_DEBOUNCE_MS)
   }
 
-  // Writes a pending (debounced) counter now, for shutdown.
+  // Writes a pending (debounced) counter now and waits for every write on its way, for shutdown.
   async flush(): Promise<void> {
-    if (!this.timer) return
-    clearTimeout(this.timer)
-    this.timer = null
-    await this.store.putCounter(this.key, this.packed)
+    this.roll()
+    if (this.timer) {
+      clearTimeout(this.timer)
+      this.timer = null
+      void this.write()
+    }
+    await this.writing
   }
 
   recordTakeoff(room: OpenRoom): void {
