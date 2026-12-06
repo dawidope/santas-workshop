@@ -57,7 +57,7 @@ export function MeltedAway() {
     else setState('failed')
   }
   return (
-    <main className="sw-full">
+    <main className="sw-full" lang={lang}>
       <MeltedArt />
       <h1>{t('conn.notFound')}</h1>
       <p>{t('conn.notFound.hint')}</p>
@@ -70,12 +70,17 @@ export function MeltedAway() {
   )
 }
 
+/**
+ * "This workshop is full" and "open in another tab". Drawn inside the workshop's own LangProvider, so its
+ * language can differ from the page around it; hence the `lang` on the element.
+ */
 export function ConnScreen({ kind }: { kind: ConnBlock }) {
   const t = useT()
+  const lang = useLang()
   if (kind === 'melted') return <MeltedAway />
   const replaced = kind === 'replaced'
   return (
-    <main className="sw-full">
+    <main className="sw-full" lang={lang}>
       <span className="sw-disc" style={replaced ? undefined : { background: INK.pink }}>
         <Icon name={replaced ? 'swap' : 'house'} size={46} />
       </span>

@@ -45,3 +45,31 @@ export function freshLang(code: string): Lang | null {
 export function forgetFresh(code: string): void {
   fresh.delete(code)
 }
+
+/**
+ * The language a workshop's screens are drawn in. A workshop this device has just opened in another language
+ * (`fresh`) is drawn in it from the first frame, before the server has been told and has answered; without
+ * that the new Polish workshop flashed English. With no workshop state at all ("this workshop is full",
+ * still connecting) the device's own choice speaks, else English.
+ */
+export function screenLang(o: { workshop: Lang | null; fresh: Lang | null; device: Lang | null }): Lang {
+  return o.fresh ?? o.workshop ?? o.device ?? 'en'
+}
+
+/** The language is sent at most this often: once, and once more after a reconnect that came before it was applied. */
+export const FRESH_SENDS_MAX = 2
+
+export type FreshStep = 'none' | 'wait' | 'send' | 'confirm' | 'giveUp'
+
+/**
+ * What to do about a freshly opened workshop's language. `server` is `settings.lang` from the state (null before
+ * the first one), `sentHere` whether it was already sent on this connection, `sends` how often in all.
+ * Only the server state confirms it; until then the marker is kept.
+ */
+export function freshStep(o: { fresh: Lang | null; server: Lang | null; connected: boolean; sentHere: boolean; sends: number }): FreshStep {
+  if (o.fresh === null) return 'none'
+  if (o.server === null) return 'wait'
+  if (o.server === o.fresh) return 'confirm'
+  if (!o.connected || o.sentHere) return 'wait'
+  return o.sends >= FRESH_SENDS_MAX ? 'giveUp' : 'send'
+}
