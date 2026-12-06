@@ -16,10 +16,18 @@ export interface Store {
   /** The workshop blob is the bare Workshop, as every deploy so far reads it. */
   get(code: string): Promise<Workshop | null>
   put(w: Workshop): Promise<void>
-  /** Deletes the workshop and its remembered commands. */
+  /** Writes a new workshop only if nothing is stored under its code yet; false (and nothing written) if something is. */
+  create(w: Workshop): Promise<boolean>
+  /**
+   * Deletes the workshop and its remembered commands. Only the workshop's delete must work: a failed delete of the
+   * commands is logged, never thrown (they are trusted for no other workshop, and a sweep removes them later).
+   */
   delete(code: string): Promise<void>
+  /** Every key of the workshops store: the workshop codes and the `dedupe/<code>` keys beside them. */
+  list(): Promise<string[]>
   getDedupe(code: string): Promise<Dedupe | null>
   putDedupe(code: string, d: Dedupe): Promise<void>
+  deleteDedupe(code: string): Promise<void>
   getCounter(key: string): Promise<number>
   putCounter(key: string, n: number): Promise<void>
   ping(): Promise<boolean>
@@ -28,7 +36,8 @@ export interface Store {
 /** The most commands a room remembers, in memory and in the store. */
 export const RECENT_CMDS = 100
 
-export const dedupeKey = (code: string) => `dedupe/${code}`
+export const DEDUPE_PREFIX = 'dedupe/'
+export const dedupeKey = (code: string) => `${DEDUPE_PREFIX}${code}`
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
@@ -63,15 +72,24 @@ export class MemoryStore implements Store {
     return w ? structuredClone(w) : null
   }
   async put(w: Workshop): Promise<void> { this.workshops.set(w.code, structuredClone(w)) }
+  async create(w: Workshop): Promise<boolean> {
+    if (this.workshops.has(w.code)) return false
+    this.workshops.set(w.code, structuredClone(w))
+    return true
+  }
   async delete(code: string): Promise<void> {
     this.workshops.delete(code)
     this.dedupe.delete(code)
+  }
+  async list(): Promise<string[]> {
+    return [...this.workshops.keys(), ...[...this.dedupe.keys()].map(dedupeKey)]
   }
   async getDedupe(code: string): Promise<Dedupe | null> {
     const d = this.dedupe.get(code)
     return d ? structuredClone(d) : null
   }
   async putDedupe(code: string, d: Dedupe): Promise<void> { this.dedupe.set(code, structuredClone(d)) }
+  async deleteDedupe(code: string): Promise<void> { this.dedupe.delete(code) }
   async getCounter(key: string): Promise<number> { return this.counters.get(key) ?? 0 }
   async putCounter(key: string, n: number): Promise<void> { this.counters.set(key, n) }
   async ping(): Promise<boolean> { return true }
@@ -89,13 +107,23 @@ export class BlobsStore implements Store {
     return fromBlob(await this.ws().get(code, { type: 'json' }))
   }
   async put(w: Workshop): Promise<void> { await this.ws().setJSON(w.code, w) }
+  async create(w: Workshop): Promise<boolean> {
+    return (await this.ws().setJSON(w.code, w, { onlyIfNew: true })).modified
+  }
   async delete(code: string): Promise<void> {
-    await Promise.all([this.ws().delete(code), this.ws().delete(dedupeKey(code))])
+    const [workshop, dedupe] = await Promise.allSettled([this.ws().delete(code), this.ws().delete(dedupeKey(code))])
+    if (dedupe.status === 'rejected') console.error(`[store] could not delete the remembered commands of ${code}`, dedupe.reason)
+    if (workshop.status === 'rejected') throw workshop.reason
+  }
+  async list(): Promise<string[]> {
+    const { blobs } = await this.ws().list()
+    return blobs.map((b) => b.key)
   }
   async getDedupe(code: string): Promise<Dedupe | null> {
     return asDedupe(await this.ws().get(dedupeKey(code), { type: 'json' }))
   }
   async putDedupe(code: string, d: Dedupe): Promise<void> { await this.ws().setJSON(dedupeKey(code), d) }
+  async deleteDedupe(code: string): Promise<void> { await this.ws().delete(dedupeKey(code)) }
   async getCounter(key: string): Promise<number> {
     const v = (await this.cs().get(key, { type: 'text' })) as string | null
     const n = v === null ? 0 : Number(v)
@@ -117,7 +145,14 @@ export async function loadLive(store: Store, code: string, now: number): Promise
   return w
 }
 
-/** The workshop and the commands already in it. A dedupe key that is missing or cannot be read is no commands. */
+/** A list of this workshop's that is newer than the workshop saved: a save went back in time, so it is never trusted. */
+const isGhost = (w: Workshop, d: Dedupe | null) => d !== null && d.createdAt === w.createdAt && d.version > w.version
+
+/**
+ * The workshop and the commands already in it. A dedupe key that is missing or cannot be read is no commands.
+ * A ghost list is deleted here, before the room can save a later version it would pair with; when that delete fails,
+ * so does the load (the screen retries), rather than leave the ghost behind.
+ */
 export async function loadSnapshot(store: Store, code: string, now: number): Promise<Snapshot | null> {
   const [w, d] = await Promise.all([
     loadLive(store, code, now),
@@ -126,5 +161,7 @@ export async function loadSnapshot(store: Store, code: string, now: number): Pro
       return null
     }),
   ])
-  return w ? { workshop: w, cmdIds: keysFor(w, d) } : null
+  if (!w) return null
+  if (isGhost(w, d)) await store.deleteDedupe(code)
+  return { workshop: w, cmdIds: keysFor(w, d) }
 }

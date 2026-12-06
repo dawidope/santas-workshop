@@ -27,12 +27,12 @@ beforeEach(() => {
 })
 
 /** The app as deployed (`exemptLoopback` off), or as `netlify dev` runs it (on). */
-function makeApp(exemptLoopback: boolean) {
+function makeApp(exemptLoopback: boolean, random?: () => number) {
   let i = 0
   return createApp({
     exemptLoopback,
     store, now: () => now,
-    random: () => { i += 1; return ((i * 0.137) % 1) },
+    random: random ?? (() => { i += 1; return ((i * 0.137) % 1) }),
     ip: () => ip,
     geo: () => geo,
     upgrade: () => { upgrades += 1; return { socket: fakeSocket, response: new Response('upgraded', { status: 200 }) } },
@@ -56,6 +56,44 @@ describe('app', () => {
     geo = { country: 'PL', lat: 0, lon: 0 }
     const { code } = await (await post('/api/workshops')).json() as { code: string }
     expect(await store.get(code)).toMatchObject({ country: 'PL', homeSpot: null })
+  })
+  it('treats a NaN or infinite latitude or longitude as unknown', async () => {
+    for (const [lat, lon] of [[NaN, 16.9], [52.4, NaN], [Infinity, 16.9], [52.4, -Infinity]]) {
+      geo = { country: 'PL', lat, lon }
+      const { code } = await (await post('/api/workshops')).json() as { code: string }
+      expect(await store.get(code), `${lat}/${lon}`).toMatchObject({ country: 'PL', homeSpot: null })
+    }
+  })
+  it('two creates at once never share a code: the one that writes second takes the next free code', async () => {
+    // The first two codes drawn (one for each request) are the same, PINE-222; after that, GLOW-666.
+    let calls = 0
+    app = makeApp(false, () => (++calls <= 8 ? 0 : 0.5))
+    // Both requests find PINE-222 free before either has written it.
+    const get = store.get.bind(store)
+    let arrived = 0
+    let release!: () => void
+    const both = new Promise<void>((r) => { release = r })
+    vi.spyOn(store, 'get').mockImplementation(async (code) => {
+      const w = await get(code)
+      if (++arrived === 2) release()
+      if (arrived <= 2) await both
+      return w
+    })
+    const [a, b] = await Promise.all([post('/api/workshops'), post('/api/demo')])
+    expect([a.status, b.status]).toEqual([201, 201])
+    const codes = [(await a.json() as { code: string }).code, (await b.json() as { code: string }).code]
+    expect(codes.sort()).toEqual(['GLOW-666', 'PINE-222'])
+    expect(await store.get('PINE-222')).not.toBeNull()
+    expect(await store.get('GLOW-666')).not.toBeNull()
+    expect([(await store.get('PINE-222'))!.demo, (await store.get('GLOW-666'))!.demo].sort()).toEqual([false, true])
+  })
+  it('creates a workshop under a code whose old workshop has expired', async () => {
+    app = makeApp(false, () => 0)
+    await store.put(createWorkshop({ code: 'PINE-222', demo: true, country: null, homeSpot: null, now: now - DEMO_TTL_MS - 1 }))
+    const res = await post('/api/workshops')
+    expect(res.status).toBe(201)
+    expect(await res.json()).toEqual({ code: 'PINE-222' })
+    expect(await store.get('PINE-222')).toMatchObject({ demo: false, createdAt: now })
   })
   it('creates a demo workshop with many world letters', async () => {
     const res = await post('/api/demo')

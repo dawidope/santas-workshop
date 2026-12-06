@@ -4,6 +4,7 @@ import { createApp } from '../../server/app.ts'
 import { Hub } from '../../server/hub.ts'
 import type { SocketLike } from '../../server/hub.ts'
 import { BlobsStore } from '../../server/store.ts'
+import { startSweeping, sweep } from '../../server/sweep.ts'
 import { World } from '../../server/world.ts'
 
 const now = () => Date.now()
@@ -11,6 +12,7 @@ const random = () => Math.random()
 const store = new BlobsStore()
 const world = new World({ store, now })
 const hub = new Hub({ store, world, random, now })
+let stopSweeping: (() => void) | null = null
 
 onStart(async () => {
   // A Blobs hiccup must not stop the instance from starting; the counter then starts from 0.
@@ -20,8 +22,18 @@ onStart(async () => {
     console.error('[world] could not load the packed counter', err)
   }
   hub.start()
+  // Expired workshops (children's names) are deleted now and every 6 hours, not only when someone looks one up.
+  // The first sweep runs beside the traffic, not before it: the instance does not wait for it. Errors are logged.
+  try {
+    stopSweeping = startSweeping(() => sweep(store, now(), (code) => hub.hasRoom(code)))
+  } catch (err) {
+    console.error('[sweep] could not start sweeping', err)
+  }
 })
-onShutdown(() => hub.closeAll(1012))
+onShutdown(() => {
+  stopSweeping?.()
+  return hub.closeAll(1012)
+})
 
 const app = createApp({
   store,

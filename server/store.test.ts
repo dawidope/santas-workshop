@@ -5,9 +5,10 @@ import { BlobsStore, MemoryStore, RECENT_CMDS, asDedupe, fromBlob, keysFor, load
 
 const blobs = vi.hoisted(() => ({
   get: vi.fn(async (_key: string, _opts?: unknown): Promise<unknown> => null),
-  set: vi.fn(async (_key: string, _value: string) => {}),
-  setJSON: vi.fn(async (_key: string, _value: unknown) => {}),
+  set: vi.fn(async (_key: string, _value: string) => ({ modified: true })),
+  setJSON: vi.fn(async (_key: string, _value: unknown, _opts?: unknown) => ({ modified: true })),
   delete: vi.fn(async (_key: string) => {}),
+  list: vi.fn(async (): Promise<{ blobs: { key: string; etag: string }[]; directories: string[] }> => ({ blobs: [], directories: [] })),
 }))
 vi.mock('@netlify/blobs', () => ({ getStore: () => blobs }))
 
@@ -125,5 +126,93 @@ describe('the workshop blob and the remembered commands beside it', () => {
     expect(await loadSnapshot(s, 'PINE-42', 0)).toEqual({ workshop: mk(false), cmdIds: ['d1:c1'] })
     vi.spyOn(s, 'getDedupe').mockRejectedValueOnce(new Error('blobs hiccup'))
     expect(await loadSnapshot(s, 'PINE-42', 0)).toEqual({ workshop: mk(false), cmdIds: [] })
+  })
+})
+
+describe('a workshop is created only under a free code', () => {
+  it('MemoryStore.create writes a new code and refuses one that is taken, leaving it as it was', async () => {
+    const s = new MemoryStore()
+    expect(await s.create(mk(false))).toBe(true)
+    expect(await s.create({ ...mk(true), country: 'US' })).toBe(false)
+    expect(await s.get('PINE-42')).toEqual(mk(false))
+  })
+
+  it('BlobsStore.create is a write only if new, and says whether it wrote', async () => {
+    const w = mk(false)
+    blobs.setJSON.mockResolvedValueOnce({ modified: true })
+    expect(await new BlobsStore().create(w)).toBe(true)
+    expect(blobs.setJSON).toHaveBeenLastCalledWith('PINE-42', w, { onlyIfNew: true })
+    blobs.setJSON.mockResolvedValueOnce({ modified: false })
+    expect(await new BlobsStore().create(w)).toBe(false)
+  })
+})
+
+describe('listing and deleting the remembered commands', () => {
+  it('MemoryStore.list gives every key, as BlobsStore does: the codes and their dedupe/<code> keys', async () => {
+    const s = new MemoryStore()
+    await s.put(mk(false))
+    await s.put({ ...mk(false), code: 'STAR-22' })
+    await s.putDedupe('PINE-42', { createdAt: 0, version: 0, cmdIds: [] })
+    await s.putDedupe('MINT-77', { createdAt: 0, version: 0, cmdIds: [] })
+    await s.putCounter('packed-2026-12-05', 3)
+    expect((await s.list()).sort()).toEqual(['PINE-42', 'STAR-22', 'dedupe/MINT-77', 'dedupe/PINE-42'])
+    await s.deleteDedupe('MINT-77')
+    expect((await s.list()).sort()).toEqual(['PINE-42', 'STAR-22', 'dedupe/PINE-42'])
+  })
+
+  it('BlobsStore.list gives the keys of the workshops store; deleteDedupe deletes only dedupe/<code>', async () => {
+    blobs.list.mockResolvedValueOnce({ blobs: [{ key: 'PINE-42', etag: 'a' }, { key: 'dedupe/PINE-42', etag: 'b' }], directories: [] })
+    expect(await new BlobsStore().list()).toEqual(['PINE-42', 'dedupe/PINE-42'])
+    blobs.delete.mockClear()
+    await new BlobsStore().deleteDedupe('PINE-42')
+    expect(blobs.delete.mock.calls.map((c) => c[0])).toEqual(['dedupe/PINE-42'])
+  })
+
+  it('a dedupe delete that fails does not fail BlobsStore.delete, nor loadLive of an expired workshop', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    blobs.delete.mockImplementation(async (key: string) => { if (key.startsWith('dedupe/')) throw new Error('blobs hiccup') })
+    try {
+      await expect(new BlobsStore().delete('PINE-42')).resolves.toBeUndefined()
+      blobs.get.mockImplementationOnce(async () => mk(true))
+      expect(await loadLive(new BlobsStore(), 'PINE-42', DEMO_TTL_MS + 1)).toBeNull()
+      expect(error).toHaveBeenCalled()
+      // The workshop's own delete still has to work: that one is not swallowed.
+      blobs.delete.mockImplementation(async (key: string) => { if (!key.startsWith('dedupe/')) throw new Error('blobs down') })
+      await expect(new BlobsStore().delete('PINE-42')).rejects.toThrow('blobs down')
+    } finally {
+      blobs.delete.mockImplementation(async () => {})
+      error.mockRestore()
+    }
+  })
+})
+
+describe('a list newer than its workshop (a ghost) is deleted when the workshop loads', () => {
+  it('deletes it, and trusts none of it', async () => {
+    const s = new MemoryStore()
+    await s.put({ ...mk(false), version: 5 })
+    await s.putDedupe('PINE-42', { createdAt: 0, version: 8, cmdIds: ['d2:ghost'] })
+    expect((await loadSnapshot(s, 'PINE-42', 0))!.cmdIds).toEqual([])
+    expect(await s.getDedupe('PINE-42')).toBeNull()
+  })
+
+  it('leaves a list that is trusted, or one of another workshop under the same code', async () => {
+    const s = new MemoryStore()
+    await s.put({ ...mk(false), version: 5 })
+    const mine = { createdAt: 0, version: 5, cmdIds: ['d2:c1'] }
+    await s.putDedupe('PINE-42', mine)
+    expect((await loadSnapshot(s, 'PINE-42', 0))!.cmdIds).toEqual(['d2:c1'])
+    expect(await s.getDedupe('PINE-42')).toEqual(mine)
+    const older = { createdAt: -1, version: 9, cmdIds: ['d2:old'] }
+    await s.putDedupe('PINE-42', older)
+    expect((await loadSnapshot(s, 'PINE-42', 0))!.cmdIds).toEqual([])
+    expect(await s.getDedupe('PINE-42')).toEqual(older)
+  })
+
+  it('fails the load when the ghost cannot be deleted, so it never outlives a later save', async () => {
+    const s = new MemoryStore()
+    await s.put({ ...mk(false), version: 5 })
+    await s.putDedupe('PINE-42', { createdAt: 0, version: 8, cmdIds: ['d2:ghost'] })
+    vi.spyOn(s, 'deleteDedupe').mockRejectedValueOnce(new Error('blobs hiccup'))
+    await expect(loadSnapshot(s, 'PINE-42', 0)).rejects.toThrow('blobs hiccup')
   })
 })

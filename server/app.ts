@@ -39,14 +39,16 @@ export function createApp(deps: AppDeps): Hono {
   async function create(req: Request, demo: boolean): Promise<Response> {
     if (!allow(creation, req)) return Response.json({ error: 'rate' }, { status: 429 })
     const now = deps.now()
+    const { country, lat, lon } = deps.geo()
+    // Exactly 0/0 is what mock geo and some providers send for "no idea", not a place in the Gulf of Guinea.
+    const known = Number.isFinite(lat) && Number.isFinite(lon) && !(lat === 0 && lon === 0)
+    const homeSpot = known ? { lat: snap5(lat as number), lon: snap5(lon as number) } : null
     for (let i = 0; i < 20; i++) {
       const code = makeCode(deps.random)
+      // A live workshop keeps its code; an expired one is deleted here, which frees the code.
       if (await loadLive(deps.store, code, now)) continue
-      const { country, lat, lon } = deps.geo()
-      // Exactly 0/0 is what mock geo and some providers send for "no idea", not a place in the Gulf of Guinea.
-      const known = typeof lat === 'number' && typeof lon === 'number' && !(lat === 0 && lon === 0)
-      const homeSpot = known ? { lat: snap5(lat), lon: snap5(lon) } : null
-      await deps.store.put(createWorkshop({ code, demo, country, homeSpot, now }))
+      // Written only if the code is still free: another create may have taken it since the check. Then the next code.
+      if (!(await deps.store.create(createWorkshop({ code, demo, country, homeSpot, now })))) continue
       return Response.json({ code }, { status: 201 })
     }
     return Response.json({ error: 'busy' }, { status: 503 })
