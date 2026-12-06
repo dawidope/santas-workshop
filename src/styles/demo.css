@@ -3,6 +3,8 @@
 .sw-demo { position: fixed; inset: 0; overflow: hidden; --u: calc(var(--k) * 1px); }
 .sw-demo header { position: absolute; left: calc(24 * var(--u)); right: calc(24 * var(--u)); top: 0; height: calc(60 * var(--u)); display: flex; align-items: center; justify-content: space-between; gap: calc(20 * var(--u)); }
 .sw-demo header h1 { font-size: calc(32 * var(--u)); padding-top: calc(6 * var(--u)); }
+.sw-demo header .end { flex: none; display: flex; align-items: center; gap: calc(14 * var(--u)); }
+.sw-demo header .sw-lang { --q: var(--u); }
 .sw-demo .sw-code { font-size: calc(19 * var(--u)); padding: calc(6 * var(--u)) calc(12 * var(--u)) calc(7 * var(--u)); transform: rotate(1.5deg); }
 
 .sw-demo .wires { position: absolute; inset: 0; pointer-events: none; }

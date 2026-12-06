@@ -4,6 +4,7 @@ import { Icon } from '../art/icons.tsx'
 import { NightSky, Reindeer, SleighArt } from '../art/scene.tsx'
 import { isSoundId, playSound, SOUND_MESSAGE, unlockAudio } from '../audio/sfx.ts'
 import Button from '../components/Button.tsx'
+import LangSwitch from '../components/LangSwitch.tsx'
 import Qr from '../components/Qr.tsx'
 import { useT, type Key } from '../i18n/index.tsx'
 import { demoLayout, type Box, type DemoLayout } from './demoLayout.ts'
@@ -46,6 +47,7 @@ function Cover({ busy, error, onStart }: { busy: boolean; error: boolean; onStar
       <div className="sw-cover sw-onsky">
         <div className="sky"><NightSky /></div>
         <h1>{t('demo.title')}</h1>
+        <LangSwitch />
         <div className="sw-team">
           <div className="sl"><SleighArt gifts={3} capacity={3} /></div>
           <div className="rd"><Reindeer /></div>
@@ -116,7 +118,11 @@ function Stage({ L, W, H, code, urls, joinUrl, onLoaded }: { L: DemoLayout; W: n
     <main className="sw-demo" style={{ '--k': k } as CSSProperties}>
       <header>
         <h1>{t('demo.title')}</h1>
-        <span className="sw-code">{code}</span>
+        <div className="end">
+          {/* The three frames have no switch of their own: they follow this one. */}
+          <LangSwitch size="sm" />
+          <span className="sw-code">{code}</span>
+        </div>
       </header>
 
       <svg className="wires" width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">

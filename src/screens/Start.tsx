@@ -3,6 +3,7 @@ import { normalizeCode } from '../../shared/codes.ts'
 import { Icon } from '../art/icons.tsx'
 import { NightSky, Reindeer, SleighArt } from '../art/scene.tsx'
 import Button from '../components/Button.tsx'
+import LangSwitch from '../components/LangSwitch.tsx'
 import { deviceStorage, getDeviceId, lastWorkshop } from '../device.ts'
 import { useT, type Key } from '../i18n/index.tsx'
 import { findWorkshop, openWorkshop } from '../net/api.ts'
@@ -48,6 +49,7 @@ export default function Start() {
       <div className="sw-cover sw-onsky">
         <div className="sky"><NightSky /></div>
         <h1>{t('start.title')}</h1>
+        <LangSwitch />
         <div className="sw-team">
           <div className="sl"><SleighArt gifts={3} capacity={4} /></div>
           <div className="rd"><Reindeer /></div>

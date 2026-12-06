@@ -78,10 +78,11 @@ button { border: 0; background: none; padding: 0; cursor: pointer; touch-action:
 
 /* ---------- Start: the cover of the book ---------- */
 .sw-start { flex: 1; display: flex; flex-direction: column; }
-.sw-cover { position: relative; height: clamp(250px, 37vh, 340px); flex: none; overflow: hidden; }
+/* The cover's first 62 px belong to the language switch; the title starts under it. */
+.sw-cover { position: relative; height: clamp(288px, 37vh, 340px); flex: none; overflow: hidden; }
 /* On a phone the sky is wider than the screen, so the moon hangs to the right of the title. */
 .sw-cover .sky { position: absolute; top: 0; bottom: 0; left: 0; width: 142%; }
-.sw-cover h1 { position: absolute; left: var(--pad); top: 22px; color: var(--white); font-size: clamp(44px, 12.5vw, 58px); line-height: .92; max-width: 6em; }
+.sw-cover h1 { position: absolute; left: var(--pad); top: 62px; color: var(--white); font-size: clamp(44px, 12.5vw, 58px); line-height: .92; max-width: 6em; }
 .sw-team { position: absolute; left: 4%; right: 2%; bottom: 3.5%; display: flex; align-items: flex-end; justify-content: flex-end; pointer-events: none; }
 .sw-team .sl { width: 52%; max-width: 250px; margin-right: 1%; }
 .sw-team .rd { margin: 0 0 4px -8px; width: 96px; }
@@ -95,19 +96,33 @@ button { border: 0; background: none; padding: 0; cursor: pointer; touch-action:
 .sw-privacy { margin-top: auto; padding-top: 6px; display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; font: 500 15px/1.35 var(--text); }
 .sw-privacy .sw-disc { width: 38px; height: 38px; background: var(--green); box-shadow: 2px 3px 0 var(--yel); }
 /* "Polski?" / "English": a small white tag in the corner of the sky. The whole 64 px square answers the tap. */
-.sw-langchip { position: absolute; top: 10px; right: calc(var(--pad) - 10px); z-index: 1; min-width: var(--tap); min-height: var(--tap); display: grid; place-items: center; padding: 0 6px; }
-.sw-langchip span { display: block; background: var(--white); color: var(--navy); font: 400 19px/1 var(--disp); padding: 9px 15px 11px; border-radius: 99px; box-shadow: var(--mis-s) var(--navy); white-space: nowrap; transition: transform .09s ease-out, box-shadow .09s ease-out; }
-.sw-langchip:active span { transform: translate(2px, 3px); box-shadow: 1px 1px 0 var(--navy); }
+/* ---------- Language switch: PL / EN ---------- */
+/* Two touch targets of a fixed size on one white pill. The chosen language is the navy plate with a check. */
+.sw-lang { --q: 1px; --cell: var(--tap); position: relative; flex: none; display: inline-flex; isolation: isolate; }
+.sw-lang::before { content: ''; position: absolute; z-index: -1; inset: calc((var(--cell) - 44 * var(--q)) / 2) calc((var(--cell) - 60 * var(--q)) / 2); background: var(--white); border-radius: 99px; box-shadow: var(--mis-s) var(--navy); }
+.sw-lang button { width: var(--cell); height: var(--cell); display: grid; place-items: center; color: var(--navy); }
+.sw-lang button span { width: calc(56 * var(--q)); height: calc(36 * var(--q)); display: flex; align-items: center; justify-content: center; gap: calc(3 * var(--q)); border-radius: 99px; font: 400 calc(18 * var(--q))/1 var(--disp); padding-bottom: calc(2 * var(--q)); transition: transform .09s ease-out; }
+.sw-lang button svg { width: auto; height: calc(12 * var(--q)); margin-top: calc(2 * var(--q)); }
+.sw-lang button[aria-pressed='true'] span { background: var(--navy); color: var(--white); }
+.sw-lang button:active span { transform: translate(1px, 2px); }
+.sw-lang button:focus-visible { outline-offset: -6px; }
+/* Mouse-driven screens only: the TV's corner and the demo header. */
+.sw-lang.sm { --cell: calc(46 * var(--q)); }
+.sw-lang.sm::before { inset: calc(5 * var(--q)) calc(2 * var(--q)); box-shadow: calc(2 * var(--q)) calc(3 * var(--q)) 0 var(--navy); }
+.sw-lang.sm button span { width: calc(42 * var(--q)); height: calc(28 * var(--q)); font-size: calc(15 * var(--q)); gap: calc(2 * var(--q)); }
+.sw-lang.sm button svg { height: calc(9 * var(--q)); }
+.sw-lang.sm button:focus-visible { outline-offset: -3px; }
+.sw-cover .sw-lang { position: absolute; top: 4px; right: calc(var(--pad) - 12px); z-index: 1; }
 
 /* With "Back to CODE" there are four buttons: the cover gives up a strip of sky and the rows sit a little closer,
    so a 390 x 844 phone shows the whole page, privacy note included, without scrolling. */
 @media (max-width: 819.98px), (max-height: 559.98px) {
-  .sw-start.four .sw-cover { height: clamp(220px, 30vh, 340px); }
+  .sw-start.four .sw-cover { height: clamp(258px, 30vh, 340px); }
   .sw-start.four .sw-desk { gap: 14px; padding-bottom: 16px; }
 }
 
 @media (min-width: 820px) and (min-height: 560px) {
-  .sw-start { position: relative; flex-direction: row; align-items: center; justify-content: flex-end; padding: 28px clamp(28px, 4.5vw, 64px); min-height: 100vh; }
+  .sw-start { position: relative; flex-direction: row; align-items: center; justify-content: flex-end; padding: 76px clamp(28px, 4.5vw, 64px) 28px; min-height: 100vh; }
   .sw-cover { position: absolute; inset: 0; height: auto; }
   .sw-cover .sky { width: 100%; }
   .sw-cover h1 { left: clamp(28px, 4.5vw, 64px); top: clamp(28px, 6vh, 56px); font-size: clamp(72px, 8.4vw, 118px); line-height: .88; }
@@ -121,7 +136,8 @@ button { border: 0; background: none; padding: 0; cursor: pointer; touch-action:
     box-shadow: 7px 8px 0 rgba(42, 40, 123, .55);
   }
   .sw-privacy { margin-top: 4px; }
-  .sw-langchip { top: clamp(18px, 4vh, 40px); right: clamp(18px, 3.5vw, 54px); }
+  /* The desk is centred under the switch's band, so a tall desk in a low window never reaches it. */
+  .sw-cover .sw-lang { top: 8px; right: clamp(16px, 3.5vw, 52px); }
 }
 
 /* ---------- Workshop frame ---------- */
@@ -138,6 +154,21 @@ button { border: 0; background: none; padding: 0; cursor: pointer; touch-action:
 .sw-chip .av { border-radius: 50%; box-shadow: var(--mis-s) var(--navy); display: block; flex: none; }
 .sw-bar .sw-code { margin: 0 6px; }
 @media (max-width: 599px) { .sw-bar .sw-code.opt { display: none; } }
+/* With the language switch the bar holds up to five 64 px targets. A narrow phone shows them edge to edge, and the
+   bar gives up words before it gives up a target: first the role's name beside a writer, then every label. */
+.sw-bar .sw-chip { flex: 0 1 auto; min-width: var(--tap); }
+@media (max-width: 479px) {
+  .sw-bar { gap: 0; }
+  .sw-bar.duo .sw-chip:first-child { flex: none; width: var(--tap); padding: 0; justify-content: center; }
+  .sw-bar.duo .sw-chip:first-child .lbl { display: none; }
+}
+@media (max-width: 379px) {
+  .sw-bar { padding: 0; }
+  .sw-bar .sw-chip { flex: none; width: var(--tap); padding: 0; justify-content: center; }
+  .sw-bar .sw-chip .lbl { display: none; }
+  /* The role picker under the bar prints the code large. */
+  .sw-bar .sw-code { display: none; }
+}
 
 .sw-gear { position: relative; width: var(--tap); height: var(--tap); flex: none; display: grid; place-items: center; color: var(--navy); touch-action: none; }
 .sw-gear svg.ring { position: absolute; inset: 4px; width: 56px; height: 56px; transform: rotate(-90deg); }

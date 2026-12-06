@@ -4,6 +4,7 @@ import { Avatar } from '../art/avatars.tsx'
 import { Icon } from '../art/icons.tsx'
 import { useT, type Key } from '../i18n/index.tsx'
 import { ROLE_ICON } from '../screens/RolePicker.tsx'
+import LangSwitch from './LangSwitch.tsx'
 
 const HOLD_MS = 1500
 
@@ -71,11 +72,13 @@ interface Props {
   onSettings: () => void
 }
 
-/** The small bar above every role screen: what this screen is, who is writing, the code and the settings gear. */
+/** The small bar above every role screen: what this screen is, who is writing, the code, the language and the settings gear. */
 export default function RoleBar({ code, role, person, frame, onChangeRole, onChangePerson, onSettings }: Props) {
   const t = useT()
+  const tv = role === 'board'
+  const duo = role === 'letters' && person !== null
   return (
-    <header className={role === 'board' ? 'sw-bar float' : 'sw-bar'}>
+    <header className={tv ? 'sw-bar float' : duo ? 'sw-bar duo' : 'sw-bar'}>
       {role && (
         <button type="button" className="sw-chip" onClick={onChangeRole} aria-label={`${t(`role.${role}` as Key)}. ${t('role.change')}`}>
           <span className="sw-disc"><Icon name={ROLE_ICON[role]} size={role === 'santa' ? 18 : 22} /></span>
@@ -93,6 +96,8 @@ export default function RoleBar({ code, role, person, frame, onChangeRole, onCha
         </button>
       )}
       <span className={role ? 'sw-code opt' : 'sw-code'} aria-label={`${t('join.code')} ${code}`}>{code}</span>
+      {/* A demo frame follows the switch on the page around it. */}
+      {!frame && <LangSwitch size={tv ? 'sm' : 'md'} />}
       {!frame && <HoldGear onOpen={onSettings} />}
     </header>
   )

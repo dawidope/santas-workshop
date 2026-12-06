@@ -26,6 +26,8 @@ const EN = en as Record<string, string>
 /** The only Polish texts that may read exactly like the English ones. */
 const SAME_IN_BOTH = new Set([
   'join.placeholder', 'santa.hoho', 'toy.robot', 'toy.puzzle',
+  // each language is named in itself, whatever the screen speaks
+  'lang.pl', 'lang.en',
 ])
 
 describe('i18n', () => {
