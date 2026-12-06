@@ -12,7 +12,7 @@ import { isDemoYou, personName } from '../i18n/personName.ts'
 import Button from './Button.tsx'
 import { GiftDot } from './GiftDot.tsx'
 import { plateKey } from './thanksHint.ts'
-import { lettersOf, trackerLetters } from './trackerLetters.ts'
+import { lettersOf, trackerLetters, trackerRows } from './trackerLetters.ts'
 
 /** A press on "Thank Santa" this soon after "Got it!" is the same tap landing twice. */
 const DOUBLE_TAP_MS = 400
@@ -104,7 +104,7 @@ interface Props {
   send: (cmd: Command) => string
   /** The child wants to thank Santa for this delivered letter. */
   onThank: (letterId: string) => void
-  /** Other children who write on this phone and whose gift has arrived: each gets a card that calls them back. */
+  /** Other children who write on this phone and whose gift has arrived: each gets a row that calls them back. */
   others?: Person[]
 }
 
@@ -128,21 +128,22 @@ export default function LetterTracker({ workshop, person, send, onThank, others 
 
   return (
     <ul className="sw-track">
-      {others.map((p) => {
-        return (
-          <li key={p.id} className="sw-letter sw-callback">
-            <div className="arrive" role="status">
-              <span className="who"><Avatar id={p.avatar} size={72} /><GiftDot size={34} /></span>
-              <p>{arrivedLine(t, p)}</p>
-              <div className="acts">
-                <Button ink="white" className="onnavy" onClick={() => send({ type: 'selectPerson', personId: p.id })}>{t('letters.thatsMe')}</Button>
-                <Speaker words={arrivalWords(t, p, workshop)} lang={lang} label={t('letters.hear')} />
+      {trackerRows(letters, others).map((row) => {
+        if (row.kind === 'callback') {
+          // One short row under this child's own gifts: the other child's animal, the words and "That's me!". The
+          // phone said both names aloud when the sleigh landed.
+          const p = row.person
+          return (
+            <li key={p.id} className="sw-letter sw-callback">
+              <div className="call" role="status">
+                <span className="who"><Avatar id={p.avatar} size={52} /><GiftDot size={26} /></span>
+                <p>{arrivedLine(t, p)}</p>
+                <Button ink="white" size="md" className="onnavy" onClick={() => send({ type: 'selectPerson', personId: p.id })}>{t('letters.thatsMe')}</Button>
               </div>
-            </div>
-          </li>
-        )
-      })}
-      {letters.map((l) => {
+            </li>
+          )
+        }
+        const l = row.letter
         const stage = letterStage(l, workshop)
         const packing = stage === 'packing'
         const home = stage === 'here' || stage === 'thanked'

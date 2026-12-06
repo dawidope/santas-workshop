@@ -149,7 +149,11 @@
 
 /* A gift for another child who writes on this phone: their face calls them over. Pink, so it is not taken for the
    blue card of the child who is writing now. */
-.sw-letter.sw-callback { background: var(--pink); color: var(--navy); box-shadow: var(--mis) var(--navy); padding: 14px 14px 18px; }
+.sw-letter.sw-callback { background: var(--pink); color: var(--navy); box-shadow: var(--mis) var(--navy); padding: 10px 12px 12px; }
+/* One row: the child's animal, the words, "That's me!". Small enough to leave the own "Got it!" above it in view. */
+.sw-callback .call { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.sw-callback .call p { font: 400 clamp(16px, 4.6vw, 20px)/1.06 var(--disp); text-wrap: balance; overflow-wrap: anywhere; }
+.sw-callback .call .sw-btn { padding: 6px 16px 8px; font-size: 18px; margin-right: 5px; }
 .sw-letter.sw-callback :focus-visible { outline-color: var(--navy); }
 .sw-callback .who { position: relative; display: block; border-radius: 50%; box-shadow: var(--mis-s) var(--navy); animation: sw-hop .5s cubic-bezier(.3, 1.5, .6, 1); }
 .sw-callback .who .sw-giftdot { background: var(--yel); right: -9px; top: -7px; }

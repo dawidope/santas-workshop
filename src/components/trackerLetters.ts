@@ -20,6 +20,23 @@ export function trackerLetters(w: Workshop, personId: string, max: number): Lett
   return [...first, ...all.filter((l) => !needsChild(l)).slice(0, Math.max(0, max - first.length))]
 }
 
+/** One row of the tracker: a letter of this child, or the call for another child of this phone whose gift is here. */
+export type TrackerRow = { kind: 'letter'; letter: Letter } | { kind: 'callback'; person: Person }
+
+/**
+ * The tracker top to bottom: this child's letters that wait for them first (from `trackerLetters`), then one call
+ * for each other child of this phone whose gift has arrived, then this child's other letters. A small phone keeps
+ * the child's own "Got it!" in view; the call is one short row under it.
+ */
+export function trackerRows(letters: Letter[], others: Person[]): TrackerRow[] {
+  const row = (letter: Letter): TrackerRow => ({ kind: 'letter', letter })
+  return [
+    ...letters.filter(needsChild).map(row),
+    ...others.map((person): TrackerRow => ({ kind: 'callback', person })),
+    ...letters.filter((l) => !needsChild(l)).map(row),
+  ]
+}
+
 /** The sleigh with this letter's gift has landed and the child has not said "Got it!" yet. */
 const landed = (l: Letter, w: Workshop) => l.status === 'flown' && !(w.flight !== null && w.flight.round === l.round)
 
