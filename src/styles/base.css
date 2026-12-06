@@ -155,9 +155,14 @@ button { border: 0; background: none; padding: 0; cursor: pointer; touch-action:
 .sw-bar.float .tip { top: auto; bottom: 62px; }
 
 /* ---------- The elf banner ---------- */
-/* On a phone the banner's place is always kept, so the screen under it never moves when an elf comes or goes. */
-.sw-needs-slot { flex: none; height: 78px; margin: 0 var(--pad) 10px; }
-.sw-needs-slot .sw-needs { height: 100%; margin: 0; padding: 4px 9px 4px 12px; animation: sw-needs-in .22s ease-out; }
+/* On a phone the banner never moves the screen under it when an elf comes or goes. A tall phone keeps a place
+   for it under the role bar, banner or not. A short one has no 88 px to spare: there the banner lies over the
+   top of the screen (its title) for as long as there is no elf, clear of the role bar and its gear. */
+.sw-needs-slot { position: relative; z-index: 30; flex: none; height: 0; margin: 0 var(--pad); }
+.sw-needs-slot .sw-needs { position: absolute; left: 0; right: 0; top: 0; height: 78px; margin: 0; padding: 4px 9px 4px 12px; animation: sw-needs-in .22s ease-out; }
+@media (min-height: 700px) {
+  .sw-needs-slot { height: 78px; margin-bottom: 10px; }
+}
 .sw-needs-slot .sw-needs b { text-wrap: balance; }
 @keyframes sw-needs-in { from { opacity: 0; } }
 @media (max-width: 379px) { .sw-needs-slot .sw-needs .sw-disc { display: none; } }
@@ -306,5 +311,5 @@ button { border: 0; background: none; padding: 0; cursor: pointer; touch-action:
   /* The hold ring is the only feedback that a long press is working, so it keeps its timing. */
   .sw-gear.holding .ring .fill { transition: stroke-dashoffset 1.5s linear !important; }
   /* The same for a toy's hold ring: it only fades in, without the move. */
-  .sw-toy.holding .hold { animation: sw-toy-hold-still .5s linear .12s both !important; }
+  .sw-toy.holding .hold { animation: sw-toy-hold-still .38s linear .12s both !important; }
 }
