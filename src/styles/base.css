@@ -170,7 +170,9 @@ button { border: 0; background: none; padding: 0; cursor: pointer; touch-action:
 .sw-chip span.lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sw-chip small { display: block; font: 500 13px/1.1 var(--text); opacity: .8; margin-top: 2px; }
 .sw-chip:active .sw-disc, .sw-chip:active .av { transform: translate(2px, 3px); box-shadow: 1px 1px 0 var(--navy); }
-.sw-chip .av { border-radius: 50%; box-shadow: var(--mis-s) var(--navy); display: block; flex: none; }
+.sw-chip .av { position: relative; border-radius: 50%; box-shadow: var(--mis-s) var(--navy); display: block; flex: none; }
+/* A gift waits for this face: a pink stamp on its shoulder, on the chip, in "Who's writing?" and on a gift's card. */
+.sw-giftdot { position: absolute; right: -8px; top: -8px; border-radius: 50%; display: grid; place-items: center; background: var(--pink); box-shadow: 2px 2px 0 var(--navy); transform: rotate(10deg); animation: sw-stamp .2s cubic-bezier(.3, 1.6, .6, 1); }
 .sw-bar .sw-code { margin: 0 6px; }
 @media (max-width: 599px) { .sw-bar .sw-code.opt { display: none; } }
 /* With the language switch the bar holds up to five 64 px targets. A narrow phone shows them edge to edge, and the
@@ -195,8 +197,9 @@ button { border: 0; background: none; padding: 0; cursor: pointer; touch-action:
 .sw-gear .ring .track { stroke: var(--tint); }
 .sw-gear .ring .fill { stroke: var(--pink); stroke-linecap: round; stroke-dasharray: 151; stroke-dashoffset: 151; transition: stroke-dashoffset .2s ease-out; }
 .sw-gear.holding .ring .fill { stroke-dashoffset: 0; transition: stroke-dashoffset 1.5s linear; }
-/* As wide as its words, and wrapped only where a small phone cannot hold the longer Polish hint. */
-.sw-gear .tip { position: absolute; right: 6px; top: 62px; z-index: 5; width: max-content; max-width: calc(100vw - 32px); text-wrap: balance; background: var(--navy); color: var(--white); font: 600 15px/1 var(--text); padding: 10px 14px; border-radius: 12px; box-shadow: var(--mis-s) var(--yel); }
+/* As wide as its words, and wrapped only where a small phone cannot hold the longer Polish hint. It is printed over
+   whatever is under the bar, the "no elf yet" line included. */
+.sw-gear .tip { position: absolute; right: 6px; top: 62px; z-index: 40; width: max-content; max-width: calc(100vw - 32px); text-wrap: balance; background: var(--navy); color: var(--white); font: 600 15px/1 var(--text); padding: 10px 14px; border-radius: 12px; box-shadow: var(--mis-s) var(--yel); }
 
 /* On the TV the bar gets out of the picture: two quiet buttons down on the snow. */
 .sw-bar.float { position: absolute; right: 10px; bottom: 8px; z-index: 20; height: auto; padding: 0; opacity: .5; }
@@ -205,17 +208,18 @@ button { border: 0; background: none; padding: 0; cursor: pointer; touch-action:
 .sw-bar.float .tip { top: auto; bottom: 62px; }
 
 /* ---------- The elf banner ---------- */
-/* On a phone the banner never moves the screen under it when an elf comes or goes. A tall phone keeps a place
-   for it under the role bar, banner or not. A short one has no 88 px to spare: there the banner lies over the
-   top of the screen (its title) for as long as there is no elf, clear of the role bar and its gear. */
-.sw-needs-slot { position: relative; z-index: 30; flex: none; height: 0; margin: 0 var(--pad); }
-.sw-needs-slot .sw-needs { position: absolute; left: 0; right: 0; top: 0; height: 78px; margin: 0; padding: 4px 9px 4px 12px; animation: sw-needs-in .22s ease-out; }
-@media (min-height: 700px) {
-  .sw-needs-slot { height: 78px; margin-bottom: 10px; }
-}
-.sw-needs-slot .sw-needs b { text-wrap: balance; }
+/* On the child's phone and on Santa's it is one small line that takes no taps, in a row of its own under the role
+   bar. The row is there with or without the line, so an elf coming or going moves nothing, and the line can never
+   lie over a title or a button. */
+.sw-elfnote-slot { flex: none; height: 32px; margin: 0 var(--pad) 2px; padding-top: 3px; pointer-events: none; }
+.sw-elfnote { display: inline-flex; align-items: center; gap: 7px; height: 26px; max-width: 100%; padding: 0 12px 1px 4px; border-radius: 99px; background: var(--yel); color: var(--navy); font: 600 14px/1 var(--text); white-space: nowrap; transform: rotate(-.5deg); box-shadow: 2px 2px 0 var(--navy); animation: sw-needs-in .22s ease-out; }
+.sw-elfnote i { width: 20px; height: 20px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--red); color: var(--white); }
 @keyframes sw-needs-in { from { opacity: 0; } }
-@media (max-width: 379px) { .sw-needs-slot .sw-needs .sw-disc { display: none; } }
+/* A short phone has no height to give away: there the role bar gives the row most of what it takes. */
+@media (max-height: 699px) {
+  .sw-shell:has(> .sw-elfnote-slot) > .sw-bar { height: 64px; }
+  .sw-elfnote-slot { height: 30px; margin-bottom: 0; padding-top: 2px; }
+}
 .sw-needs { flex: none; margin: 0 var(--pad) 12px; display: flex; align-items: center; gap: 12px; background: var(--yel); border-radius: 18px; padding: 10px 12px 10px 14px; transform: rotate(-.5deg); box-shadow: var(--mis-s) var(--navy); }
 .sw-needs b { font: 400 clamp(18px, 4.9vw, 22px)/1.05 var(--disp); flex: 1; }
 .sw-needs .sw-disc { background: var(--red); width: 44px; height: 44px; box-shadow: none; }
@@ -270,6 +274,8 @@ button { border: 0; background: none; padding: 0; cursor: pointer; touch-action:
 .sw-face:nth-child(3n+1) { transform: rotate(-1deg); }
 .sw-face:nth-child(3n+2) { transform: rotate(.8deg); }
 .sw-face:active { transform: translate(3px, 4px); box-shadow: 2px 2px 0 var(--tint); }
+.sw-face .pic { position: relative; display: block; }
+.sw-face .pic .sw-giftdot { right: -4px; top: -2px; }
 .sw-face b { font: 400 25px/1.05 var(--disp); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px 2px; }
 .sw-face.add { background: none; box-shadow: none; border: 3px dashed var(--blue); transform: none; align-content: center; }
 .sw-face.add:active { background: var(--tint); transform: none; }

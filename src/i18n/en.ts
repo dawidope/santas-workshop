@@ -45,6 +45,7 @@ export const en = {
   'role.keep': 'Stay here',
   'role.person': 'Change who is writing',
   'role.needsElfBe': 'Be the elf',
+  'role.noElf': 'No elf yet',
   // letters (phone)
   'letters.dear': 'Dear Santa,',
   'letters.pick': 'Pick up to 3 toys',
@@ -63,6 +64,9 @@ export const en = {
   'letters.status.flying': 'Flying!',
   'letters.status.here': 'Your gift is here!',
   'letters.status.thanked': 'Santa says thank you!',
+  'letters.arrived': '{name}, your gift has arrived!',
+  'letters.thatsMe': "That's me!",
+  'letters.giftWaiting': 'A gift is waiting',
   // thank-you plate
   'thanks.open': 'Thank Santa',
   'thanks.title': 'A plate for Santa',

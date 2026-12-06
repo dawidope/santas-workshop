@@ -5,6 +5,8 @@ import { Icon } from '../art/icons.tsx'
 import { useT, type Key } from '../i18n/index.tsx'
 import { personName } from '../i18n/personName.ts'
 import { ROLE_ICON } from '../screens/RolePicker.tsx'
+import { GiftDot } from './GiftDot.tsx'
+import { setGearHeld } from './hold.ts'
 import LangSwitch from './LangSwitch.tsx'
 
 const HOLD_MS = 1500
@@ -39,6 +41,7 @@ function HoldGear({ onOpen }: { onOpen: () => void }) {
     }, HOLD_MS)
   }
   useEffect(() => () => {
+    setGearHeld(false)
     if (timer.current) clearTimeout(timer.current)
     if (tipTimer.current) clearTimeout(tipTimer.current)
   }, [])
@@ -47,8 +50,9 @@ function HoldGear({ onOpen }: { onOpen: () => void }) {
   return (
     <button
       type="button" className={holding ? 'sw-gear holding' : 'sw-gear'} aria-label={t('settings.open')}
-      onPointerDown={(e) => { if (e.button === 0) start() }}
-      onPointerUp={() => stop(true)} onPointerLeave={() => stop(false)} onPointerCancel={() => stop(false)}
+      onPointerDown={(e) => { if (e.button === 0) { setGearHeld(true); start() } }}
+      onPointerUp={() => { setGearHeld(false); stop(true) }}
+      onPointerLeave={() => { setGearHeld(false); stop(false) }} onPointerCancel={() => { setGearHeld(false); stop(false) }}
       onKeyDown={(e) => { if (isKey(e.key) && !e.repeat) { e.preventDefault(); start() } }}
       onKeyUp={(e) => { if (isKey(e.key)) stop(true) }}
       onBlur={() => stop(false)} onContextMenu={(e) => e.preventDefault()}
@@ -68,19 +72,23 @@ interface Props {
   role: Role | null
   person: Person | null
   frame: boolean
+  /** The writer on the chip has a gift waiting. */
+  gift?: boolean
   onChangeRole: () => void
   onChangePerson: () => void
   onSettings: () => void
 }
 
 /** The small bar above every role screen: what this screen is, who is writing, the code, the language and the settings gear. */
-export default function RoleBar({ code, role, person, frame, onChangeRole, onChangePerson, onSettings }: Props) {
+export default function RoleBar({ code, role, person, frame, gift, onChangeRole, onChangePerson, onSettings }: Props) {
   const t = useT()
   const tv = role === 'board'
-  const duo = role === 'letters' && person !== null
+  // A demo frame has no change-screen button: the demo page around it owns the roles.
+  const change = role !== null && !frame
+  const duo = change && role === 'letters' && person !== null
   return (
     <header className={tv ? 'sw-bar float' : duo ? 'sw-bar duo' : 'sw-bar'}>
-      {role && (
+      {change && (
         <button type="button" className="sw-chip" onClick={onChangeRole} aria-label={`${t(`role.${role}` as Key)}. ${t('role.change')}`}>
           <span className="sw-disc"><Icon name={ROLE_ICON[role]} size={role === 'santa' ? 18 : 22} /></span>
           <span className="lbl">
@@ -91,8 +99,8 @@ export default function RoleBar({ code, role, person, frame, onChangeRole, onCha
       )}
       <span className="gap" />
       {role === 'letters' && person && (
-        <button type="button" className="sw-chip" onClick={onChangePerson} aria-label={`${personName(person, t)}. ${t('role.person')}`}>
-          <span className="av"><Avatar id={person.avatar} size={44} /></span>
+        <button type="button" className="sw-chip" onClick={onChangePerson} aria-label={`${personName(person, t)}. ${gift ? `${t('letters.giftWaiting')}. ` : ''}${t('role.person')}`}>
+          <span className="av"><Avatar id={person.avatar} size={44} />{gift && <GiftDot />}</span>
           <span className="lbl">{personName(person, t)}</span>
         </button>
       )}

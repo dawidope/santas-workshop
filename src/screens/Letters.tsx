@@ -7,12 +7,16 @@ import { Icon } from '../art/icons.tsx'
 import { SleighArt } from '../art/scene.tsx'
 import { Toy } from '../art/toys.tsx'
 import Button from '../components/Button.tsx'
-import LetterTracker, { letterStage, lettersOf } from '../components/LetterTracker.tsx'
+import { GiftDot } from '../components/GiftDot.tsx'
+import LetterTracker, { arrivalWords, letterStage, lettersOf } from '../components/LetterTracker.tsx'
 import ThanksPlate from '../components/ThanksPlate.tsx'
 import ToyTile from '../components/ToyTile.tsx'
+import { addWriter, giftWaiting, othersArrived, parseWriters } from '../components/trackerLetters.ts'
 import { playSound } from '../audio/sfx.ts'
-import { canSpeak, speak, voiceLang } from '../audio/voice.ts'
+import { canSpeak, sayNow, speak, voiceLang } from '../audio/voice.ts'
+import { deviceStorage } from '../device.ts'
 import { useLang, useT, type Key } from '../i18n/index.tsx'
+import { personName } from '../i18n/personName.ts'
 import '../styles/letters.css'
 import { lateLetter, newLetter } from './lettersPost.ts'
 import { togglePick } from './toyPicks.ts'
@@ -66,11 +70,26 @@ function Title({ strip, children }: { strip: ReactNode; children: ReactNode }) {
   )
 }
 
-function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Person }) {
+/** Remembers that this person writes on this phone, and returns everyone who has. Storage may refuse: then it is only them. */
+function rememberWriter(deviceId: string, code: string, personId: string): string[] {
+  const key = `sw:writers:${deviceId}:${code}`
+  const storage = deviceStorage()
+  let writers: string[] = []
+  try { writers = parseWriters(storage.getItem(key)) } catch { /* blocked storage */ }
+  const next = addWriter(writers, personId)
+  if (next !== writers) try { storage.setItem(key, JSON.stringify(next)) } catch { /* nothing to remember with */ }
+  return next
+}
+
+function LettersFor({ workshop, person, send, deviceId }: RoleScreenProps & { person: Person }) {
   const t = useT()
-  const voice = voiceLang(useLang())
+  const lang = useLang()
+  const voice = voiceLang(lang)
   const mine = lettersOf(workshop, person.id)
-  const [mode, setMode] = useState<'write' | 'fly' | 'track'>(() => (mine.length > 0 ? 'track' : 'write'))
+  // Two children may share this phone. The one who is not writing now still has to learn that their gift is here.
+  const [writers] = useState(() => rememberWriter(deviceId, workshop.code, person.id))
+  const others = othersArrived(workshop, writers, person.id)
+  const [mode, setMode] = useState<'write' | 'fly' | 'track'>(() => (mine.length > 0 || others.length > 0 ? 'track' : 'write'))
   const [picked, setPicked] = useState<ToyId[]>([])
   const [fullHint, setFullHint] = useState(false)
   // The group of toys on show. The picks are not its business: they stay when the child turns to another group.
@@ -125,13 +144,27 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
     setMode('track')
   }, [late])
 
-  // A gift that has just landed brings the child back to the letters, whatever they were doing.
-  const arrived = mine.filter((l) => letterStage(l, workshop) === 'arrived').length
-  const seenArrived = useRef(arrived)
+  // A gift that has just landed, for this child or for another one of this phone, brings the phone back to the
+  // letters, whatever was on it, rings once and says whose gift it is: the child it is for may not be looking.
+  const landedNow = [person, ...others].flatMap((p) =>
+    lettersOf(workshop, p.id).filter((l) => letterStage(l, workshop) === 'arrived').map((l) => ({ id: l.id, person: p })))
+  const landedKey = landedNow.map((a) => a.id).join(' ')
+  const seenLanded = useRef<Set<string> | null>(null)
+  const announce = useRef({ landedNow, t, lang, workshop })
+  announce.current = { landedNow, t, lang, workshop }
   useEffect(() => {
-    if (arrived > seenArrived.current) setMode((m) => (m === 'write' ? 'track' : m))
-    seenArrived.current = arrived
-  }, [arrived])
+    const now = announce.current
+    // What had already landed when this child sat down is not news.
+    const seen = seenLanded.current
+    seenLanded.current = new Set(now.landedNow.map((a) => a.id))
+    if (seen === null) return
+    const fresh = [...new Set(now.landedNow.filter((a) => !seen.has(a.id)).map((a) => a.person))]
+    if (fresh.length === 0) return
+    setMode((m) => (m === 'write' ? 'track' : m))
+    playSound('jingle')
+    // One sleigh may bring gifts for two children of this phone: both names are said, in one go.
+    sayNow(fresh.map((p) => arrivalWords(now.t, personName(p, now.t), now.workshop)).map((s) => (/[.!?]$/.test(s) ? s : `${s}.`)).join(' '), now.lang)
+  }, [landedKey])
 
   // The plate is open for one delivered letter; it closes by itself once Santa has it (or the letter is gone).
   const [plateFor, setPlateFor] = useState<string | null>(null)
@@ -147,11 +180,14 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
     setFailed(false)
     const next = togglePick(picked, id, MAX_TOYS)
     if (!next.full) {
+      // A toy that goes into the letter says its name: a child who cannot read hears what they picked.
+      if (next.picks.length > picked.length) sayNow(t(`toy.${id}` as Key), lang)
       setPicked(next.picks)
       setFullHint(false)
       return
     }
-    // The letter is full: the tray shakes its head and says why. Nothing is lost.
+    // The letter is full: the tray shakes its head and says why, aloud too. Nothing is lost.
+    sayNow(t('letters.full'), lang)
     setFullHint(true)
     if (hintTimer.current) clearTimeout(hintTimer.current)
     hintTimer.current = setTimeout(() => setFullHint(false), HINT_MS)
@@ -191,12 +227,14 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
     return <ThanksPlate key={plate.id} letter={plate} send={send} onClose={() => setPlateFor(null)} />
   }
 
-  // With no letters left (a new game cleared them) there is nothing to follow, so the child writes.
-  if (mode === 'track' && mine.length > 0) {
+  // With no letters left (a new game cleared them) there is nothing to follow, so the child writes. A gift for
+  // another child of this phone is something to show, though.
+  const toFollow = mine.length > 0 || others.length > 0
+  if (mode === 'track' && toFollow) {
     return (
       <div className="sw-mail">
         <Title strip={strip}>{t('letters.mine')}</Title>
-        <LetterTracker workshop={workshop} person={person} send={send} onThank={setPlateFor} />
+        <LetterTracker workshop={workshop} person={person} send={send} onThank={setPlateFor} others={others} />
         <div className="end">
           <Button ink="blue" icon="mail" wide onClick={() => setMode('write')}>{t('letters.another')}</Button>
         </div>
@@ -206,9 +244,11 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
 
   const full = picked.length >= MAX_TOYS
   const speech = canSpeak()
+  // The way back to the letters wears the gift stamp while a gift waits there, for this child or another of this phone.
+  const waiting = others.length > 0 || giftWaiting(workshop, person.id)
   return (
     <div className="sw-write">
-      <header className={mine.length > 0 ? 'head both' : 'head'}>
+      <header className={toFollow ? 'head both' : 'head'}>
         <Title strip={strip}>{t('letters.dear')}</Title>
         <div className="ask">
           <p>{t('letters.pick')}</p>
@@ -218,10 +258,11 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
             </button>
           )}
         </div>
-        {mine.length > 0 && (
+        {toFollow && (
           <button type="button" className="sw-chip back" onClick={() => setMode('track')}>
-            <span className="sw-disc"><Icon name="mail" size={20} /></span>
+            <span className="sw-disc"><Icon name="mail" size={20} />{waiting && <GiftDot size={24} />}</span>
             <span className="lbl">{t('letters.mine')}</span>
+            {waiting && <span className="sw-vh">{t('letters.giftWaiting')}</span>}
           </button>
         )}
       </header>
@@ -230,7 +271,7 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
         {GROUP_TABS.map(({ group: g, toys }) => {
           const n = picked.filter((id) => groupOf(id) === g).length
           return (
-            <button key={g} type="button" className={g === group ? 'tab on' : 'tab'} aria-pressed={g === group} onClick={() => setGroup(g)}>
+            <button key={g} type="button" className={g === group ? 'tab on' : 'tab'} aria-pressed={g === group} onClick={() => { setGroup(g); sayNow(t(`toyGroup.${g}` as Key), lang) }}>
               <span className="pic"><Toy id={toys[0]} size={44} /></span>
               <span className="lbl">{t(`toyGroup.${g}` as Key)}</span>
               {/* How many toys from this group are in the letter, so a pick in another group is not forgotten. */}

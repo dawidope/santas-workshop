@@ -57,6 +57,7 @@ const words: Record<Key, string> & Forms = {
   'role.keep': 'Zostań tutaj',
   'role.person': 'Zmień, kto pisze',
   'role.needsElfBe': 'Bądź elfem',
+  'role.noElf': 'Nie ma jeszcze elfa',
   // letters (phone)
   'letters.dear': 'Drogi Mikołaju,',
   // Spelled out: the speaker button reads it aloud, and a voice says "do trzech" only from words.
@@ -76,6 +77,9 @@ const words: Record<Key, string> & Forms = {
   'letters.status.flying': 'W locie!',
   'letters.status.here': 'Twój prezent już jest!',
   'letters.status.thanked': 'Mikołaj dziękuje!',
+  'letters.arrived': '{name}, Twój prezent już jest!',
+  'letters.thatsMe': 'To ja!',
+  'letters.giftWaiting': 'Prezent czeka',
   // thank-you plate
   'thanks.open': 'Podziękuj Mikołajowi',
   'thanks.title': 'Talerzyk dla Mikołaja',

@@ -1,6 +1,7 @@
 /**
- * Spoken words, from the browser's own voices. Always started by a tap, never on its own, and never through
- * the sound sink in `sfx.ts` (a demo frame with the sound off still lets a child press Listen).
+ * Spoken words, from the browser's own voices. Started by a tap, with one exception: the child's phone says that
+ * a gift has arrived (a browser that wants a tap first simply stays silent). Never through the sound sink in
+ * `sfx.ts` (a demo frame with the sound off still lets a child press Listen).
  * Nothing here touches `window` or `speechSynthesis` until a function is called.
  */
 
@@ -117,4 +118,29 @@ export function primeSpeech(): void {
 /** Says one text in `lang`. With no voice listed for `lang`, the engine is asked for `lang` anyway. */
 export function speak(text: string, lang: string): void {
   speakAll([{ text, lang }])
+}
+
+/** How long after `cancel()` the new words are spoken: Chrome drops an utterance spoken in the same tick. */
+export const SAY_GAP_MS = 50
+
+/**
+ * Says `text` now in the screen's language, in place of whatever was being said. For words that follow a child's
+ * fingers (a toy's name on every pick). The old words stop at once; the new ones start a moment later, because
+ * Chrome drops an utterance spoken in the same tick as `cancel()`. A newer call takes the place of one still
+ * waiting, so rapid taps never stack: only the last name is said.
+ */
+export function sayNow(text: string, lang: Lang): void {
+  if (!canSpeak()) return
+  const synth = globalThis.speechSynthesis
+  // Anything still waiting (an older `sayNow`, `speakAll`'s gap or its slow voice list) is now out of date.
+  const mine = ++latest
+  synth.cancel()
+  synth.resume?.()
+  // iOS allows the first speech of a page only inside the tap itself, and the words come from a timer.
+  primeSpeech()
+  setTimeout(() => {
+    if (mine !== latest) return
+    // The voices may not be listed yet; `say` then asks the engine for the language itself.
+    say(synth, synth.getVoices(), [{ text, lang: voiceLang(lang) }])
+  }, SAY_GAP_MS)
 }
