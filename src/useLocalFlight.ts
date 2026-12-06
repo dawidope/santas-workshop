@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import { flightMode } from '../shared/pilot.ts'
 import { COUNTDOWN_MS } from '../shared/rules.ts'
 import type { Device, Flight, Role, Workshop } from '../shared/types.ts'
@@ -64,37 +65,95 @@ export function isLocalFlight(flight: Flight | null, mineStartsAt: number | null
   return !devices.some((d) => d.online && d.role === 'board')
 }
 
-/** A round this device plays, and the latest it can still be in the air: the `endsAt` it first had (a takeover lands by then). */
+/**
+ * A round this device plays, and the latest it can still be in the air: the latest `endsAt` the flight had while it
+ * was this device's. `takeControl` pushes the safety fuse far out, so the first `endsAt` alone is not enough.
+ */
 export interface Played { round: number; until: number }
 
 /**
  * Pure: the round this device plays itself after this state. The flight it started (`local`) gives its round; the
  * autopilot's takeover rewrites the flight's start, so the press no longer matches it, but not its round, and the
- * same round goes on being played. It is forgotten when no flight is in the air, another round is, or its first
- * `endsAt` is past (`now`): a round number met again after "New game" is someone else's flight.
+ * same round goes on being played. It is forgotten when no flight is in the air, another round is, or its fuse
+ * (`until`) is past (`now`): a round number met again after "New game" is someone else's flight.
+ *
+ * The fuse follows the flight for as long as it is known to be this device's: while its start still matches the
+ * press (`local`; a santa taking the reins keeps the start and sets a much later `endsAt`), and while this device
+ * steers it itself (`piloting`: a lone elf took the reins). So auto → santa → auto is still this device's flight
+ * long after the `endsAt` it took off with.
  */
-export function playedRound(prev: Played | null, flight: Flight | null, local: boolean, now: number): Played | null {
+export function playedRound(prev: Played | null, flight: Flight | null, local: boolean, now: number, piloting = false): Played | null {
   if (!flight) return null
-  if (local) return prev?.round === flight.round ? prev : { round: flight.round, until: flight.endsAt }
-  return prev?.round === flight.round && now <= prev.until ? prev : null
+  const same = prev?.round === flight.round ? prev : null
+  if (local) return same === null ? { round: flight.round, until: flight.endsAt } : later(same, flight)
+  if (same === null || now > same.until) return null
+  return piloting ? later(same, flight) : same
 }
 
-/** Whether this device goes on playing a flight it no longer matches by its start: the round it played, once steered (taken over), and still no TV. */
-export function keptLocal(flight: Flight | null, p: Played | null, devices: Device[]): boolean {
-  return flight !== null && p !== null && flight.round === p.round && flight.reached !== undefined && !devices.some((d) => d.online && d.role === 'board')
+const later = (p: Played, flight: Flight): Played => (flight.endsAt > p.until ? { round: p.round, until: flight.endsAt } : p)
+
+/**
+ * Whether this device goes on playing a flight it no longer matches by its start: the round it played, once steered
+ * (taken over), and still no TV. A flight that says who pressed "Take off!" (`by`) must say it was `deviceId`.
+ */
+export function keptLocal(flight: Flight | null, p: Played | null, devices: Device[], deviceId?: string): boolean {
+  if (flight === null || p === null || flight.round !== p.round || flight.reached === undefined) return false
+  if (deviceId !== undefined && flight.by !== undefined && flight.by !== deviceId) return false
+  return !devices.some((d) => d.online && d.role === 'board')
 }
 
 /** Whether this device plays the flight in the air itself, full screen: one it started, or that one after a takeover. `now` is the server clock. */
 export function localFlightShown(workshop: Workshop, deviceId: string, now: number): boolean {
   const role = workshop.devices.find((d) => d.id === deviceId)?.role ?? null
   const local = isLocalFlight(workshop.flight, claimLocalTakeoff(workshop.flight, now, role), workshop.devices, deviceId)
-  played = playedRound(played, workshop.flight, local, now)
-  return local || keptLocal(workshop.flight, played, workshop.devices)
+  const f = workshop.flight
+  // The device that steers has the cockpit instead, but the round stays its own for when the autopilot takes it back.
+  const piloting = f !== null && flightMode(f) === 'santa' && f.pilot === deviceId
+  played = playedRound(played, f, local, now, piloting)
+  return local || (!piloting && keptLocal(f, played, workshop.devices, deviceId))
 }
 
 /** True while the flight this device started is in the air (also once the autopilot has it) and no board is online to show it. */
 export function useLocalFlight(workshop: Workshop, deviceId: string, serverNow: () => number): boolean {
   return localFlightShown(workshop, deviceId, serverNow())
+}
+
+/** What `LocalFlight` draws: the flight full screen, collapsed to a slim strip, this device's own cockpit, or nothing. */
+export type LocalFlightView = 'overlay' | 'strip' | 'cockpit' | 'none'
+
+/**
+ * Pure. `pilot`: this device steers the flight and has a cockpit to do it with, which comes before everything.
+ * `shown`: it plays the flight itself (`localFlightShown`, or a santa phone watching). `landed`: the flight has
+ * ended on this screen. `collapsed`: "Back to the workshop" was pressed.
+ */
+export function localFlightView(o: { shown: boolean; pilot: boolean; landed: boolean; collapsed: boolean }): LocalFlightView {
+  if (o.pilot) return 'cockpit'
+  if (!o.shown || o.landed) return 'none'
+  return o.collapsed ? 'strip' : 'overlay'
+}
+
+/**
+ * The flight `LocalFlight` has collapsed, for the sleigh strip of the same screen: the strip then offers the
+ * way back to it. Outside any component, like the takeoff mark: the two components are siblings.
+ */
+export interface FlightStrip { round: number; open: () => void }
+let strip: FlightStrip | null = null
+const stripListeners = new Set<() => void>()
+
+export function publishFlightStrip(next: FlightStrip | null): void {
+  if (strip === next) return
+  strip = next
+  for (const fn of stripListeners) fn()
+}
+
+function subscribeStrip(fn: () => void): () => void {
+  stripListeners.add(fn)
+  return () => { stripListeners.delete(fn) }
+}
+
+/** The collapsed flight of this screen, or null. */
+export function useFlightStrip(): FlightStrip | null {
+  return useSyncExternalStore(subscribeStrip, () => strip)
 }
 
 /**

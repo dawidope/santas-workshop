@@ -8,7 +8,7 @@ import { TOYS, TOY_GROUPS } from '../../shared/catalog.ts'
 const PINNED = [
   'Open a workshop', 'Join with a code', 'Try the demo', "Who's writing?", '+ Add me',
   'Dear Santa,', 'Pick up to 3 toys', '{n} of 3 toys in your letter', 'Send to Santa',
-  'Find {n} toys under the tree', '{n} of {m} packed', 'Ready for the sleigh', 'Surprise!', 'Listen',
+  'Find {n} toys under the tree', '{n} of {m} packed', 'Put it in the sleigh!', 'Surprise!', 'Listen',
   'North Pole', '{n} of {m} in the sleigh', 'The sleigh is full! Everyone shout: Ho ho ho!', 'Take off!', 'The workshop needs an elf!',
   'Deliver to {name}', '{name}, your gift has arrived! Find it in the sleigh box', 'Got it!', 'Delivered', 'Ho ho ho!',
   'Santa needs {n} cookies — count with me!', '{name} left {n} cookies for Santa!',

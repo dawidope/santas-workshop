@@ -14,7 +14,7 @@ import ToyTile from '../components/ToyTile.tsx'
 import { useT, type Key } from '../i18n/index.tsx'
 import { useAfterFirstTap, useWakeLock } from '../useWakeLock.ts'
 import '../styles/elf.css'
-import { desk, emptyDeskLine } from './elfDesk.ts'
+import { desk, deskHeadline, wiggle } from './elfDesk.ts'
 import type { RoleScreenProps } from './types.ts'
 
 const TOAST_MS = 1800
@@ -71,8 +71,29 @@ function HeldNote({ letter, workshop }: { letter: Letter; workshop: Workshop }) 
   )
 }
 
-function Bench({ letter, workshop, more, sleighFull, send }: {
-  letter: Letter; workshop: Workshop; more: number; sleighFull: boolean; send: RoleScreenProps['send']
+/** An arrow drawn by hand that points down at the sleigh's "Take off!" button. */
+function DownArrow() {
+  return (
+    <svg className="arrow" viewBox="0 0 44 56" width="44" height="56" aria-hidden="true" focusable="false">
+      <path d="M22 5C17 18 26 27 21 43" fill="none" stroke="currentColor" strokeWidth="7" strokeLinecap="round" />
+      <path d="M7 31L21 50L37 33" fill="none" stroke="currentColor" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+/** The headline of a full sleigh: what to press, and an arrow toward it. */
+function FullCall() {
+  const t = useT()
+  return <h1 className="sw-fullcall" role="status"><span>{t('elf.sleighFull')}</span><DownArrow /></h1>
+}
+
+function Bench({ letter, workshop, more, sleighFull, call, send, onWait }: {
+  letter: Letter; workshop: Workshop; more: number; sleighFull: boolean
+  /** The sleigh is full and on the ground: the headline calls for the takeoff. */
+  call: boolean
+  send: RoleScreenProps['send']
+  /** "Put it in the sleigh!" was tapped while the full sleigh has no room: the sleigh's count is what to look at. */
+  onWait: () => void
 }) {
   const t = useT()
   const m = letter.items.length
@@ -85,6 +106,13 @@ function Bench({ letter, workshop, more, sleighFull, send }: {
     pressedAt.current[index] = now
     act()
   }
+  // Taps on the pale "Put it in the sleigh!" while a toy is still unpacked: each makes those tiles wiggle.
+  const [missed, setMissed] = useState(0)
+  const load = () => {
+    if (!ready) setMissed((x) => x + 1)
+    else if (sleighFull) onWait()
+    else send({ type: 'markReady', letterId: letter.id })
+  }
   return (
     <div className="sw-bench">
       <aside className="side">
@@ -92,36 +120,46 @@ function Bench({ letter, workshop, more, sleighFull, send }: {
         <Stack more={more} keep />
       </aside>
       <section className="work">
-        <h1>{m === 1 ? t('elf.findOne') : t('elf.find', { n: m })}</h1>
+        {call ? <FullCall /> : <h1>{m === 1 ? t('elf.findOne') : t('elf.find', { n: m })}</h1>}
         <ul className="toys">
-          {letter.items.map((item, index) => (
-            <li key={item.toy}>
-              <ToyTile
-                toy={item.surprise ? 'surprise' : item.toy}
-                label={t((item.surprise ? 'toy.surprise' : `toy.${item.toy}`) as Key)}
-                size="lg" selected={item.packed} stamp={item.packed ? 'check' : null} stampInk="green"
-                onPress={() => once(index, () => send({ type: 'togglePacked', letterId: letter.id, index }))}
-              >
-                {item.packed ? t('elf.done') : <><i className="ring" />{t('elf.tap')}</>}
-              </ToyTile>
-              {/* Once packed the swap is unseen but keeps its room, so the tiles and the row below stay put. */}
-              <button
-                type="button" className={item.packed ? 'sw-swap off' : 'sw-swap'} disabled={item.packed} aria-hidden={item.packed || undefined}
-                onClick={() => once(index, () => send({ type: 'useSurprise', letterId: letter.id, index }))}
-              >
-                <Toy id="surprise" size={44} />
-                <span>{t('elf.noToy')}<b>{t('elf.surprise')}</b></span>
-              </button>
-            </li>
-          ))}
+          {letter.items.map((item, index) => {
+            const wish = t(`toy.${item.toy}` as Key)
+            return (
+              <li key={item.toy} className={item.packed ? undefined : wiggle(missed) || undefined}>
+                <ToyTile
+                  toy={item.surprise ? 'surprise' : item.toy}
+                  label={item.surprise ? t('toy.surprise') : wish}
+                  size="lg" selected={item.packed} stamp={item.packed ? 'check' : null} stampInk="green"
+                  was={item.surprise ? { toy: item.toy, label: t('elf.insteadOf', { toy: wish }) } : undefined}
+                  onPress={() => once(index, () => send({ type: 'togglePacked', letterId: letter.id, index }))}
+                >
+                  {item.packed ? t('elf.done') : <><i className="ring" />{t(item.surprise ? 'elf.surpriseAsk' : 'elf.tap')}</>}
+                </ToyTile>
+                {/* Once packed the swap is unseen but keeps its room, so the tiles and the row below stay put.
+                    On a surprise it is the way back: the wish itself returns. */}
+                <button
+                  type="button" className={['sw-swap', item.packed ? 'off' : '', item.surprise ? 'undo' : ''].filter(Boolean).join(' ')}
+                  disabled={item.packed} aria-hidden={item.packed || undefined}
+                  onClick={() => once(index, () => send({ type: 'useSurprise', letterId: letter.id, index }))}
+                >
+                  <Toy id={item.surprise ? item.toy : 'surprise'} size={44} />
+                  {item.surprise
+                    ? <span>{t('elf.undoHint')}<b>{t('elf.undo')}</b></span>
+                    : <span>{t('elf.noToy')}<b>{t('elf.surprise')}</b></span>}
+                </button>
+              </li>
+            )
+          })}
         </ul>
         <p className="hint" role="status">
           <span className="sw-pips">{letter.items.map((item, i) => <i key={i} className={i < n ? 'on' : ''} />)}</span>
           {t('elf.packed', { n, m })}
         </p>
+        {/* Pale until every toy is packed and the sleigh has room, but never `disabled`: a tap on it still has
+            to be heard, to show what is missing. */}
         <Button
-          wide icon="sleigh" className={ready && !sleighFull ? 'go armed' : 'go'} disabled={!ready || sleighFull}
-          onClick={() => send({ type: 'markReady', letterId: letter.id })}
+          wide icon="box" className={ready && !sleighFull ? 'go armed' : 'go'} aria-disabled={!ready || sleighFull || undefined}
+          onClick={load}
         >
           {ready && sleighFull ? t('elf.sleighWait') : t('elf.ready')}
         </Button>
@@ -131,7 +169,7 @@ function Bench({ letter, workshop, more, sleighFull, send }: {
 }
 
 /** The tablet: read the letter, find the real toys under the tree, stamp each one packed, load the sleigh. */
-export default function Elf({ workshop, deviceId, send, onFx, serverNow }: RoleScreenProps) {
+export default function Elf({ workshop, deviceId, send, steer, onFx, serverNow }: RoleScreenProps) {
   const t = useT()
   useWakeLock(useAfterFirstTap())
   const { mine, free, others } = desk(workshop, deviceId)
@@ -157,16 +195,26 @@ export default function Elf({ workshop, deviceId, send, onFx, serverNow }: RoleS
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current) }, [])
 
   const next = free[0] ?? null
-  const line = emptyDeskLine(workshop.settings.worldLetters, others.length)
+  const headline = deskHeadline({
+    sleighFull, flying: workshop.flight !== null, hasNext: next !== null, worldLetters: workshop.settings.worldLetters, heldByOthers: others.length,
+  })
+  const call = headline === 'sleighFull'
+  // Taps on a pale "Put it in the sleigh!" that only a takeoff can answer: the sleigh's count wiggles.
+  const [waits, setWaits] = useState(0)
   let body
   if (mine) {
-    body = <Bench key={mine.id} letter={mine} workshop={workshop} more={free.length} sleighFull={sleighFull} send={send} />
+    body = (
+      <Bench
+        key={mine.id} letter={mine} workshop={workshop} more={free.length} sleighFull={sleighFull} call={call} send={send}
+        onWait={() => setWaits((x) => x + 1)}
+      />
+    )
   } else {
     body = (
       <div className="sw-desk2">
         {next ? (
           <>
-            <h1>{t('elf.arrived')}</h1>
+            {call ? <FullCall /> : <h1>{t('elf.arrived')}</h1>}
             <Envelope key={next.id} letter={next} workshop={workshop} more={free.length - 1} onOpen={() => send({ type: 'openLetter', letterId: next.id })} />
             <Stack more={free.length - 1} />
           </>
@@ -174,10 +222,13 @@ export default function Elf({ workshop, deviceId, send, onFx, serverNow }: RoleS
           <div className="none">
             <Reindeer size={150} />
             {/* With a letter in another elf's hands the note takes the line's place: the line is unseen but
-                keeps its room, so the reindeer stays where it is when that elf picks a letter up or loads it. */}
+                keeps its room, so the reindeer stays where it is when that elf picks a letter up or loads it.
+                A full sleigh's call comes before that note. */}
             <div className="say">
-              <h1 className={line ? undefined : 'off'}>{t(line ?? emptyDeskLine(workshop.settings.worldLetters, 0) ?? 'elf.askLetter')}</h1>
-              {others.length > 0 && <HeldNote letter={others[0]} workshop={workshop} />}
+              {call
+                ? <FullCall />
+                : <h1 className={headline ? undefined : 'off'}>{t(`elf.${headline ?? (workshop.settings.worldLetters === 'off' ? 'askLetter' : 'worldComing')}`)}</h1>}
+              {!call && others.length > 0 && <HeldNote letter={others[0]} workshop={workshop} />}
             </div>
           </div>
         )}
@@ -190,8 +241,8 @@ export default function Elf({ workshop, deviceId, send, onFx, serverNow }: RoleS
     <div className="sw-elf">
       {body}
       {toast && <p className="sw-toast" role="status"><Icon name="sleigh" size={24} />{t('elf.sentToSleigh')}</p>}
-      <SleighStrip workshop={workshop} role="elf" send={send} serverNow={serverNow} />
-      <LocalFlight workshop={workshop} deviceId={deviceId} serverNow={serverNow} />
+      <SleighStrip workshop={workshop} role="elf" send={send} serverNow={serverNow} nudge={waits} />
+      <LocalFlight workshop={workshop} deviceId={deviceId} serverNow={serverNow} send={send} steer={steer} />
     </div>
   )
 }

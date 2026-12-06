@@ -1,0 +1,16 @@
+/* ---------- The flight on the screen that started it: the way back to the workshop, and the reins ---------- */
+/* Over the flight (98). The flight's cards take the bottom of the screen and its route the top right, so the two
+   buttons sit in the top left corner, over the moon. On an upright screen the route is centred along the top and
+   the map starts far below it: the buttons go in between. The bar lets every touch through; only its buttons take one. */
+.sw-lf {
+  position: fixed; left: max(14px, env(safe-area-inset-left)); top: max(16px, env(safe-area-inset-top)); z-index: 99;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; pointer-events: none;
+}
+.sw-lf .sw-btn { pointer-events: auto; }
+.sw-lf .back { font-size: 20px; }
+.sw-lf .fly { --under: var(--navy); animation: sw-lf-in .36s cubic-bezier(.3, 1.5, .6, 1); }
+@keyframes sw-lf-in { from { transform: translateY(-14px) scale(.9); opacity: 0; } }
+.sw-lf :focus-visible { outline-color: var(--yel); }
+@media (max-aspect-ratio: 1/1) {
+  .sw-lf { left: 0; right: 0; top: 9vh; justify-content: center; padding: 0 14px; }
+}

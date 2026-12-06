@@ -135,6 +135,12 @@ const words: Record<Key, string> & Forms = {
   'elf.more#one': 'Czeka jeszcze {n} list',
   'elf.more#few': 'Czekają jeszcze {n} listy',
   'elf.moreOne': 'Czeka jeszcze 1 list',
+  // The button's own Polish label is "Start!" (`sleigh.takeoff`), so the call names that.
+  'elf.sleighFull': 'Sanie pełne! Naciśnij Start!',
+  'elf.surpriseAsk': 'Weź dowolną zabawkę i spakuj!',
+  'elf.insteadOf': 'Zamiast: {toy}',
+  'elf.undoHint': 'Jednak jest?',
+  'elf.undo': 'Niech wraca!',
   // letter card (tablet, TV tickets)
   'letter.age': '{n} lat, {country}',
   'letter.age#one': '{n} rok, {country}',
@@ -174,6 +180,10 @@ const words: Record<Key, string> & Forms = {
   'sleigh.flyingNow': 'W locie!',
   'sleigh.landed': 'Sanie wylądowały',
   'sleigh.stop': 'Przystanek: {country}',
+  'sleigh.left': 'jeszcze {n}',
+  'sleigh.back': 'Wróć do warsztatu',
+  'sleigh.watch': 'Pokaż lot',
+  'sleigh.flyYourself': 'Poleć sam!',
   // flight
   'flight.holdOn': 'Trzymajcie się mocno!',
   'flight.countdown': 'Start za {n}',

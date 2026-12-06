@@ -89,7 +89,7 @@ export const en = {
   // elf (tablet)
   'elf.find': 'Find {n} toys under the tree',
   'elf.packed': '{n} of {m} packed',
-  'elf.ready': 'Ready for the sleigh',
+  'elf.ready': 'Put it in the sleigh!',
   'elf.surprise': 'Surprise!',
   'elf.listen': 'Listen',
   'speech.kid': '{name}, age {age}, from {country}. {name} wants: {toys}.',
@@ -108,6 +108,11 @@ export const en = {
   'elf.open': 'Open the letter',
   'elf.more': '{n} more letters waiting',
   'elf.moreOne': '1 more letter waiting',
+  'elf.sleighFull': 'The sleigh is full! Press Take off!',
+  'elf.surpriseAsk': 'Take any toy you like and pack it!',
+  'elf.insteadOf': 'Instead of: {toy}',
+  'elf.undoHint': 'Found it after all?',
+  'elf.undo': 'Bring it back',
   // letter card (tablet, TV tickets)
   'letter.age': 'Age {n}, from {country}',
   'letter.home': 'At home',
@@ -143,6 +148,10 @@ export const en = {
   'sleigh.flyingNow': 'Flying!',
   'sleigh.landed': 'The sleigh has landed',
   'sleigh.stop': 'Now flying over {country}',
+  'sleigh.left': '{n} more to go',
+  'sleigh.back': 'Back to the workshop',
+  'sleigh.watch': 'Watch the flight',
+  'sleigh.flyYourself': 'Fly it yourself!',
   // flight
   'flight.holdOn': 'Hold on tight!',
   'flight.countdown': 'Take off in {n}',
