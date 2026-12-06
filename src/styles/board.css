@@ -165,3 +165,18 @@
 .sw-world .news svg { flex: none; width: calc(var(--u) * 2.4) !important; height: calc(var(--u) * 1.6) !important; border-radius: calc(var(--u) * .25); }
 @keyframes sw-world-in { from { transform: translateY(120%) rotate(-5deg); } }
 @keyframes sw-world-turn { from { opacity: 0; } }
+
+/* ---------- "Tap for sound": on the snow under the take-off spot, level with the sleigh count ---------- */
+/* Out of the flow and clear of every docked piece. It ends where the spot ends and grows to the left, so a longer
+   text (Polish) never reaches the letters' column. It only fades in, after a beat, and goes at the first tap. */
+.sw-board > .sw-soundchip {
+  position: absolute; left: calc(var(--u) * 59.2); bottom: calc(6.2vh + var(--u) * .4); z-index: 21; transform: translateX(-100%);
+  display: flex; align-items: center; gap: calc(var(--u) * .7); min-height: calc(var(--u) * 3.2);
+  padding: calc(var(--u) * .45) calc(var(--u) * 1.4) calc(var(--u) * .5) calc(var(--u) * 1);
+  border-radius: 99px; background: var(--navy); color: var(--white);
+  font: 600 max(13px, calc(var(--u) * 1.5)) / 1 var(--text); white-space: nowrap;
+  box-shadow: calc(var(--u) * .25) calc(var(--u) * .3) 0 var(--yel);
+  animation: sw-soundchip-in .5s ease-out 1.2s backwards;
+}
+.sw-board > .sw-soundchip svg { height: max(16px, calc(var(--u) * 1.9)); width: auto; color: var(--yel); }
+@keyframes sw-soundchip-in { from { opacity: 0; } }

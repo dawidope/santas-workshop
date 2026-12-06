@@ -10,6 +10,8 @@ import Lab from './screens/Lab.tsx'
 import Start from './screens/Start.tsx'
 import Workshop from './screens/Workshop.tsx'
 
+const UNLOCK_ON = ['pointerdown', 'pointerup', 'keydown'] as const
+
 function route(path: string): ReactNode {
   if (path === '/' || path === '') return <Start />
   if (path === '/lab') return <Lab />
@@ -32,11 +34,13 @@ export default function App() {
   const device = useDeviceLang()
   const lang = path === '/demo' ? 'en' : (device ?? 'en')
 
-  // Browsers keep audio locked until the first touch.
+  // Browsers keep audio locked until a touch, and iOS suspends it again after sleep: every tap and key press
+  // unlocks it once more (nothing to do while it runs). On touch screens it is the lift that counts as a tap.
   useEffect(() => {
     const unlock = () => unlockAudio()
-    window.addEventListener('pointerdown', unlock, { once: true })
-    return () => window.removeEventListener('pointerdown', unlock)
+    const opts = { capture: true } as const
+    for (const type of UNLOCK_ON) window.addEventListener(type, unlock, opts)
+    return () => { for (const type of UNLOCK_ON) window.removeEventListener(type, unlock, opts) }
   }, [])
 
   return (

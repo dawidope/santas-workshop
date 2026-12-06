@@ -174,6 +174,7 @@ const words: Record<Key, string> & Forms = {
   'board.status.waiting': 'Czeka na Mikołaja',
   'board.swap': 'Zamieńcie się rolami!',
   'board.fresh': 'Nowy!',
+  'board.tapSound': 'Dotknij, by włączyć dźwięk',
   // sleigh
   'sleigh.count': '{n} z {m} w saniach',
   // The TV prints the call on two lines from the two keys below; together they are this phrase.

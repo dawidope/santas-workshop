@@ -15,26 +15,59 @@ let sink: SoundSink = 'local'
  */
 export function setSoundSink(next: SoundSink): void {
   sink = next
+  tell()
 }
 
 let ctx: AudioContext | null = null
 let unlocked = false
+/** The browser refused to make a context: no tap will help, so none is asked for. */
+let broken = false
+
+/** Who wants to know when audio becomes playable or stops being so (the TV's "Tap for sound"). */
+const listeners = new Set<() => void>()
+function tell(): void {
+  for (const fn of listeners) fn()
+}
+export function subscribeAudio(fn: () => void): () => void {
+  listeners.add(fn)
+  return () => { listeners.delete(fn) }
+}
+
+function audioClass(): typeof AudioContext | undefined {
+  if (typeof window === 'undefined') return undefined
+  return window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+}
 
 function getCtx(): AudioContext | null {
   if (ctx) return ctx
-  const AC: typeof AudioContext | undefined =
-    typeof window === 'undefined' ? undefined : window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+  const AC = audioClass()
   if (!AC) return null
-  try { ctx = new AC() } catch { return null }
+  try { ctx = new AC() } catch { broken = true; tell(); return null }
+  ctx.addEventListener?.('statechange', tell)
   return ctx
 }
 
-/** Call from the first tap: creates the context lazily and resumes it. */
+/** Not running, but a tap can wake it. iOS says 'interrupted' after the iPad slept. */
+const asleep = (c: AudioContext) => c.state === 'suspended' || (c.state as string) === 'interrupted'
+
+/**
+ * Call at every tap and key press, not only the first: creates the context lazily and resumes it whenever the
+ * browser has suspended it again (iOS does after sleep).
+ */
 export function unlockAudio(): void {
   const c = getCtx()
   if (!c) return
-  unlocked = true
-  if (c.state === 'suspended') void c.resume().catch(() => {})
+  if (!unlocked) {
+    unlocked = true
+    tell()
+  }
+  if (asleep(c)) void c.resume().catch(() => {})
+}
+
+/** True while this screen's own sounds would be silent until someone taps: never where sounds go elsewhere or are off. */
+export function audioNeedsTap(): boolean {
+  if (sink !== 'local' || broken || !audioClass()) return false
+  return !unlocked || !ctx || ctx.state !== 'running'
 }
 
 function tone(c: AudioContext, o: { f: number; at?: number; dur: number; type?: OscillatorType; gain?: number; f2?: number }) {
@@ -97,7 +130,7 @@ export function playSound(id: SoundId): void {
   if (sink === 'off') return
   if (!unlocked || !ctx) return
   try {
-    if (ctx.state === 'suspended') void ctx.resume().catch(() => {})
+    if (asleep(ctx)) void ctx.resume().catch(() => {})
     SOUNDS[id](ctx)
   } catch {
     /* audio is a nicety; never throw */

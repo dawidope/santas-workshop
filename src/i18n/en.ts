@@ -144,6 +144,7 @@ export const en = {
   'board.status.waiting': 'Waiting for Santa',
   'board.swap': 'Swap roles!',
   'board.fresh': 'New!',
+  'board.tapSound': 'Tap for sound',
   // sleigh
   'sleigh.count': '{n} of {m} in the sleigh',
   'sleigh.full': 'The sleigh is full! Everyone shout: Ho ho ho!',

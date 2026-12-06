@@ -9,6 +9,7 @@ import FlightOverlay from '../components/FlightOverlay.tsx'
 import { flightKey } from '../components/flightMoment.ts'
 import { senderOf } from '../components/LetterCard.tsx'
 import Qr from '../components/Qr.tsx'
+import SoundChip from '../components/SoundChip.tsx'
 import WorldBar from '../components/WorldBar.tsx'
 import Ticket, { activeTickets } from '../components/Ticket.tsx'
 import { plateKey } from '../components/thanksHint.ts'
@@ -282,6 +283,7 @@ export default function Board({ workshop, send, onFx, serverNow, world }: RoleSc
       </aside>
 
       <div className="world"><WorldBar world={world} clock={serverNow} /></div>
+      <SoundChip />
 
       {flight && flying !== null && flown !== flying && (
         <FlightOverlay key={flying} flight={flight} workshop={workshop} serverNow={serverNow} onDone={() => setFlown(flying)} />
