@@ -10,7 +10,7 @@ import { WorldMap } from '../art/WorldMap.tsx'
 import { playSound } from '../audio/sfx.ts'
 import { useLang, useT } from '../i18n/index.tsx'
 import '../styles/flight.css'
-import { flightMoment, flightPose, flightRuns, giftsDropped, type FlightMoment } from './flightMoment.ts'
+import { flightKey, flightMoment, flightPose, flightRuns, giftsDropped, type FlightMoment } from './flightMoment.ts'
 import { flightSpot, legPath, POLE, spotOf, type Spot } from './flightPath.ts'
 import { countryName } from './LetterCard.tsx'
 
@@ -164,7 +164,7 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
 
   const live = useRef({ flight, stops, spots, still, serverNow, onDone, view })
   live.current = { flight, stops, spots, still, serverNow, onDone, view }
-  const doneFor = useRef<number | null>(null)
+  const doneFor = useRef<string | null>(null)
 
   useLayoutEffect(() => {
     let raf = 0
@@ -185,8 +185,8 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
         setView(next)
       }
       if (m.phase === 'done') {
-        if (doneFor.current !== c.flight.round) {
-          doneFor.current = c.flight.round
+        if (doneFor.current !== flightKey(c.flight)) {
+          doneFor.current = flightKey(c.flight)
           c.onDone?.()
         }
       }

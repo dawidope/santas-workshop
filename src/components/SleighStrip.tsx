@@ -12,7 +12,7 @@ import Button from './Button.tsx'
  * The sleigh at the bottom of the elf's and Santa's screens: how many gifts are in, and the
  * "Take off!" button once there is at least one. A full sleigh makes the button pulse.
  */
-export default function SleighStrip({ workshop, send }: { workshop: Workshop; send: RoleScreenProps['send'] }) {
+export default function SleighStrip({ workshop, send, serverNow }: { workshop: Workshop } & Pick<RoleScreenProps, 'send' | 'serverNow'>) {
   const t = useT()
   const n = sleighCount(workshop)
   const m = workshop.settings.sleighSize
@@ -31,7 +31,7 @@ export default function SleighStrip({ workshop, send }: { workshop: Workshop; se
 
   // Remember that this screen pressed the button: with no TV in the room it plays the flight itself.
   const takeOff = () => {
-    markLocalTakeoff(workshop.round)
+    markLocalTakeoff(workshop.round, serverNow())
     send({ type: 'takeOff' })
   }
 

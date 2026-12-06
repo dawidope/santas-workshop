@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { FLIGHT_STOP_MS, flightMs } from '../../shared/rules.ts'
 import type { Flight } from '../../shared/types.ts'
-import { flightMoment, flightPose, flightRuns, giftsDropped } from './flightMoment.ts'
+import { flightKey, flightMoment, flightPose, flightRuns, giftsDropped } from './flightMoment.ts'
 
 const T = 1_000_000
 const flight: Flight = { round: 1, startsAt: T, endsAt: T + flightMs(2), stops: ['MX', 'home'] }
+
+describe('flightKey', () => {
+  it('stays the same for one flight and changes for a round-1 flight after New game', () => {
+    expect(flightKey({ ...flight })).toBe(flightKey(flight))
+    const again = { ...flight, startsAt: T + 60_000, endsAt: T + 60_000 + flightMs(2) }
+    expect(flightKey(again)).not.toBe(flightKey(flight))
+  })
+})
 
 describe('flightMoment', () => {
   it('counts 3, 2, 1 before the start', () => {

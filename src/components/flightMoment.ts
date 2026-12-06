@@ -10,6 +10,14 @@ export type FlightMoment =
   | { phase: 'tail'; q: number; elapsed: number }
   | { phase: 'done' }
 
+/**
+ * Which takeoff this is. "New game" starts the rounds over, so a round number alone can come back;
+ * the start time is new for every takeoff.
+ */
+export function flightKey(flight: Flight): string {
+  return `${flight.round}:${flight.startsAt}`
+}
+
 export function flightMoment(flight: Flight, now: number): FlightMoment {
   if (now >= flight.endsAt) return { phase: 'done' }
   const elapsed = now - flight.startsAt

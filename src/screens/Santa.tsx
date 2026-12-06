@@ -115,7 +115,7 @@ export default function Santa({ workshop, deviceId, send, serverNow }: RoleScree
       {body}
       <div className="dock">
         <HoHoHo />
-        <SleighStrip workshop={workshop} send={send} />
+        <SleighStrip workshop={workshop} send={send} serverNow={serverNow} />
       </div>
       <LocalFlight workshop={workshop} deviceId={deviceId} serverNow={serverNow} />
     </div>

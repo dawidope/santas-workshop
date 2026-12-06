@@ -6,6 +6,7 @@ import { Flag } from '../art/flags.tsx'
 import { Icon } from '../art/icons.tsx'
 import { NightSky, SleighArt } from '../art/scene.tsx'
 import FlightOverlay from '../components/FlightOverlay.tsx'
+import { flightKey } from '../components/flightMoment.ts'
 import { senderOf } from '../components/LetterCard.tsx'
 import Qr from '../components/Qr.tsx'
 import WorldBar from '../components/WorldBar.tsx'
@@ -104,7 +105,9 @@ export default function Board({ workshop, send, onFx, serverNow, world }: RoleSc
   }, [bubbleId])
 
   // The overlay hides itself by the server clock; the state's `flight: null` may arrive a beat later.
-  const [flownRound, setFlownRound] = useState<number | null>(null)
+  // Flights are told apart by their key, not the round: "New game" starts the rounds over.
+  const [flown, setFlown] = useState<string | null>(null)
+  const flying = flight ? flightKey(flight) : null
   const [shoutA, shoutB] = shoutLines(t('sleigh.full'))
 
   return (
@@ -186,8 +189,8 @@ export default function Board({ workshop, send, onFx, serverNow, world }: RoleSc
 
       <div className="world"><WorldBar world={world} now={serverNow()} /></div>
 
-      {flight && flownRound !== flight.round && (
-        <FlightOverlay key={flight.round} flight={flight} workshop={workshop} serverNow={serverNow} onDone={() => setFlownRound(flight.round)} />
+      {flight && flying !== null && flown !== flying && (
+        <FlightOverlay key={flying} flight={flight} workshop={workshop} serverNow={serverNow} onDone={() => setFlown(flying)} />
       )}
     </div>
   )

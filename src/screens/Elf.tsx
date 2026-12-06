@@ -188,7 +188,7 @@ export default function Elf({ workshop, deviceId, send, onFx, serverNow }: RoleS
     <div className="sw-elf">
       {body}
       {toast && <p className="sw-toast" role="status"><Icon name="sleigh" size={24} />{t('elf.sentToSleigh')}</p>}
-      <SleighStrip workshop={workshop} send={send} />
+      <SleighStrip workshop={workshop} send={send} serverNow={serverNow} />
       <LocalFlight workshop={workshop} deviceId={deviceId} serverNow={serverNow} />
     </div>
   )
