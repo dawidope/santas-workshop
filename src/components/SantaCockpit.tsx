@@ -18,14 +18,14 @@ import './cockpit.css'
 import FlightOverlay from './FlightOverlay.tsx'
 import { flightKey } from './flightMoment.ts'
 import { POLE, spotOf, type Spot } from './flightPath.ts'
-import { clampPan, distance, dropReady, panStep, showTarget, type PilotLevel } from './pilotTarget.ts'
+import {
+  clampPan, distance, dropReady, endHold, mapPoint, moveHold, panStep, pressHold, showTarget, steerToSend, type Hold, type PilotLevel, type Sent,
+} from './pilotTarget.ts'
 import { varWriter } from './styleVars.ts'
 import { countryInSentence, countryName } from './worldLines.ts'
 
 type Props = Pick<RoleScreenProps, 'workshop' | 'deviceId' | 'send' | 'steer' | 'serverNow'> & { level: PilotLevel }
 
-/** The pilot's phone sends the sleigh's place at most this often while the finger moves, and once more when it lifts. */
-const STEER_EVERY_MS = 100
 /** One press of an arrow key moves the sleigh this far, in map units. */
 const KEY_STEP = 24
 /** The ring that spreads from the stop is as wide as the place the gift can be dropped from. */
@@ -113,7 +113,10 @@ function Cockpit({ flight, workshop, send, steer, serverNow, level }: Omit<Props
   const stage = useRef<HTMLDivElement>(null)
   // Where the sleigh is, in map units. A phone that comes back in the middle of the flight starts at the last stop.
   const pos = useRef<Spot>(reached > 0 ? { ...targets[reached - 1].spot } : { ...POLE })
-  const drag = useRef<{ id: number; x: number; y: number; left: number; top: number } | null>(null)
+  /** The finger that holds the sleigh. */
+  const drag = useRef<Hold | null>(null)
+  /** What the server was last told: the frames and the lift share it, so the lift is never sent twice. */
+  const sent = useRef<Sent>({ x: Math.round(pos.current.x * 10) / 10, y: Math.round(pos.current.y * 10) / 10, at: -Infinity })
   /** The map's left edge on the screen, in px; null until the map has been measured. */
   const panAt = useRef<number | null>(null)
   /** The drop this phone has asked for and not yet seen in the state. */
@@ -127,6 +130,17 @@ function Cockpit({ flight, workshop, send, steer, serverNow, level }: Omit<Props
 
   const live = useRef({ flight, target, reached, level, steer, serverNow, view, face })
   live.current = { flight, target, reached, level, steer, serverNow, view, face }
+
+  /** Tells the server where the sleigh is, if it is time to: `lift` is the finger leaving the map. Reads only refs. */
+  const sendSteer = (lift: boolean) => {
+    const c = live.current
+    const out = steerToSend(sent.current, pos.current, performance.now(), { started: c.serverNow() >= c.flight.startsAt, over: c.target === null, lift })
+    if (!out) return
+    sent.current = out
+    c.steer(out.x, out.y)
+  }
+  const sendRef = useRef(sendSteer)
+  sendRef.current = sendSteer
 
   useLayoutEffect(() => {
     const box = stage.current
@@ -142,7 +156,6 @@ function Cockpit({ flight, workshop, send, steer, serverNow, level }: Omit<Props
     const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null
     sizes?.observe(box)
 
-    let sent = { x: pos.current.x, y: pos.current.y, at: 0 }
     let last = performance.now()
     let raf = 0
     const frame = (nowMs: number) => {
@@ -160,16 +173,17 @@ function Cockpit({ flight, workshop, send, steer, serverNow, level }: Omit<Props
       const p = pos.current
       const before = p.x
       // The sleigh is under the finger; near the screen's edge the map slides and the finger keeps hold of it.
+      // A finger already down in the countdown is kept: the sleigh comes to it at the start.
       const place = () => {
-        if (!d) return
-        p.x = clamp((d.x - d.left - pan) / scale, 0, MAP_W)
-        p.y = clamp((d.y - d.top) / scale, 0, MAP_H)
+        if (!d || !started) return
+        const at = mapPoint(d.x, d.y, d, pan, scale)
+        p.x = at.x
+        p.y = at.y
       }
-      if (!started) drag.current = null
-      else place()
+      place()
       pan = panStep(pan, pan + p.x * scale, viewW, mapW, dt)
       panAt.current = pan
-      if (started) place()
+      place()
       if (Math.abs(p.x - before) > 1.5) {
         const next = p.x > before ? 1 : -1
         if (next !== c.face) {
@@ -181,10 +195,7 @@ function Cockpit({ flight, workshop, send, steer, serverNow, level }: Omit<Props
       write('--px', (p.x / MAP_W).toFixed(5))
       write('--py', (p.y / MAP_H).toFixed(5))
 
-      if (started && (p.x !== sent.x || p.y !== sent.y) && nowMs - sent.at >= STEER_EVERY_MS) {
-        sent = { x: p.x, y: p.y, at: nowMs }
-        c.steer(Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10)
-      }
+      sendRef.current(false)
 
       let shown = false
       let ready = false
@@ -226,33 +237,30 @@ function Cockpit({ flight, workshop, send, steer, serverNow, level }: Omit<Props
     return () => clearTimeout(timer)
   }, [hello])
 
-  const steerNow = () => live.current.steer(Math.round(pos.current.x * 10) / 10, Math.round(pos.current.y * 10) / 10)
-
+  // The newest finger takes the sleigh, even over another one or in the countdown.
   const down = (e: PointerEvent<HTMLDivElement>) => {
-    if (drag.current || (e.pointerType === 'mouse' && e.button !== 0)) return
-    if (serverNow() < flight.startsAt) return
     const box = e.currentTarget.getBoundingClientRect()
+    const next = pressHold(drag.current, { id: e.pointerId, pointerType: e.pointerType, button: e.button, x: e.clientX, y: e.clientY, left: box.left, top: box.top })
+    if (next === drag.current) return
     try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* the pointer is already gone */ }
-    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, left: box.left, top: box.top }
+    drag.current = next
   }
   const move = (e: PointerEvent<HTMLDivElement>) => {
-    const d = drag.current
-    if (!d || d.id !== e.pointerId) return
-    d.x = e.clientX
-    d.y = e.clientY
+    drag.current = moveHold(drag.current, e.pointerId, e.clientX, e.clientY)
   }
   const up = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current
-    if (!d || d.id !== e.pointerId) return
+    if (!d || endHold(d, e.pointerId) === d) return
     // The last place under the finger, then the one message that is not held back by the 100 ms.
-    // A cancelled touch (the system took it) says nothing true about where it was: the sleigh stays put.
+    // A cancelled touch (the system took it) or a lost capture says nothing true about where it was: the sleigh stays put.
     const scale = (e.currentTarget.clientHeight * 2) / MAP_W
-    if (e.type === 'pointerup' && scale > 0 && panAt.current !== null) {
-      pos.current.x = clamp((e.clientX - d.left - panAt.current) / scale, 0, MAP_W)
-      pos.current.y = clamp((e.clientY - d.top) / scale, 0, MAP_H)
+    if (e.type === 'pointerup' && scale > 0 && panAt.current !== null && serverNow() >= live.current.flight.startsAt) {
+      const at = mapPoint(e.clientX, e.clientY, d, panAt.current, scale)
+      pos.current.x = at.x
+      pos.current.y = at.y
     }
     drag.current = null
-    steerNow()
+    sendSteer(true)
   }
   const key = (e: KeyboardEvent<HTMLDivElement>) => {
     const step: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
@@ -298,7 +306,7 @@ function Cockpit({ flight, workshop, send, steer, serverNow, level }: Omit<Props
 
         <div
           ref={stage} className="ck-stage" tabIndex={0} role="application" aria-label={t('pilot.drag')}
-          onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key}
+          onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onKeyDown={key}
         >
           <div className="ck-map" style={{ '--ring-w': RING_W } as CSSProperties}>
             <WorldMap highlight={view.shown && target ? [target.spot] : []}>
