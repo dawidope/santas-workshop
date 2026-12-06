@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Command } from '../../shared/protocol.ts'
 import { SLEIGH_MAX, SLEIGH_MIN } from '../../shared/rules.ts'
-import type { Lang, Settings, WorldLetters } from '../../shared/types.ts'
+import type { Settings, WorldLetters } from '../../shared/types.ts'
 import { Icon } from '../art/icons.tsx'
-import { chooseDeviceLang, useT, type Key } from '../i18n/index.tsx'
+import { useT, type Key } from '../i18n/index.tsx'
 import Button from './Button.tsx'
 import { FOCUSABLE, trapFocus } from './focusTrap.ts'
 
 const WORLD: WorldLetters[] = ['off', 'few', 'many']
-const LANGS: Lang[] = ['en', 'pl']
 
 interface Props {
   settings: Settings
@@ -16,7 +15,10 @@ interface Props {
   onClose: () => void
 }
 
-/** Grown-up settings. Every change is a command; the sheet only shows what the server state says. */
+/**
+ * Grown-up settings for the whole workshop. Every change is a command; the sheet only shows what the server state
+ * says. The language is not here: each device chooses its own.
+ */
 export default function SettingsSheet({ settings, send, onClose }: Props) {
   const t = useT()
   const [asking, setAsking] = useState(false)
@@ -84,20 +86,6 @@ export default function SettingsSheet({ settings, send, onClose }: Props) {
               </span>
             </span>
             <button type="button" className="pm" aria-label={t('settings.more')} disabled={size >= SLEIGH_MAX} onClick={() => patch({ sleighSize: size + 1 })}>+</button>
-          </div>
-        </div>
-
-        <div className="sw-set" role="group" aria-labelledby="sw-set-lang">
-          <b id="sw-set-lang">{t('settings.language')}</b>
-          <div className="sw-seg">
-            {LANGS.map((l) => (
-              // Every screen of the workshop switches; this device also starts its next workshop in it.
-              // The language that is already on is not sent again.
-              <button key={l} type="button" lang={l} aria-pressed={settings.lang === l} onClick={() => { if (settings.lang !== l) patch({ lang: l }); chooseDeviceLang(l) }}>
-                {settings.lang === l && <Icon name="check" size={20} />}
-                {t(`settings.lang.${l}` as Key)}
-              </button>
-            ))}
           </div>
         </div>
 

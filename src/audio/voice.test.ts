@@ -88,7 +88,7 @@ describe('speakAll without a matching voice', () => {
 })
 
 describe('voiceLang', () => {
-  it("says the screen's own words in Polish for a Polish workshop, else in English", () => {
+  it("says the screen's own words in Polish on a Polish device, else in English", () => {
     expect(voiceLang('pl')).toBe('pl-PL')
     expect(voiceLang('en')).toBe('en-US')
   })

@@ -13,7 +13,7 @@ export const EN_VOICE_LANG = 'en-US'
 
 const VOICE_LANG: Record<Lang, string> = { en: EN_VOICE_LANG, pl: 'pl-PL' }
 
-/** The voice for the screen's own words (toy names, prompts, letters): the workshop's language. */
+/** The voice for the screen's own words (toy names, prompts, letters): the device's language, from `useLang()`. */
 export function voiceLang(lang: Lang): string {
   return VOICE_LANG[lang] ?? EN_VOICE_LANG
 }

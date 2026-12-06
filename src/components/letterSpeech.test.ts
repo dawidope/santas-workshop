@@ -38,14 +38,24 @@ describe('letterSpeech', () => {
     expect(s.greeting).toBeNull()
   })
 
-  it("reads a kid letter in Polish, with a Polish voice, in a Polish workshop; the greeting stays the kid's own", () => {
+  it('speech uses the device language', () => {
+    // A Polish device in a workshop whose old `settings.lang` says English: the device's language speaks,
+    // and the kid's greeting stays in the kid's own language.
     const w = kidLetter(base(), 'mateo', 'written', {
       items: [{ toy: 'car', packed: false, surprise: false }, { toy: 'teddy', packed: false, surprise: false }],
     })
+    w.settings.lang = 'en'
     const sayPl = (key: Parameters<typeof t>[1], vars?: Parameters<typeof t>[2]) => t('pl', key, vars)
     const s = letterSpeech(w.letters[0], w, sayPl, 'pl')
     expect(s.text).toBe('Mateo, 6 lat, Meksyk. Mateo chce: Autko, Miś.')
     expect(s.lang).toBe('pl-PL')
     expect(s.greeting).toEqual({ text: '¡Feliz Navidad!', lang: 'es-MX' })
+
+    // And the other way round: an English device in a workshop that once was Polish.
+    w.settings.lang = 'pl'
+    const e = letterSpeech(w.letters[0], w, say, 'en')
+    expect(e.text).toBe('Mateo, age 6, from Mexico. Mateo wants: Car, Teddy bear.')
+    expect(e.lang).toBe('en-US')
+    expect(e.greeting).toEqual({ text: '¡Feliz Navidad!', lang: 'es-MX' })
   })
 })

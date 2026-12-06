@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Lang, Role } from '../../shared/types.ts'
+import type { Role } from '../../shared/types.ts'
 import { Reindeer } from '../art/scene.tsx'
 import { fxSound } from '../audio/fxSound.ts'
 import { playSound, setSoundSink } from '../audio/sfx.ts'
@@ -9,7 +9,7 @@ import NeedsElf from '../components/NeedsElf.tsx'
 import RoleBar from '../components/RoleBar.tsx'
 import SettingsSheet from '../components/SettingsSheet.tsx'
 import { deviceStorage, getDeviceId, recallSeat, rememberSeat, type Seat } from '../device.ts'
-import { forgetFresh, freshLang, freshStep, screenLang } from '../i18n/deviceLang.ts'
+import { screenLang } from '../i18n/deviceLang.ts'
 import { LangProvider, useDeviceLang, useLang, useT } from '../i18n/index.tsx'
 import { embeddedFrame } from '../net/hiddenRest.ts'
 import { useWorkshop } from '../net/useWorkshop.ts'
@@ -23,8 +23,6 @@ import type { RoleScreenProps } from './types.ts'
 
 const ROLES: Role[] = ['letters', 'elf', 'santa', 'board']
 const asRole = (v: string | null): Role | null => (ROLES.includes(v as Role) ? (v as Role) : null)
-/** How long a freshly opened workshop's language may stay unanswered on a live connection. */
-const FRESH_GIVE_UP_MS = 10_000
 
 function Waiting() {
   const t = useT()
@@ -89,42 +87,10 @@ export default function Workshop({ code }: { code: string }) {
     rememberSeat(storage, deviceId, code, { role, personId })
   }, [known, role, personId, storage, deviceId, code])
 
-  // A workshop this device has just opened from a Polish start page starts in Polish, for every screen in it.
-  // Until the server's state says so too, this screen is already drawn in that language (no flash of English),
-  // and the marker is kept: it is forgotten only when the state confirms it. A connection that dropped before
-  // then gets the language sent once more.
-  const [fresh, setFresh] = useState<Lang | null>(() => freshLang(code))
-  const serverLang = known ? workshop?.settings.lang ?? null : null
-  const connected = status === 'open'
-  const freshSent = useRef({ here: false, sends: 0 })
-  useEffect(() => {
-    if (!connected) freshSent.current.here = false
-  }, [connected])
-  useEffect(() => {
-    const sent = freshSent.current
-    const step = freshStep({ fresh, server: serverLang, connected, sentHere: sent.here, sends: sent.sends })
-    if (step === 'send' && fresh) {
-      sent.here = true
-      sent.sends += 1
-      send({ type: 'updateSettings', patch: { lang: fresh } })
-    } else if (step === 'confirm' || step === 'giveUp') {
-      forgetFresh(code)
-      setFresh(null)
-    }
-  }, [fresh, serverLang, connected, send, code])
-  // The server never answered it on a live connection (refused): after a while its own language shows.
-  useEffect(() => {
-    if (!fresh || !connected) return
-    const timer = setTimeout(() => {
-      if (!freshSent.current.here) return
-      forgetFresh(code)
-      setFresh(null)
-    }, FRESH_GIVE_UP_MS)
-    return () => clearTimeout(timer)
-  }, [fresh, connected, code])
-  // With no workshop state ("This workshop is full", still connecting) the device's own choice speaks.
+  // Every screen of this device speaks the device's own language, with or without workshop state; the workshop's
+  // `settings.lang` is not read, so other devices in the same workshop may speak another.
   const device = useDeviceLang()
-  const lang = screenLang({ workshop: workshop?.settings.lang ?? null, fresh, device })
+  const lang = screenLang({ workshop, device })
 
   const offset = useRef(clockOffset)
   offset.current = clockOffset

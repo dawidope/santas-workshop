@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useSyncExternalStore, type ReactNode } from 'react'
 import type { Lang } from '../../shared/types.ts'
 import { deviceStorage } from '../device.ts'
-import { readStoredLang, writeStoredLang } from './deviceLang.ts'
+import { deviceLangOf, readStoredLang, watchStoredLang, writeStoredLang } from './deviceLang.ts'
 import { t, type Key, type Vars } from './t.ts'
 
 export { en } from './en.ts'
@@ -23,23 +23,40 @@ export function useT(): (key: Key, vars?: Vars) => string {
   return useCallback((key, vars) => t(lang, key, vars), [lang])
 }
 
-// The device's own choice (`sw:lang`), read once and then kept here, so a choice that storage refuses still holds.
-let chosen: Lang | null | undefined
+// The device's language: its choice (`sw:lang`), else its browser's. Read once and then kept here, so a choice
+// that storage refuses still holds for this page. Other tabs and frames tell us through the `storage` event.
+let current: Lang | undefined
 const listeners = new Set<() => void>()
+let unwatch: (() => void) | null = null
+const navLang = () => (typeof navigator === 'undefined' ? undefined : navigator.language)
+const notify = () => listeners.forEach((fn) => fn())
+
 const subscribe = (fn: () => void) => {
   listeners.add(fn)
-  return () => { listeners.delete(fn) }
+  if (!unwatch) {
+    unwatch = watchStoredLang(window, () => readStoredLang(deviceStorage()), (stored) => {
+      current = deviceLangOf(stored, navLang())
+      notify()
+    })
+  }
+  return () => {
+    listeners.delete(fn)
+    if (listeners.size === 0 && unwatch) {
+      unwatch()
+      unwatch = null
+    }
+  }
 }
-const snapshot = (): Lang | null => (chosen === undefined ? (chosen = readStoredLang(deviceStorage())) : chosen)
+const snapshot = (): Lang => (current ??= deviceLangOf(readStoredLang(deviceStorage()), navLang()))
 
-/** The language this device chose outside a workshop, or null when it never chose (English). */
-export function useDeviceLang(): Lang | null {
-  return useSyncExternalStore(subscribe, snapshot, () => null)
+/** This device's language: what it chose, else Polish for a Polish browser and English for any other. */
+export function useDeviceLang(): Lang {
+  return useSyncExternalStore(subscribe, snapshot, () => 'en')
 }
 
-/** Remembers this device's language for the start page and the next workshop it opens. */
+/** Remembers this device's language and redraws every screen of this page; other tabs and frames follow. */
 export function chooseDeviceLang(lang: Lang): void {
   writeStoredLang(deviceStorage(), lang)
-  chosen = lang === 'en' ? null : lang
-  listeners.forEach((fn) => fn())
+  current = lang
+  notify()
 }

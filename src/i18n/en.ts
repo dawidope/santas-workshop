@@ -11,9 +11,6 @@ export const en = {
   'start.back': 'Back to {code}',
   'start.privacy': "Names and letters stay on the screens in your workshop. The world map shows only your country and that you're open, and you can switch that off in the settings. Packed gifts always add to the worldwide total, with no names.",
   'start.joinBack': 'Not now',
-  // offered on the start page; each language names itself
-  'start.langPl': 'Polski?',
-  'start.langEn': 'English',
   // join
   'join.title': 'Join with a code',
   'join.hint': 'Type the code from the North Pole board',
@@ -179,7 +176,6 @@ export const en = {
   'settings.worldLetters.many': 'Lots',
   'settings.sleighSize': 'Sleigh size',
   'settings.showOnMap': 'Show our workshop on the world map',
-  'settings.language': 'Language',
   'settings.newGame': 'New game',
   'settings.newGameConfirm': 'Start a new game? The letters will be cleared.',
   'settings.close': 'Close',
@@ -191,8 +187,6 @@ export const en = {
   'settings.on': 'On',
   'settings.off': 'Off',
   'settings.keep': 'Keep playing',
-  'settings.lang.en': 'English',
-  'settings.lang.pl': 'Polski',
   // demo
   'demo.title': 'Santa\'s Workshop demo',
   'demo.joinPhone': 'Join this demo with your own phone',

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { FRESH_SENDS_MAX, LANG_KEY, forgetFresh, freshLang, freshStep, offerPolish, readStoredLang, screenLang, startInLang, writeStoredLang } from './deviceLang.ts'
+import { base } from '../../shared/testkit.ts'
+import type { Lang } from '../../shared/types.ts'
+import { LANG_KEY, browserLang, deviceLangOf, readStoredLang, screenLang, watchStoredLang, writeStoredLang } from './deviceLang.ts'
 
 function memory(): Storage {
   const m = new Map<string, string>()
@@ -11,15 +13,15 @@ function memory(): Storage {
 const broken = { getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') }, removeItem: () => { throw new Error('blocked') } } as unknown as Storage
 
 describe('device language', () => {
-  it('is unset at first, remembers Polish, and forgets the choice for English', () => {
+  it('is unset at first and remembers either choice, English too', () => {
     const s = memory()
     expect(readStoredLang(s)).toBeNull()
     writeStoredLang(s, 'pl')
     expect(s.getItem(LANG_KEY)).toBe('pl')
     expect(readStoredLang(s)).toBe('pl')
     writeStoredLang(s, 'en')
-    expect(s.getItem(LANG_KEY)).toBeNull()
-    expect(readStoredLang(s)).toBeNull()
+    expect(s.getItem(LANG_KEY)).toBe('en')
+    expect(readStoredLang(s)).toBe('en')
   })
 
   it('ignores anything else in storage, and storage that throws', () => {
@@ -28,68 +30,87 @@ describe('device language', () => {
     expect(readStoredLang(s)).toBeNull()
     expect(readStoredLang(broken)).toBeNull()
     expect(() => writeStoredLang(broken, 'pl')).not.toThrow()
+    expect(() => writeStoredLang(broken, 'en')).not.toThrow()
   })
 
-  it('offers Polish only to a Polish browser that has not chosen', () => {
-    expect(offerPolish('pl', null)).toBe(true)
-    expect(offerPolish('pl-PL', null)).toBe(true)
-    expect(offerPolish('PL-pl', null)).toBe(true)
-    expect(offerPolish('pl-PL', 'pl')).toBe(false)
-    expect(offerPolish('pl-PL', 'en')).toBe(false)
-    expect(offerPolish('en-US', null)).toBe(false)
-    expect(offerPolish('plk', null)).toBe(false)
-    expect(offerPolish(undefined, null)).toBe(false)
+  it('keeps an explicit English choice on a Polish browser', () => {
+    const s = memory()
+    writeStoredLang(s, 'en')
+    expect(deviceLangOf(readStoredLang(s), 'pl-PL')).toBe('en')
   })
 
-  it('hands a fresh workshop its starting language until it is used', () => {
-    startInLang('pine-42', 'pl')
-    expect(freshLang('PINE-42')).toBe('pl')
-    expect(freshLang('PINE-42')).toBe('pl')
-    forgetFresh('PINE-42')
-    expect(freshLang('PINE-42')).toBeNull()
-    startInLang('STAR-23', 'en')
-    expect(freshLang('STAR-23')).toBeNull()
+  it('keeps an explicit Polish choice on any other browser', () => {
+    const s = memory()
+    writeStoredLang(s, 'pl')
+    expect(deviceLangOf(readStoredLang(s), 'en-US')).toBe('pl')
+    expect(deviceLangOf(readStoredLang(s), undefined)).toBe('pl')
+  })
+
+  it('uses the browser language when nothing was chosen', () => {
+    expect(deviceLangOf(null, 'pl')).toBe('pl')
+    expect(deviceLangOf(null, 'de-DE')).toBe('en')
+    expect(deviceLangOf(null, undefined)).toBe('en')
+  })
+
+  it('reads a browser as Polish only for a pl tag', () => {
+    for (const tag of ['pl', 'pl-PL', 'PL-pl', 'pl_PL']) expect(browserLang(tag), tag).toBe('pl')
+    for (const tag of ['en-US', 'en', 'plk', 'de-PL', '', undefined]) expect(browserLang(tag), String(tag)).toBe('en')
+  })
+})
+
+describe('watchStoredLang', () => {
+  const storageEvent = (key: string | null) => Object.assign(new Event('storage'), { key })
+
+  it('follows a change made in another tab or frame', () => {
+    const target = new EventTarget()
+    let stored: Lang | null = 'pl'
+    const seen: (Lang | null)[] = []
+    const stop = watchStoredLang(target, () => stored, (lang) => seen.push(lang))
+
+    target.dispatchEvent(storageEvent('sw:device'))
+    target.dispatchEvent(storageEvent('sw:seat:d1:PINE-42'))
+    expect(seen).toEqual([])
+
+    stored = 'en'
+    target.dispatchEvent(storageEvent(LANG_KEY))
+    expect(seen).toEqual(['en'])
+
+    stored = 'pl'
+    target.dispatchEvent(storageEvent('sw:lang'))
+    expect(seen).toEqual(['en', 'pl'])
+    stop()
+  })
+
+  it('reads again when another tab clears the whole storage', () => {
+    const target = new EventTarget()
+    const seen: (Lang | null)[] = []
+    const stop = watchStoredLang(target, () => null, (lang) => seen.push(lang))
+    target.dispatchEvent(storageEvent(null))
+    expect(seen).toEqual([null])
+    stop()
+  })
+
+  it('stops listening when asked to', () => {
+    const target = new EventTarget()
+    const seen: (Lang | null)[] = []
+    const stop = watchStoredLang(target, () => 'pl', (lang) => seen.push(lang))
+    stop()
+    target.dispatchEvent(storageEvent(LANG_KEY))
+    expect(seen).toEqual([])
   })
 })
 
 describe('screenLang', () => {
-  it('is the workshop\u2019s own language once it is in', () => {
-    expect(screenLang({ workshop: 'pl', fresh: null, device: null })).toBe('pl')
-    expect(screenLang({ workshop: 'en', fresh: null, device: 'pl' })).toBe('en')
+  it('ignores the workshop language', () => {
+    const w = base()
+    w.settings.lang = 'pl'
+    expect(screenLang({ workshop: w, device: 'en' })).toBe('en')
+    w.settings.lang = 'en'
+    expect(screenLang({ workshop: w, device: 'pl' })).toBe('pl')
   })
-  it('is the language a new workshop was opened in, until the server has it too', () => {
-    expect(screenLang({ workshop: 'en', fresh: 'pl', device: null })).toBe('pl')
-    expect(screenLang({ workshop: null, fresh: 'pl', device: null })).toBe('pl')
-  })
-  it('is the device\u2019s choice, else English, when there is no workshop state (full, not connected yet)', () => {
-    expect(screenLang({ workshop: null, fresh: null, device: 'pl' })).toBe('pl')
-    expect(screenLang({ workshop: null, fresh: null, device: null })).toBe('en')
-  })
-})
 
-describe('freshStep', () => {
-  const at = { fresh: 'pl', server: 'en', connected: true, sentHere: false, sends: 0 } as const
-  it('has nothing to do for a workshop that was not just opened here', () => {
-    expect(freshStep({ ...at, fresh: null })).toBe('none')
-  })
-  it('waits for the first state and for the connection', () => {
-    expect(freshStep({ ...at, server: null })).toBe('wait')
-    expect(freshStep({ ...at, connected: false })).toBe('wait')
-  })
-  it('sends the language once per connection', () => {
-    expect(freshStep(at)).toBe('send')
-    expect(freshStep({ ...at, sentHere: true, sends: 1 })).toBe('wait')
-  })
-  it('is confirmed only by the server state, and only then forgets the marker', () => {
-    expect(freshStep({ ...at, sentHere: true, sends: 1, server: 'pl' })).toBe('confirm')
-    expect(freshStep({ ...at, server: 'pl' })).toBe('confirm')
-    // Not connected, but the state already says so.
-    expect(freshStep({ ...at, connected: false, server: 'pl' })).toBe('confirm')
-  })
-  it('sends it once more after a reconnect when it was not applied, then gives up', () => {
-    expect(FRESH_SENDS_MAX).toBe(2)
-    expect(freshStep({ ...at, sentHere: false, sends: 1 })).toBe('send')
-    expect(freshStep({ ...at, sentHere: true, sends: 2 })).toBe('wait')
-    expect(freshStep({ ...at, sentHere: false, sends: 2 })).toBe('giveUp')
+  it('is the device language with no workshop state yet (full, still connecting)', () => {
+    expect(screenLang({ workshop: null, device: 'pl' })).toBe('pl')
+    expect(screenLang({ workshop: null, device: 'en' })).toBe('en')
   })
 })

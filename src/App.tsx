@@ -21,7 +21,6 @@ function route(path: string): ReactNode {
     let raw = m[1]
     try { raw = decodeURIComponent(raw) } catch { /* keep the raw text; it will not be a code */ }
     const code = normalizeCode(raw)
-    // A workshop wraps itself in the language chosen in its settings.
     if (code) return <Workshop key={code} code={code} />
   }
   return <MeltedAway />
@@ -29,10 +28,9 @@ function route(path: string): ReactNode {
 
 export default function App() {
   const path = usePath()
-  // Outside a workshop the device's own choice speaks, else English. The demo is for the judges: always English,
-  // its cover and labels as well as the workshop in its frames.
-  const device = useDeviceLang()
-  const lang = path === '/demo' ? 'en' : (device ?? 'en')
+  // Every page speaks this device's language, the demo as well: its choice, else its browser's (Polish or English).
+  // The demo's frames share it through `localStorage` and follow a change made on the page around them.
+  const lang = useDeviceLang()
 
   // Browsers keep audio locked until a touch, and iOS suspends it again after sleep: every tap and key press
   // unlocks it once more (nothing to do while it runs). On touch screens it is the lift that counts as a tap.

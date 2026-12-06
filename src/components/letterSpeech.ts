@@ -5,15 +5,18 @@ import type { Key, Vars } from '../i18n/t.ts'
 import { countryInSentence } from './worldLines.ts'
 
 export interface LetterSpeech {
-  /** The letter in the workshop's language: who wrote it and which toys they want. */
+  /** The letter in the device's language: who wrote it and which toys they want. */
   text: string
-  /** The voice for `text`: pl-PL in a Polish workshop, else English. */
+  /** The voice for `text`: pl-PL on a Polish device, else English. */
   lang: string
-  /** The child's own greeting, to be said only if the device has a voice for it. */
+  /** The child's own greeting, in the child's language whatever the device speaks; said only if the device has a voice for it. */
   greeting: { text: string; lang: string } | null
 }
 
-/** What "Listen" says for a letter. Built from `t()` keys so the words live in the dictionary. */
+/**
+ * What "Listen" says for a letter. Built from `t()` keys so the words live in the dictionary. `t` and `lang` are the
+ * device's (`useT()`, `useLang()`); the workshop's `settings.lang` is not read.
+ */
 export function letterSpeech(letter: Letter, workshop: Workshop, t: (key: Key, vars?: Vars) => string, lang: Lang): LetterSpeech {
   const toys = letter.items.map((i) => t((i.surprise ? 'toy.surprise' : `toy.${i.toy}`) as Key)).join(', ')
   if (letter.from.kind === 'kid') {

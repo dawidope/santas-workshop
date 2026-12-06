@@ -2,7 +2,6 @@ import { useState } from 'react'
 import type { ErrorReason } from '../../shared/protocol.ts'
 import { INK } from '../art/defs.tsx'
 import { Icon } from '../art/icons.tsx'
-import { startInLang } from '../i18n/deviceLang.ts'
 import { useLang, useT } from '../i18n/index.tsx'
 import { openWorkshop } from '../net/api.ts'
 import type { ConnStatus } from '../net/socket.ts'
@@ -69,7 +68,6 @@ export function MeltedAway({ demo = false }: { demo?: boolean }) {
   const open = async () => {
     setState('busy')
     const code = await openWorkshop()
-    if (code) startInLang(code, lang)
     if (code) navigate(`/w/${code}`)
     else setState('failed')
   }
@@ -93,10 +91,7 @@ export function MeltedAway({ demo = false }: { demo?: boolean }) {
   )
 }
 
-/**
- * "This workshop is full" and "open in another tab". Drawn inside the workshop's own LangProvider, so its
- * language can differ from the page around it; hence the `lang` on the element.
- */
+/** "This workshop is full" and "open in another tab", in the device's language like every other screen. */
 export function ConnScreen({ kind, demo = false }: { kind: ConnBlock; demo?: boolean }) {
   const t = useT()
   const lang = useLang()

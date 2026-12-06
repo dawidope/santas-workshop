@@ -23,8 +23,6 @@ const words: Record<Key, string> & Forms = {
   'start.back': 'Wróć do warsztatu {code}',
   'start.privacy': 'Imiona i listy zostają na ekranach Twojego warsztatu. Mapa świata pokazuje tylko Twój kraj i to, że warsztat jest otwarty, a w ustawieniach możesz to wyłączyć. Spakowane prezenty zawsze wliczają się do światowej sumy, bez imion.',
   'start.joinBack': 'Nie teraz',
-  'start.langPl': 'Polski?',
-  'start.langEn': 'English',
   // join
   'join.title': 'Dołącz kodem',
   'join.hint': 'Wpisz kod z tablicy Bieguna Północnego',
@@ -213,7 +211,6 @@ const words: Record<Key, string> & Forms = {
   'settings.worldLetters.many': 'Dużo',
   'settings.sleighSize': 'Wielkość sań',
   'settings.showOnMap': 'Pokaż nasz warsztat na mapie świata',
-  'settings.language': 'Język',
   'settings.newGame': 'Nowa gra',
   'settings.newGameConfirm': 'Zacząć nową grę? Listy znikną.',
   'settings.close': 'Zamknij',
@@ -227,8 +224,6 @@ const words: Record<Key, string> & Forms = {
   'settings.on': 'Tak',
   'settings.off': 'Nie',
   'settings.keep': 'Gramy dalej',
-  'settings.lang.en': 'English',
-  'settings.lang.pl': 'Polski',
   // demo
   'demo.title': 'Warsztat Mikołaja: demo',
   'demo.joinPhone': 'Dołącz do demo swoim telefonem',
