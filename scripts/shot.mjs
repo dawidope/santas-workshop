@@ -2,15 +2,16 @@
 // Screenshot helper for visual verification.
 //   node scripts/shot.mjs <url> <out.png> <W>x<H> [waitMs=3000]
 // Launches headless Chrome, drives it over CDP with Node's global WebSocket, waits waitMs of
-// real time after navigation and writes a PNG of the viewport.
-// Env: CHROME (path to chrome.exe), SHOT_SCALE (device scale factor, default 1),
-//      SHOT_REDUCED=1 (the page sees prefers-reduced-motion: reduce).
+// real time after navigation and writes a PNG of the viewport. <out.png> is resolved against the
+// current directory; the absolute path written is printed.
+// Env: CHROME (path to chrome.exe; otherwise Program Files, then %LOCALAPPDATA%, is looked in),
+//      SHOT_SCALE (device scale factor, default 1), SHOT_REDUCED=1 (prefers-reduced-motion: reduce).
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
-const DEFAULT_CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+const CHROME_EXE = 'Google/Chrome/Application/chrome.exe'
 const USAGE = 'Usage: node scripts/shot.mjs <url> <out.png> <W>x<H> [waitMs=3000]'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -34,6 +35,21 @@ function cleanup() {
   if (profileDir) {
     try { rmSync(profileDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }) } catch { /* temp dir, best effort */ }
   }
+}
+
+// CHROME if set (it must exist), else the first chrome.exe found in Program Files, then in %LOCALAPPDATA%.
+function findChrome() {
+  if (process.env.CHROME) {
+    if (!existsSync(process.env.CHROME)) fail(`Chrome not found at "${process.env.CHROME}" (from CHROME).`)
+    return process.env.CHROME
+  }
+  const tried = [
+    join(process.env.ProgramFiles || process.env.PROGRAMFILES || 'C:/Program Files', CHROME_EXE),
+    process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, CHROME_EXE) : null,
+  ].filter(Boolean)
+  const found = tried.find((p) => existsSync(p))
+  if (!found) fail(`Chrome not found in:\n  ${tried.join('\n  ')}\nSet the CHROME env variable to chrome.exe.`)
+  return found
 }
 
 function fail(message) {
@@ -140,8 +156,7 @@ async function main() {
   if (!(scale > 0)) fail(`SHOT_SCALE must be a positive number, got "${process.env.SHOT_SCALE}".`)
   if (typeof WebSocket !== 'function') fail('this Node has no global WebSocket; use Node 22 or newer.')
 
-  const chromePath = process.env.CHROME || DEFAULT_CHROME
-  if (!existsSync(chromePath)) fail(`Chrome not found at "${chromePath}". Set the CHROME env variable to chrome.exe.`)
+  const chromePath = findChrome()
 
   profileDir = mkdtempSync(join(tmpdir(), 'sw-shot-'))
   let stderr = ''
@@ -160,9 +175,13 @@ async function main() {
     'about:blank',
   ], { stdio: ['ignore', 'ignore', 'pipe'] })
   chrome.stderr.on('data', (d) => { stderr = (stderr + d).slice(-8000) })
-  const spawnError = new Promise((_, rej) => chrome.on('error', (e) => rej(new Error(`Could not start Chrome at "${chromePath}": ${e.message}`))))
+  let started = false
+  const spawnError = new Promise((_, rej) => chrome.on('error', (e) => rej(new Error(`Chrome at "${chromePath}": ${e.message}`))))
+  // Before Chrome is up, the race below reports the error. One that comes later must not be an unhandled rejection.
+  spawnError.catch((e) => { if (started) console.error(`shot: warning: ${e.message}`) })
 
   const port = await Promise.race([findPort(() => stderr), spawnError])
+  started = true
   ws = await connect(await findPageSocket(port))
 
   await ws.send('Page.enable')
@@ -178,7 +197,7 @@ async function main() {
   if (late) console.error(`shot: warning: ${url} had not finished loading; capturing anyway.`)
 
   const shot = await ws.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }, 60000)
-  const outPath = resolve(out)
+  const outPath = resolve(process.cwd(), out)
   mkdirSync(dirname(outPath), { recursive: true })
   writeFileSync(outPath, Buffer.from(shot.data, 'base64'))
   console.log(`shot: ${outPath} (${width}x${height}${scale !== 1 ? ` @${scale}x` : ''}, waited ${waitMs} ms)`)
