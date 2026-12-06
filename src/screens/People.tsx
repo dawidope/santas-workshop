@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { AVATARS } from '../../shared/catalog.ts'
 import type { Command } from '../../shared/protocol.ts'
 import { MAX_PEOPLE, NAME_MAX } from '../../shared/rules.ts'
@@ -21,12 +21,20 @@ export default function People({ people, send }: { people: Person[]; send: (cmd:
   const [name, setName] = useState('')
   const [avatar, setAvatar] = useState<AvatarId>(() => AVATARS.find((a) => !people.some((p) => p.avatar === a)) ?? AVATARS[0])
   const form = adding || people.length === 0
+  // One tap makes one person: after the first Save the button waits until the state brings that person back
+  // (which also takes this screen away). The ref closes the gap before React has drawn the disabled button.
+  const [saving, setSaving] = useState<string | null>(null)
+  const savingNow = useRef<string | null>(null)
+  const waitingFor = (id: string | null) => id !== null && !people.some((p) => p.id === id)
 
   const save = (e: FormEvent) => {
     e.preventDefault()
     const clean = name.trim().slice(0, NAME_MAX)
-    if (!clean) return
-    send({ type: 'addPerson', person: { id: newPersonId(), name: clean, avatar } })
+    if (!clean || waitingFor(savingNow.current)) return
+    const id = newPersonId()
+    savingNow.current = id
+    setSaving(id)
+    send({ type: 'addPerson', person: { id, name: clean, avatar } })
   }
 
   return (
@@ -51,7 +59,7 @@ export default function People({ people, send }: { people: Person[]; send: (cmd:
           </div>
           <div className="sw-formend">
             {people.length > 0 && <Button ink="plain" onClick={() => setAdding(false)}>{t('join.back')}</Button>}
-            <Button type="submit" disabled={name.trim() === ''}>{t('join.save')}</Button>
+            <Button type="submit" disabled={name.trim() === '' || waitingFor(saving)}>{t('join.save')}</Button>
           </div>
         </form>
       ) : (
