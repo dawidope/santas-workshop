@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { sleighCount } from '../../shared/reducer.ts'
 import type { Workshop } from '../../shared/types.ts'
 import { SleighArt } from '../art/scene.tsx'
@@ -37,6 +37,7 @@ export default function SleighStrip({ workshop, send, serverNow }: { workshop: W
   }
 
   const count = t('sleigh.count', { n, m })
+  const txtId = useId()
   // With a TV on, the TV is the one that calls for the shout.
   const shout = full && !flying && !tvOn
   const inAir = flying ? workshop.letters.filter((l) => l.round === flight.round).length : 0
@@ -49,7 +50,7 @@ export default function SleighStrip({ workshop, send, serverNow }: { workshop: W
           <SleighArt gifts={flying ? inAir : n} capacity={flying ? Math.max(inAir, 1) : m} />
         </span>
       </span>
-      <p className="txt" role="status">
+      <p className="txt" role="status" id={txtId}>
         {flying ? (
           <>
             <b>{t('sleigh.flyingNow')}</b>
@@ -64,7 +65,8 @@ export default function SleighStrip({ workshop, send, serverNow }: { workshop: W
           <b>{count}</b>
         )}
       </p>
-      <Button ink="yellow" icon="sleigh" className="go" disabled={flying || n === 0} onClick={takeOff}>
+      {/* The words beside it ("0 of 3 in the sleigh", "Flying!") are why the button cannot be pressed yet. */}
+      <Button ink="yellow" icon="sleigh" className="go" disabled={flying || n === 0} aria-describedby={txtId} onClick={takeOff}>
         {t('sleigh.takeoff')}
       </Button>
     </section>

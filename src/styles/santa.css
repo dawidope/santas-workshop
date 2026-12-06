@@ -11,10 +11,16 @@
 .sw-hoho span { display: block; transform-origin: 50% 60%; }
 
 /* Before the flight: Santa's own sleigh, big, on the snow under a few stars. */
-.sw-santa .hero { position: relative; flex: 1 1 0; min-height: 150px; container-type: size; border-radius: 28px; overflow: hidden; background: var(--blue); color: var(--white); display: flex; flex-direction: column; isolation: isolate; }
+.sw-santa .hero { position: relative; flex: 1 1 0; min-height: 112px; container-type: size; border-radius: 28px; overflow: hidden; background: var(--blue); color: var(--white); display: flex; flex-direction: column; isolation: isolate; }
 .sw-santa .hero::after { content: ''; position: absolute; z-index: -1; left: -25%; right: -25%; bottom: 0; height: 24%; border-radius: 50% 50% 0 0 / 100% 100% 0 0; background: var(--paper); }
 .sw-santa .hero h1 { margin: clamp(12px, 5vh, 46px) 22px 0; font-size: clamp(30px, 8.4vw, 46px); line-height: 1.04; text-align: center; text-wrap: balance; color: var(--yel); }
 .sw-santa .hero .big { display: block; width: min(84%, 420px, 85cqh); margin: auto auto 7%; transform-origin: 30% 90%; }
+/* A hero too short for both (a small phone with the elf banner up) keeps the headline whole and leaves the sleigh
+   to the strip below, instead of cutting them both. */
+@container (max-height: 230px) {
+  .sw-santa .hero h1 { margin-block: auto; }
+  .sw-santa .hero .big { display: none; }
+}
 .sw-santa .hero.flying .big { margin-bottom: 34%; animation: sw-sleigh-glide 2.6s ease-in-out infinite alternate; }
 .sw-santa .hero.flying .big svg > ellipse:first-child { display: none; }
 .sw-santa .hero .s { position: absolute; z-index: -1; width: 6px; height: 6px; border-radius: 50%; background: var(--yel); }
@@ -43,7 +49,9 @@
 .sw-tag .sw-btn { grid-column: 1 / -1; min-height: 68px; }
 /* Handed over: the tag keeps its place, stamped and printed pale, until the sleigh box is empty. */
 .sw-tag.given, .sw-tag.given:nth-child(even) { box-shadow: var(--mis) var(--tint); }
-.sw-tag.given .av, .sw-tag.given .who { opacity: .55; }
+/* A lighter ink, not see-through: 5.6:1 on the tag's white. The stamp carries the meaning. */
+.sw-tag.given .who, .sw-tag.given p svg { color: #615F9E; }
+.sw-tag.given .av { opacity: .6; }
 .sw-tag.given .sw-stampdot { right: 10px; top: 10px; width: 46px; height: 46px; animation: sw-stamp .2s cubic-bezier(.3, 1.6, .6, 1); }
 
 /* Nothing left to carry. */
@@ -52,6 +60,9 @@
 .sw-santa .done .sw-stampdot { right: -30px; top: auto; bottom: 18px; width: 56px; height: 56px; animation: sw-stamp .2s cubic-bezier(.3, 1.6, .6, 1); }
 .sw-santa .done h1 { font-size: clamp(34px, 9.6vw, 50px); line-height: 1.04; text-wrap: balance; }
 .sw-santa .done p { font: 500 19px/1.3 var(--text); max-width: 21em; text-wrap: balance; }
+
+/* A short phone: a lower shout, so the hero keeps room for its headline. */
+@media (max-height: 600px) { .sw-hoho { min-height: 68px; font-size: clamp(28px, 8.4vw, 36px); } }
 
 @media (prefers-reduced-motion: reduce) {
   .sw-tag, .sw-tag.given .sw-stampdot, .sw-santa .hero.flying .big, .sw-santa .done .sw-stampdot { animation: none; }
