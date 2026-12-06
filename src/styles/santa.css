@@ -11,10 +11,10 @@
 .sw-hoho span { display: block; transform-origin: 50% 60%; }
 
 /* Before the flight: Santa's own sleigh, big, on the snow under a few stars. */
-.sw-santa .hero { position: relative; flex: 1 1 0; min-height: 0; container-type: size; border-radius: 28px; overflow: hidden; background: var(--blue); color: var(--white); display: flex; flex-direction: column; isolation: isolate; }
+.sw-santa .hero { position: relative; flex: 1 1 0; min-height: 150px; container-type: size; border-radius: 28px; overflow: hidden; background: var(--blue); color: var(--white); display: flex; flex-direction: column; isolation: isolate; }
 .sw-santa .hero::after { content: ''; position: absolute; z-index: -1; left: -25%; right: -25%; bottom: 0; height: 24%; border-radius: 50% 50% 0 0 / 100% 100% 0 0; background: var(--paper); }
 .sw-santa .hero h1 { margin: clamp(12px, 5vh, 46px) 22px 0; font-size: clamp(30px, 8.4vw, 46px); line-height: 1.04; text-align: center; text-wrap: balance; color: var(--yel); }
-.sw-santa .hero .big { display: block; width: min(84%, 420px, 92cqh); margin: auto auto 7%; transform-origin: 30% 90%; }
+.sw-santa .hero .big { display: block; width: min(84%, 420px, 85cqh); margin: auto auto 7%; transform-origin: 30% 90%; }
 .sw-santa .hero.flying .big { margin-bottom: 34%; animation: sw-sleigh-glide 2.6s ease-in-out infinite alternate; }
 .sw-santa .hero.flying .big svg > ellipse:first-child { display: none; }
 .sw-santa .hero .s { position: absolute; z-index: -1; width: 6px; height: 6px; border-radius: 50%; background: var(--yel); }

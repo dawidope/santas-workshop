@@ -43,8 +43,11 @@
   .sw-sleigh { flex-wrap: wrap; row-gap: 8px; padding: 10px 14px 14px; }
   .sw-sleigh .art { width: 96px; }
   .sw-sleigh .go { flex: 1 1 100%; min-height: 68px; }
-  /* The words keep room for the longest thing they say (the full sleigh's call), so the strip is always this tall. */
-  .sw-sleigh .txt { height: 88px; align-content: center; }
-  .sw-sleigh .txt b.long { font-size: 19px; }
+  /* The words have one fixed box, tall enough for the full sleigh's call (said without the count, which the
+     sleigh itself shows), so the strip is always this tall. */
+  .sw-sleigh .txt { height: 64px; align-content: center; }
+  .sw-sleigh .txt b.long { font-size: 18px; }
+  .sw-sleigh.full .txt small { display: none; }
 }
+@media (max-width: 340px) { .sw-sleigh .txt b.long { font-size: 16px; } }
 @keyframes sw-sleigh-glide { from { transform: translate(-4px, 2px) rotate(-5deg); } to { transform: translate(4px, -2px) rotate(-8deg); } }
