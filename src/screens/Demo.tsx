@@ -62,7 +62,7 @@ function frameNote(data: unknown): FrameNote | null {
  * command caused runs from that screen through the server to the other two; one the server made itself (a letter
  * from the world, the autopilot) runs from the server to all three.
  */
-function useServerSigns(): { pulses: Pulse[]; live: LiveNumbers | null } {
+function useServerSigns(stage: { current: HTMLElement | null }): { pulses: Pulse[]; live: LiveNumbers | null } {
   const [pulses, setPulses] = useState<Pulse[]>([])
   const [live, setLive] = useState<LiveNumbers | null>(null)
   useEffect(() => {
@@ -86,6 +86,9 @@ function useServerSigns(): { pulses: Pulse[]; live: LiveNumbers | null } {
     }
     const on = (e: MessageEvent) => {
       if (e.origin !== location.origin) return
+      // Only the three screens of this page are heard, never another window of the same site.
+      const frames = stage.current ? [...stage.current.querySelectorAll('iframe')] : []
+      if (!frames.some((f) => f.contentWindow === e.source)) return
       const note = frameNote(e.data)
       if (!note) return
       if (note.sw === 'live') return setLive({ sockets: note.sockets, sent: note.sent, upMs: note.upMs })
@@ -107,7 +110,7 @@ function useServerSigns(): { pulses: Pulse[]; live: LiveNumbers | null } {
       if (batch) clearTimeout(batch)
       for (const timer of timers) clearTimeout(timer)
     }
-  }, [])
+  }, [stage])
   return { pulses, live }
 }
 
@@ -173,7 +176,7 @@ function TooMany() {
 }
 
 /** No room for three screens, or they did not load: the elf's screen fills the window under a slim bar. */
-function Fallback({ code, elfUrl, phoneUrl, boardUrl }: { code: string; elfUrl: string; phoneUrl: string; boardUrl: string }) {
+function Fallback({ code, touch, elfUrl, phoneUrl, boardUrl }: { code: string; touch: boolean; elfUrl: string; phoneUrl: string; boardUrl: string }) {
   const t = useT()
   return (
     <main className="sw-demofb">
@@ -181,8 +184,8 @@ function Fallback({ code, elfUrl, phoneUrl, boardUrl }: { code: string; elfUrl: 
         <h1>{t('demo.title')}</h1>
         <p>{t('demo.widen')}</p>
         <div className="end">
-          {/* The frame has no switch of its own: it follows this one. */}
-          <LangSwitch size="sm" />
+          {/* The frame has no switch of its own: it follows this one. A phone-sized window gets full touch targets. */}
+          <LangSwitch size={touch ? 'md' : 'sm'} />
           <span className="sw-code">{code}</span>
         </div>
       </header>
@@ -217,7 +220,8 @@ interface StageProps {
 
 function Stage({ L, W, H, code, urls, joinUrl, phoneRole, onPhoneRole, onLoaded }: StageProps) {
   const t = useT()
-  const { pulses, live } = useServerSigns()
+  const root = useRef<HTMLElement>(null)
+  const { pulses, live } = useServerSigns(root)
   const { k, plate, ticket, phone, tablet, tv, roleSwitch } = L
   const mid = (b: Box) => b.x + b.w / 2
   const wireY = plate.y + plate.h / 2
@@ -234,7 +238,7 @@ function Stage({ L, W, H, code, urls, joinUrl, phoneRole, onPhoneRole, onLoaded 
   const lit = pulses.length > 0 ? pulses[pulses.length - 1] : null
 
   return (
-    <main className="sw-demo" style={{ '--k': k } as CSSProperties}>
+    <main ref={root} className="sw-demo" style={{ '--k': k } as CSSProperties}>
       <header>
         <h1>{t('demo.title')}</h1>
         <div className="end">
@@ -377,7 +381,7 @@ export default function Demo() {
     // Alone in the window the elf plays its own sounds, and the board in its own tab plays them all.
     return (
       <Fallback
-        code={live} elfUrl={frameUrl(live, ids.tablet, 'elf', '')}
+        code={live} touch={W < 700} elfUrl={frameUrl(live, ids.tablet, 'elf', '')}
         phoneUrl={frameUrl(live, ids.phone, 'letters', '&person=p_demoyou')} boardUrl={frameUrl(live, ids.tv, 'board', '&sound=all')}
       />
     )
