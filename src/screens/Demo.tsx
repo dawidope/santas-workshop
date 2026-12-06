@@ -7,6 +7,7 @@ import Button from '../components/Button.tsx'
 import Qr from '../components/Qr.tsx'
 import { useT, type Key } from '../i18n/index.tsx'
 import { demoLayout, type Box, type DemoLayout } from './demoLayout.ts'
+import { demoOpener } from './demoStart.ts'
 import { openDemo } from '../net/api.ts'
 import { navigate } from '../router.ts'
 
@@ -163,6 +164,9 @@ export default function Demo() {
   const [ids] = useState(() => ({ phone: `demo-letters-${rnd6()}`, tablet: `demo-elf-${rnd6()}`, tv: `demo-board-${rnd6()}` }))
   const [stuck, setStuck] = useState(false)
   const loaded = useRef(new Set<DeviceKind>())
+  // One demo request at a time, and one start at a time: a double click or a retry never opens two demos.
+  const [open] = useState(() => demoOpener(openDemo))
+  const starting = useRef(false)
   const { W, H } = useWindowSize()
   const code = phase.at === 'live' ? phase.code : null
   // Null when the window cannot hold three screens with touch targets a finger can still hit.
@@ -182,20 +186,27 @@ export default function Demo() {
 
   // Three frames get eight seconds; a missing one sends the judge to the single-screen version.
   const framed = code !== null && L !== null && !stuck
+  // The frames may finish loading before this effect runs, so the count is reset by start(), not here.
   useEffect(() => {
     if (!framed) return
-    loaded.current = new Set()
     const timer = setTimeout(() => { if (loaded.current.size < DEVICES.length) setStuck(true) }, LOAD_MS)
     return () => clearTimeout(timer)
   }, [framed])
 
   const start = async () => {
+    if (starting.current) return
+    starting.current = true
+    loaded.current = new Set()
     unlockAudio()
     setPhase({ at: 'cover', busy: true, error: false })
-    const made = await openDemo()
-    if (made === 'rate') setPhase({ at: 'rate' })
-    else if (made) setPhase({ at: 'live', code: made })
-    else setPhase({ at: 'cover', busy: false, error: true })
+    try {
+      const made = await open()
+      if (made === 'rate') setPhase({ at: 'rate' })
+      else if (made && made !== 'slow') setPhase({ at: 'live', code: made })
+      else setPhase({ at: 'cover', busy: false, error: true })
+    } finally {
+      starting.current = false
+    }
   }
 
   if (phase.at === 'rate') return <TooMany />

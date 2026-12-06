@@ -19,10 +19,14 @@ export async function findWorkshop(code: string): Promise<number> {
   }
 }
 
-/** Opens a demo workshop: its code, 'rate' when this address has opened too many, or null when it failed. */
+/**
+ * Opens a demo workshop: its code, 'rate' when this address has opened too many, or null when it failed.
+ * The cover stops waiting after 10 s (demoOpener) but lets this request run on, so that "Try again" can pick up
+ * the demo a slow server has made after all instead of opening a second one.
+ */
 export async function openDemo(): Promise<string | 'rate' | null> {
   try {
-    const res = await fetch('/api/demo', { method: 'POST', signal: AbortSignal.timeout(10000) })
+    const res = await fetch('/api/demo', { method: 'POST', signal: AbortSignal.timeout(30000) })
     if (res.status === 429) return 'rate'
     if (res.status !== 201) return null
     const body = (await res.json()) as { code?: unknown }
