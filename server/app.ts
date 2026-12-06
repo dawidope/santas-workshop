@@ -13,13 +13,15 @@ export interface AppDeps {
   upgrade: (req: Request) => { socket: SocketLike; response: Response }
   attach: (code: string, socket: SocketLike) => void
   hasRoom: (code: string) => boolean // workshop already in the hub's memory
+  /** Local dev only: a loopback client is not rate limited. Off (the default) everywhere else. */
+  exemptLoopback?: boolean
 }
 
 const snap5 = (n: number) => Math.round(n / 5) * 5
 
 /**
- * The machine itself, which only local dev ever is: in production the address comes from Netlify's context.
- * Anything else, 'unknown' included, is counted.
+ * The machine itself. Only local dev (`exemptLoopback`) lets it off the limiters: in production an address
+ * is never trusted to be local, whatever a header says. Anything else, 'unknown' included, is always counted.
  */
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
 export const isLoopback = (ip: string) => LOOPBACK.has(ip)
@@ -28,10 +30,10 @@ export function createApp(deps: AppDeps): Hono {
   const app = new Hono()
   const creation = new RateLimiter(20, 3_600_000, deps.now)
   const lookups = new RateLimiter(30, 600_000, deps.now)
-  /** One more try for this client; false once it is over the limit. A loopback client is never counted. */
+  /** One more try for this client; false once it is over the limit. In local dev a loopback client is not counted. */
   const allow = (limiter: RateLimiter, req: Request) => {
     const ip = deps.ip(req)
-    return isLoopback(ip) || limiter.hit(ip)
+    return (deps.exemptLoopback === true && isLoopback(ip)) || limiter.hit(ip)
   }
 
   async function create(req: Request, demo: boolean): Promise<Response> {

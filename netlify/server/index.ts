@@ -50,6 +50,8 @@ const app = createApp({
   },
   attach: (code, socket) => hub.attach(code, socket),
   hasRoom: (code) => hub.hasRoom(code),
+  // `netlify dev` sets NETLIFY_DEV=true for the server process; a deploy never has it.
+  exemptLoopback: process.env.NETLIFY_DEV === 'true',
 })
 
 export default (req: Request) => app.fetch(req)

@@ -23,8 +23,14 @@ beforeEach(() => {
   upgrades = 0
   rooms = new Set()
   geo = { country: 'PL', lat: 52.4, lon: 16.9 }
+  app = makeApp(false)
+})
+
+/** The app as deployed (`exemptLoopback` off), or as `netlify dev` runs it (on). */
+function makeApp(exemptLoopback: boolean) {
   let i = 0
-  app = createApp({
+  return createApp({
+    exemptLoopback,
     store, now: () => now,
     random: () => { i += 1; return ((i * 0.137) % 1) },
     ip: () => ip,
@@ -33,7 +39,7 @@ beforeEach(() => {
     attach: (code, socket) => { attached.push({ code, socket }) },
     hasRoom: (code) => rooms.has(code),
   })
-})
+}
 
 const post = (path: string) => app.request(path, { method: 'POST' })
 const ws = (path: string) => app.request(path, { headers: { Upgrade: 'websocket' } })
@@ -141,7 +147,8 @@ describe('app', () => {
     ip = '2.2.2.2'
     expect((await ws('/ws/STAR-22')).status).toBe(404)
   })
-  it('does not limit a loopback client (local dev)', async () => {
+  it('does not limit a loopback client in local dev', async () => {
+    app = makeApp(true)
     for (const local of ['127.0.0.1', '::1', '::ffff:127.0.0.1']) {
       expect(isLoopback(local), local).toBe(true)
       ip = local
@@ -150,8 +157,20 @@ describe('app', () => {
     }
     for (let i = 0; i < 21; i++) expect((await post(i % 2 ? '/api/demo' : '/api/workshops')).status).toBe(201)
   })
+  it('limits a loopback client like any other when not in local dev (the default)', async () => {
+    for (const local of ['127.0.0.1', '::1', '::ffff:127.0.0.1']) {
+      ip = local
+      for (let i = 0; i < 30; i++) expect((await app.request('/api/workshops/STAR-22')).status).toBe(404)
+      expect((await app.request('/api/workshops/STAR-22')).status, local).toBe(429)
+      expect((await ws('/ws/MINT-77')).status, local).toBe(429)
+    }
+    ip = '127.0.0.1'
+    for (let i = 0; i < 20; i++) expect((await post('/api/workshops')).status).toBe(201)
+    expect((await post('/api/workshops')).status).toBe(429)
+  })
   it('still limits a client whose address is unknown, or merely looks local', async () => {
     for (const other of ['unknown', '', 'localhost', '127.0.0.2', '10.0.0.1', '192.168.1.5']) expect(isLoopback(other), other).toBe(false)
+    app = makeApp(true)
     ip = 'unknown'
     for (let i = 0; i < 20; i++) expect((await post('/api/workshops')).status).toBe(201)
     expect((await post('/api/workshops')).status).toBe(429)
