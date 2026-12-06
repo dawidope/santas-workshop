@@ -22,6 +22,7 @@ export interface SocketOpts {
 const BACKOFF = [500, 1000, 2000, 4000, 8000]
 /** After 1012 (the server restarting) every screen comes back somewhere in this window, not all in the same instant. */
 const RESTART_MS: readonly [number, number] = [300, 800]
+/** Commands kept for resending; all of them go at once on reconnect. Keep below the server's burst (CMD_BURST = 30 in server/hub.ts). */
 const MAX_QUEUE = 20
 const PROBE_TIMEOUT = 5000
 

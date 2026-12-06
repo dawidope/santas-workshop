@@ -373,7 +373,7 @@ describe('Hub', () => {
 
   it('drops an empty room from memory 60 s after the last socket closes', async () => {
     await stored()
-    const get = vi.spyOn(store, 'load')
+    const get = vi.spyOn(store, 'get')
     const first = await join('d1', 'elf')
     expect(get).toHaveBeenCalledTimes(1)
     first.hangUp()
@@ -433,53 +433,137 @@ describe('Hub', () => {
     expect(back.last('state').workshop.letters).toHaveLength(1)
   })
 
-  it('keeps the remembered commands to the server: not in the state, not in the stored workshop', async () => {
+  it('saves the workshop bare, exactly the state the screens got, and the commands beside it', async () => {
     await stored()
     const kid = await join('d2', 'letters')
     kid.cmd('c1-secret', letter())
     await settle()
     await vi.advanceTimersByTimeAsync(PERSIST_DEBOUNCE_MS)
-    const saved = (await store.get('PINE-42'))!
-    expect(JSON.stringify(saved)).not.toContain('c1-secret')
-    expect(Object.keys(saved).sort()).toEqual(Object.keys(kid.last('state').workshop).sort())
+    const w = kid.last('state').workshop
+    expect(await store.get('PINE-42')).toEqual(w)
     expect(JSON.stringify(kid.sent)).not.toContain('d2:c1-secret')
-    expect((await store.load('PINE-42'))!.cmdIds).toEqual(['d2:c1-secret'])
+    expect(await store.getDedupe('PINE-42')).toEqual({ createdAt: w.createdAt, version: w.version, cmdIds: ['d2:c1-secret'] })
   })
 
-  it('remembers the last 50 commands of a room', async () => {
+  it('writes the remembered commands after the workshop, and only when there is something new to remember', async () => {
+    await stored()
+    const put = vi.spyOn(store, 'put')
+    const putDedupe = vi.spyOn(store, 'putDedupe')
+    const kid = await join('d2', 'letters')
+    // The first save after a load writes the list as it is (here empty), so an untrusted one in the store goes.
+    await vi.advanceTimersByTimeAsync(PERSIST_DEBOUNCE_MS)
+    expect(put).toHaveBeenCalledTimes(1)
+    expect(putDedupe).toHaveBeenCalledTimes(1)
+    expect(putDedupe.mock.calls[0][1].cmdIds).toEqual([])
+    expect(putDedupe.mock.invocationCallOrder[0]).toBeGreaterThan(put.mock.invocationCallOrder[0])
+    kid.cmd('c1', letter())
+    await vi.advanceTimersByTimeAsync(PERSIST_DEBOUNCE_MS)
+    expect(put).toHaveBeenCalledTimes(2)
+    expect(putDedupe).toHaveBeenCalledTimes(2)
+    expect(putDedupe.mock.invocationCallOrder[1]).toBeGreaterThan(put.mock.invocationCallOrder[1])
+    // Nothing new to remember: the workshop is saved, the list is not written again.
+    kid.hangUp()
+    await settle()
+    expect(put).toHaveBeenCalledTimes(3)
+    expect(putDedupe).toHaveBeenCalledTimes(2)
+  })
+
+  it('never trusts a list newer than its workshop, not even once the workshop has caught up', async () => {
+    const w = await stored()
+    // A list saved for a later version of this workshop than the one in the store (a save that went back in time):
+    // 'd2:ghost' was never applied to this state.
+    await store.putDedupe('PINE-42', { createdAt: w.createdAt, version: w.version + 3, cmdIds: ['d2:ghost'] })
+    // Screens come and go, no command at all, until the workshop's version has passed the list's.
+    for (let i = 0; i < 3; i++) {
+      const s = await join('d2', 'letters')
+      s.hangUp()
+      await settle()
+    }
+    await hub.closeAll()
+    expect((await store.get('PINE-42'))!.version).toBeGreaterThan(w.version + 3)
+    hub = new Hub({ store, world, random: () => 0.5 })
+    const back = await join('d2', 'letters')
+    const b0 = back.mark()
+    back.cmd('ghost', letter())
+    await settle()
+    expect(back.since(b0).map((m) => m.t)).toEqual(['ack', 'state', 'fx'])
+    expect(back.last('state').workshop.letters).toHaveLength(1)
+  })
+
+  it('a workshop with no remembered commands, or whose dedupe read fails, still opens', async () => {
+    await stored()
+    vi.spyOn(store, 'getDedupe').mockRejectedValueOnce(new Error('blobs hiccup'))
+    const kid = await join('d2', 'letters')
+    expect(kid.closed).toBeNull()
+    kid.cmd('c1', letter())
+    await settle()
+    expect(kid.of('ack')).toEqual([{ t: 'ack', cmdId: 'c1' }])
+    expect(kid.last('state').workshop.letters).toHaveLength(1)
+  })
+
+  it('a failed dedupe write only forgets: the workshop is saved, and a resend is applied, never acked without its change', async () => {
+    await stored()
+    vi.spyOn(store, 'putDedupe').mockRejectedValue(new Error('blobs hiccup'))
+    const kid = await join('d2', 'letters')
+    kid.cmd('c1', letter())
+    await settle()
+    kid.hangUp()
+    await settle()
+    await vi.advanceTimersByTimeAsync(DROP_EMPTY_MS)
+    expect(hub.hasRoom('PINE-42')).toBe(false)
+    expect((await store.get('PINE-42'))!.letters).toHaveLength(1)
+    const back = await join('d2', 'letters')
+    const b0 = back.mark()
+    back.cmd('c1', letter())
+    await settle()
+    expect(back.since(b0).map((m) => m.t)).toEqual(['ack', 'state', 'fx'])
+    expect(back.last('state').workshop.letters).toHaveLength(2)
+  })
+
+  it('remembers the last 100 commands of a room', async () => {
     await stored()
     const elf = await join('d1', 'elf')
-    for (let i = 0; i < 55; i++) {
+    for (let i = 0; i < 105; i++) {
       elf.cmd(`s${i}`, { type: 'setRole', role: 'elf' })
       await vi.advanceTimersByTimeAsync(100)
     }
     await hub.closeAll()
-    const ids = (await store.load('PINE-42'))!.cmdIds
-    expect(ids).toHaveLength(50)
+    const ids = (await store.getDedupe('PINE-42'))!.cmdIds
+    expect(ids).toHaveLength(100)
     expect(ids[0]).toBe('d1:s5')
-    expect(ids.at(-1)).toBe('d1:s54')
+    expect(ids.at(-1)).toBe('d1:s104')
   })
 
-  it('answers rate and applies nothing past 20 commands a second from one socket', async () => {
+  it('answers rate and applies nothing past a burst of 30, then 20 commands a second, from one socket', async () => {
     await stored()
     const elf = await join('d1', 'elf')
     const kid = await join('d2', 'letters')
     const v0 = elf.last('state').workshop.version
     const e0 = elf.mark()
-    for (let i = 1; i <= 21; i++) elf.cmd(`r${i}`, { type: 'setRole', role: 'elf' })
+    for (let i = 1; i <= 31; i++) elf.cmd(`r${i}`, { type: 'setRole', role: 'elf' })
     kid.cmd('k1', { type: 'selectPerson', personId: 'p_ania01' })
     await settle()
     const mine = elf.since(e0).filter((m) => m.t !== 'state')
-    expect(mine.filter((m) => m.t === 'ack')).toHaveLength(20)
-    expect(mine.filter((m) => m.t === 'error')).toEqual([{ t: 'error', cmdId: 'r21', reason: 'rate' }])
-    // Twenty from the elf, one from the kid, whose socket has its own allowance.
+    expect(mine.filter((m) => m.t === 'ack')).toHaveLength(30)
+    expect(mine.filter((m) => m.t === 'error')).toEqual([{ t: 'error', cmdId: 'r31', reason: 'rate' }])
+    // Thirty from the elf, one from the kid, whose socket has its own allowance.
     expect(kid.of('ack')).toEqual([{ t: 'ack', cmdId: 'k1' }])
-    expect(elf.last('state').workshop.version).toBe(v0 + 21)
+    expect(elf.last('state').workshop.version).toBe(v0 + 31)
     // The allowance comes back at 20 a second.
     await vi.advanceTimersByTimeAsync(50)
-    elf.cmd('r22', { type: 'setRole', role: 'elf' })
+    elf.cmd('r32', { type: 'setRole', role: 'elf' })
+    elf.cmd('r33', { type: 'setRole', role: 'elf' })
     await settle()
-    expect(elf.last('ack')).toEqual({ t: 'ack', cmdId: 'r22' })
+    expect(elf.of('ack').at(-1)).toEqual({ t: 'ack', cmdId: 'r32' })
+    expect(elf.last('error')).toEqual({ t: 'error', cmdId: 'r33', reason: 'rate' })
+  })
+
+  it('takes a full resend queue (20) on reconnect with room to spare', async () => {
+    await stored()
+    const elf = await join('d1', 'elf')
+    for (let i = 1; i <= 25; i++) elf.cmd(`q${i}`, { type: 'setRole', role: 'elf' })
+    await settle()
+    expect(elf.of('error')).toEqual([])
   })
 
   it('never limits a child tapping fast: three toys and Ready, again and again', async () => {

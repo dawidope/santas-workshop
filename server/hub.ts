@@ -21,9 +21,17 @@ export interface SocketLike {
 export interface HubDeps { store: Store; world: World; random: () => number; now?: () => number }
 
 const TICK_MS = 1000
-/** Commands one socket may send: 20 a second, never more than 20 at once. Far above any child's tapping. */
-const CMD_BURST = 20
+/**
+ * Commands one socket may send: 30 at once, then 20 a second. Far above any child's tapping. The burst stays above
+ * the client's resend queue (MAX_QUEUE = 20 in src/net/socket.ts), which is flushed all at once on reconnect.
+ */
+const CMD_BURST = 30
 const CMD_PER_SEC = 20
+/**
+ * A room just loaded has not saved its remembered commands yet. Its first save writes them, whatever they are, so
+ * a list in the store that was not trusted (newer than its workshop) is replaced and never trusted later.
+ */
+const UNSAVED = Symbol('unsaved')
 const ROLES: readonly string[] = ['letters', 'elf', 'santa', 'board']
 const DEVICE_ID = /^[A-Za-z0-9_-]{1,64}$/
 const ID_MAX = 64
@@ -46,7 +54,8 @@ interface Room {
   code: string
   w: Workshop
   clients: Set<Client>
-  cmdIds: string[] // recently applied `${deviceId}:${cmdId}`, for deduplication; saved with the workshop, never sent
+  cmdIds: string[] // recently applied `${deviceId}:${cmdId}`, for deduplication; saved beside the workshop, never sent
+  dedupeSaved: string | null | typeof UNSAVED // the newest of cmdIds when they were last saved
   persistTimer: Timer | null
   dropTimer: Timer | null
   savedVersion: number
@@ -343,6 +352,7 @@ export class Hub {
       w: { ...w, devices: w.devices.map((d) => ({ ...d, online: false })) },
       clients: new Set(),
       cmdIds: cmdIds.slice(-RECENT_CMDS),
+      dedupeSaved: UNSAVED,
       persistTimer: null,
       dropTimer: null,
       savedVersion: w.version,
@@ -400,13 +410,24 @@ export class Hub {
     const job = room.saving.then(async () => {
       if (w.version <= room.savedVersion) return true
       try {
-        await this.store.put(w, cmdIds)
+        await this.store.put(w)
         room.savedVersion = w.version
-        return true
       } catch (err) {
         console.error(`[hub] could not save ${room.code}`, err)
         return false
       }
+      // The commands only after their state: the saved list may lag the saved workshop (a resend is then applied
+      // again), never lead it (a resend acked without its change). A failed write just forgets.
+      const newest = cmdIds.at(-1) ?? null
+      if (newest !== room.dedupeSaved) {
+        try {
+          await this.store.putDedupe(room.code, { createdAt: w.createdAt, version: w.version, cmdIds })
+          room.dedupeSaved = newest
+        } catch (err) {
+          console.error(`[hub] could not save the remembered commands of ${room.code}`, err)
+        }
+      }
+      return true
     })
     room.saving = job.then(() => undefined)
     return job
