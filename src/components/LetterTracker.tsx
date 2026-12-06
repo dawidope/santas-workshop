@@ -6,6 +6,7 @@ import { Toy } from '../art/toys.tsx'
 import { useT, type Key } from '../i18n/index.tsx'
 import Button from './Button.tsx'
 import { plateKey } from './thanksHint.ts'
+import { lettersOf, trackerLetters } from './trackerLetters.ts'
 
 /** How many letters the tracker shows at once. */
 export const TRACKER_MAX = 4
@@ -24,12 +25,7 @@ export function letterStage(l: Letter, w: Workshop): LetterStage {
   }
 }
 
-/** Letters written by this person, newest first. */
-export function lettersOf(w: Workshop, personId: string): Letter[] {
-  return w.letters
-    .filter((l) => l.from.kind === 'person' && l.from.personId === personId)
-    .sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id, undefined, { numeric: true }))
-}
+export { lettersOf }
 
 /** The four stops of the trip, in order: posted, packed, loaded, home. */
 const ROUTE: IconName[] = ['mail', 'box', 'sleigh', 'house']
@@ -66,7 +62,7 @@ interface Props {
 /** The child's letters as small cards: the toys asked for and one line saying where the gift is now. */
 export default function LetterTracker({ workshop, person, send, onThank }: Props) {
   const t = useT()
-  const letters = lettersOf(workshop, person.id).slice(0, TRACKER_MAX)
+  const letters = trackerLetters(workshop, person.id, TRACKER_MAX)
   const santaHere = workshop.devices.some((d) => d.online && d.role === 'santa')
 
   return (
