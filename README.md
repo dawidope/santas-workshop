@@ -45,7 +45,7 @@ Never run `netlify init` or enable continuous deployment.
 
 - Site name: `santas-workshop-north-pole` (`santas-workshop` was taken)
 - Site id: `<site id>`
-- Production URL: https://santas-workshop-north-pole.netlify.app (production deploy #1, 2026-12-05)
+- Production URL: https://santas-workshop-north-pole.netlify.app (production deploy #2, 2026-12-06, commit 4995833)
 - Admin: https://app.netlify.com/projects/santas-workshop-north-pole
 - Linked locally via `netlify link --id <siteId>` (`.netlify/` is gitignored); no Git connection.
 
@@ -58,5 +58,5 @@ BASE=<draft-url> node scripts/smoke.mjs   # expects SMOKE PASSED
 
 If the draft returns 401, Netlify login protection (`sso_login`) is on for the team; it must be turned off in the Netlify UI.
 
-Production deploys used: 1 of 3 (2026-12-05) - https://santas-workshop-north-pole.netlify.app.
-The final production deploy, with the fixes made since, is pending the user's go-ahead.
+Production deploys used: 2 of 3 (#1 2026-12-05; #2 2026-12-06, commit 4995833, smoke and pilot smoke passed on production).
+No production deploys after the hackathon deadline (Tue 8.12, 08:59 Polish time) until winners are announced on 18.12.
