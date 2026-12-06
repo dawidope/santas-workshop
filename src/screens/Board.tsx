@@ -202,7 +202,7 @@ export default function Board({ workshop, send, onFx, serverNow, world }: RoleSc
 
   return (
     <div className={full ? 'sw-board full' : 'sw-board'}>
-      <div className="bg"><NightSky /></div>
+      <div className="bg"><NightSky titled /></div>
 
       <header className="head">
         <h1>{t('board.title')}</h1>

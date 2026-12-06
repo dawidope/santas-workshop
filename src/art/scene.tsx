@@ -152,6 +152,7 @@ export function Reindeer({ size = 120 }: { size?: number }) {
   )
 }
 
+/** The first one is the big star of the top-left sky. */
 const STARS: [number, number, number][] = [
   [300, 60, 1.5],
   [372, 150, 0.9],
@@ -190,8 +191,16 @@ const TREES: [number, number, number][] = [
   [878, 410, 0.6],
 ]
 
-/** The TV backdrop: blue night, moon, stars, hills, firs and snow. Children are laid over it. */
-export function NightSky({ children }: { children?: ReactNode }) {
+/** Where the big star hangs when a wide title stands in the top-left corner: under it, not behind it. */
+const STAR_UNDER_TITLE: [number, number, number] = [330, 116, 1.4]
+
+/**
+ * The TV backdrop: blue night, moon, stars, hills, firs and snow. Children are laid over it.
+ * `titled`: the TV's title is printed over the top-left sky. "Biegun Północny" reaches right across the big
+ * star there (and "North Pole" touches it), so the star moves down, clear of the title in both languages.
+ */
+export function NightSky({ children, titled }: { children?: ReactNode; titled?: boolean }) {
+  const stars = titled ? [STAR_UNDER_TITLE, ...STARS.slice(1)] : STARS
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', background: B, isolation: 'isolate' }}>
       <svg
@@ -205,7 +214,7 @@ export function NightSky({ children }: { children?: ReactNode }) {
         <circle cx="452" cy="92" r="40" fill={W} />
         <circle cx="466" cy="80" r="34" fill={B} />
         <g fill={Y}>
-          {STARS.map(([x, y, s]) => (
+          {stars.map(([x, y, s]) => (
             <use key={`${x}-${y}`} href="#sw-starp" transform={`translate(${x} ${y}) scale(${s})`} />
           ))}
         </g>
