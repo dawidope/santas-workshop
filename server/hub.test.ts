@@ -923,7 +923,7 @@ describe('Hub: santa steering', () => {
     vi.advanceTimersByTime(15_000)
     pilot.steer(600, 200)
     await settle()
-    // Past the 20 s a pilot who never steers gets, but this one has steered.
+    // Past the 20 s a pilot who never steers is given, but this one has steered.
     vi.advanceTimersByTime(PILOT_START_IDLE_MS)
     hub.tick()
     vi.advanceTimersByTime(PILOT_IDLE_MS - PILOT_START_IDLE_MS)
@@ -971,20 +971,40 @@ describe('Hub: santa steering', () => {
     expect(board.last('state').workshop.flight).toMatchObject({ mode: 'auto', pilot: null, startsAt: T0 + PILOT_GRACE_MS + 1 })
   })
 
-  it('counts a restored flight idle from its start with the 60 s threshold, and has no steer to send', async () => {
-    await restoredFlight(T0 - 30_000)
+  it('counts a restored flight idle from the restart with the 60 s threshold, and has no steer to send', async () => {
+    await restoredFlight(T0 - 10_000)
     const pilot = await join('d3', 'santa')
     const board = await join('d4', 'board')
-    // 30 s since the start and no steer known. A restarted hub cannot tell whether the child steered: 60 s, not 20.
+    // 10 s since the start and no steer known. A restarted hub cannot tell whether the child steered, so the
+    // restart counts as the last activity: 60 s from now, not 20 s from the start, nor 60 s from the start.
     hub.tick()
     expect(board.last('state').workshop.flight).toMatchObject({ mode: 'santa', pilot: 'd3' })
     expect([pilot, board].flatMap((s) => s.of('steer'))).toEqual([])
-    vi.advanceTimersByTime(PILOT_IDLE_MS - 30_000)
+    vi.advanceTimersByTime(PILOT_START_IDLE_MS - 10_000 + 1)
+    hub.tick()
+    expect(board.last('state').workshop.flight).toMatchObject({ mode: 'santa', pilot: 'd3' })
+    vi.advanceTimersByTime(PILOT_IDLE_MS - PILOT_START_IDLE_MS)
+    hub.tick()
+    expect(board.last('state').workshop.flight).toMatchObject({ mode: 'santa', pilot: 'd3' })
+    vi.advanceTimersByTime(10_000 - 1)
     hub.tick()
     expect(board.last('state').workshop.flight).toMatchObject({ mode: 'santa', pilot: 'd3' })
     vi.advanceTimersByTime(1)
     hub.tick()
-    expect(board.last('state').workshop.flight).toMatchObject({ mode: 'auto', pilot: null })
+    expect(board.last('state').workshop.flight).toMatchObject({ mode: 'auto', pilot: null, startsAt: T0 + PILOT_IDLE_MS + 1 })
+  })
+
+  it('runs the autopilot before the bots in a tick, so the bots already see the auto flight', async () => {
+    const { elf, board } = await santaFlight()
+    // The world's letters come on just before the tick in which the pilot, who never steered, loses the sleigh.
+    elf.cmd('s1', { type: 'updateSettings', patch: { worldLetters: 'many' } })
+    await settle()
+    vi.advanceTimersByTime(PILOT_START_IDLE_MS + 1)
+    const b0 = board.mark()
+    hub.tick()
+    // One state per change, in the order the tick made them: the handover first, then the bots' next letter.
+    const states = board.since(b0).filter((m): m is Msg<'state'> => m.t === 'state')
+    expect(states.map((m) => [m.workshop.flight?.mode, m.workshop.nextKidAt !== null])).toEqual([['auto', false], ['auto', true]])
   })
 
   it('forgets the last steer once the flight is over, so the next flight starts at the pole', async () => {

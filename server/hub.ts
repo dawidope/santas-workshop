@@ -71,7 +71,7 @@ interface Room {
   saving: Promise<void> // writes run one after another, never out of order
   // The flight's steering, kept only here: never in the state, never saved. Forgotten when the flight is over.
   lastSteer: Steer | null // the pilot's last steer, for a socket that joins mid-flight
-  lastSteerAt: number | null // for the autopilot: when the pilot last steered (after a restart: its last drop or start)
+  lastSteerAt: number | null // for the autopilot: when the pilot last steered (after a restart: the restart)
 }
 
 const utf8 = new TextDecoder()
@@ -419,10 +419,11 @@ export class Hub {
       dropTimer: null,
       savedVersion: w.version,
       saving: Promise.resolve(),
-      // Where the finger was is lost with the restart. When it last moved is unknown too: the pilot counts as active
-      // at its last drop or the start, so only the 60 s idle rule applies, not the 20 s one for never steering.
+      // Where the finger was is lost with the restart. When it last moved is unknown too: the restart counts as the
+      // pilot's last activity, so the child gets the full 60 s from now (not the 20 s for never steering). A restart
+      // during the countdown is older than the start, so there the 20 s from the start still apply, as without one.
       lastSteer: null,
-      lastSteerAt: f && flightMode(f) === 'santa' ? (f.movedAt ?? f.startsAt) : null,
+      lastSteerAt: f && flightMode(f) === 'santa' ? now : null,
     }
     this.rooms.set(code, room)
     return room
