@@ -17,9 +17,10 @@ export const GLOW_R = 46
 
 /**
  * The world as halftone dots: land in tint on whatever night it is laid over, 1200×600 units
- * (see `project`). Each `highlight` point lights the land around it in yellow and gets a ring;
- * the ring pulses where the stylesheet of the screen says so (`.wm-ring`). Children are drawn
- * over the map in the same units.
+ * (see `project`). Each `highlight` point lights the land around it in yellow and gets a dot.
+ * The ring that spreads from it is not drawn here: a transform animated on an SVG element makes the
+ * browser lay the SVG out again on every frame, so the screen draws its rings as plain boxes over the map
+ * (`GLOW_R` is their radius). Children are drawn over the map in the same units.
  */
 export function WorldMap({ highlight = [], children }: { highlight?: { x: number; y: number }[]; children?: ReactNode }) {
   const lit = highlight.length === 0 ? [] : WORLD_DOTS.filter(([x, y]) => highlight.some((h) => Math.hypot(x - h.x, y - h.y) <= GLOW_R))
@@ -39,8 +40,6 @@ export function WorldMap({ highlight = [], children }: { highlight?: { x: number
           {lit.length > 0 && <path d={dotsPath(lit, DOT_R + 1.2)} fill={INK.yellow} />}
           {highlight.map((h, i) => (
             <g key={i} transform={`translate(${h.x} ${h.y})`}>
-              <circle className="wm-ring" r={GLOW_R} fill="none" stroke={INK.yellow} strokeWidth="5" />
-              <circle className="wm-ring wm-ring2" r={GLOW_R} fill="none" stroke={INK.yellow} strokeWidth="5" />
               <circle r="9.5" fill={INK.navy} />
               <circle r="6" fill={INK.pink} />
             </g>

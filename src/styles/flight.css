@@ -20,15 +20,20 @@
 /* The night: the moon, and the world as halftone dots with tonight's route printed over it. */
 .sw-fl .fl-moon { position: absolute; left: 2.6vw; top: 2.4vh; width: calc(var(--f) * 6.4); height: auto; }
 .sw-fl .fl-map { position: absolute; left: 0; top: var(--mt); width: var(--mw); height: var(--mh); transform: translateX(var(--ml)); will-change: transform; }
-/* The place the sleigh is heading for: its land turns yellow and a ring spreads from it. */
+/* The place the sleigh is heading for: its land turns yellow and a ring spreads from it. The ring is a plain box
+   over the map, moved with transform and opacity only, so the flight never asks for a layout. */
 .sw-fl .wm-lit { animation: sw-fl-lit .4s ease-out; }
-.sw-fl .wm-ring { transform-box: fill-box; transform-origin: center; animation: sw-fl-ring 1.8s ease-out infinite; }
-.sw-fl .wm-ring2 { animation-delay: .9s; }
+.sw-fl .fl-ring {
+  position: absolute; box-sizing: border-box; width: var(--ring-w); aspect-ratio: 1; border-radius: 50%; pointer-events: none;
+  border: calc(var(--mh) * .00833) solid var(--yel); transform: translate(-50%, -50%); opacity: 0;
+  animation: sw-fl-ring 1.8s ease-out infinite; will-change: transform, opacity;
+}
+.sw-fl .fl-ring2 { animation-delay: .9s; }
 @keyframes sw-fl-lit { from { opacity: 0; } }
-@keyframes sw-fl-ring { from { transform: scale(.2); opacity: 1; } to { transform: scale(1.25); opacity: 0; } }
+@keyframes sw-fl-ring { from { transform: translate(-50%, -50%) scale(.2); opacity: 1; } to { transform: translate(-50%, -50%) scale(1.25); opacity: 0; } }
 .sw-fl.still .wm-lit { animation: none; }
-.sw-fl.still .wm-ring { animation: none; opacity: .9; }
-.sw-fl.still .wm-ring2 { display: none; }
+.sw-fl.still .fl-ring { animation: none; opacity: .9; }
+.sw-fl.still .fl-ring2 { display: none; }
 
 /* The route: every stop as a small flag, the current one ringed. */
 .sw-fl .fl-route { position: absolute; right: 3vw; top: 4vh; margin: 0; padding: 0; list-style: none; display: flex; align-items: center; gap: calc(var(--f) * 1.7); }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { KIDS } from '../../shared/kids.ts'
 import type { AvatarId, Flight, Workshop } from '../../shared/types.ts'
 import { Avatar } from '../art/avatars.tsx'
@@ -6,12 +6,13 @@ import { INK } from '../art/defs.tsx'
 import { Flag } from '../art/flags.tsx'
 import { MAP_H, MAP_W } from '../art/project.ts'
 import { Reindeer, SleighArt } from '../art/scene.tsx'
-import { WorldMap } from '../art/WorldMap.tsx'
+import { GLOW_R, WorldMap } from '../art/WorldMap.tsx'
 import { playSound } from '../audio/sfx.ts'
 import { useLang, useT } from '../i18n/index.tsx'
 import '../styles/flight.css'
 import { flightKey, flightMoment, flightPose, flightRuns, giftsDropped, type FlightMoment } from './flightMoment.ts'
 import { flightSpot, legPath, POLE, spotOf, type Spot } from './flightPath.ts'
+import { varWriter } from './styleVars.ts'
 import { countryInSentence } from './worldLines.ts'
 
 interface Props {
@@ -36,6 +37,8 @@ interface StopInfo {
   gifts: number
   /** Where the stop is on the world map. */
   spot: Spot
+  /** The language tag of the greeting (BCP 47), for a screen reader's voice. */
+  speechLang: string | undefined
 }
 
 function stopsOf(flight: Flight, w: Workshop): StopInfo[] {
@@ -52,7 +55,7 @@ function stopsOf(flight: Flight, w: Workshop): StopInfo[] {
         const person = w.people.find((x) => x.id === id)
         if (person && !people.some((x) => x.name === person.name && x.avatar === person.avatar)) people.push({ name: person.name, avatar: person.avatar })
       }
-      return { code, home: true, greeting: '', language: undefined, names: people.map((x) => x.name), people, gifts: Math.max(1, gifts), spot }
+      return { code, home: true, greeting: '', language: undefined, names: people.map((x) => x.name), people, gifts: Math.max(1, gifts), spot, speechLang: undefined }
     }
     const kids = []
     for (const l of loaded) {
@@ -65,7 +68,7 @@ function stopsOf(flight: Flight, w: Workshop): StopInfo[] {
     const first = kids[0] ?? KIDS.find((k) => k.country === code)
     return {
       code, home: false, greeting: first?.greeting ?? '', language: first?.language,
-      names: [...new Set(kids.map((k) => k.name))], people: [], gifts: Math.max(1, kids.length), spot,
+      names: [...new Set(kids.map((k) => k.name))], people: [], gifts: Math.max(1, kids.length), spot, speechLang: first?.speechLang,
     }
   })
 }
@@ -122,6 +125,10 @@ function Gift({ i }: { i: number }) {
 const STARS: [number, number, number][] = [[66, 150, 1.5], [150, 372, 1.1], [218, 520, 1.4], [452, 196, 1], [545, 470, 1.3], [476, 352, 0.8], [800, 548, 1], [872, 440, 1.3], [1010, 560, 0.9], [1166, 176, 1.1], [1150, 330, 0.8]]
 const FLAKES: [number, number, number][] = [[36, 250, 3.4], [110, 470, 2.6], [300, 420, 3], [410, 270, 2.6], [520, 380, 3.2], [620, 540, 2.6], [790, 400, 3], [930, 500, 2.6], [1080, 250, 2.6], [1170, 470, 3.2]]
 
+const RINGS = ['fl-ring', 'fl-ring fl-ring2']
+/** The ring's size on the map's sheet, as a share of its width: the stroke (5 units) is centred on `GLOW_R`. */
+const RING_W = `${(((GLOW_R + 2.5) * 2) / MAP_W) * 100}%`
+
 /** What is printed over the land: the night's stars, then tonight's route with the places already visited. */
 function RouteArt({ stops, index }: { stops: StopInfo[]; index: number }) {
   return (
@@ -167,6 +174,9 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
   const doneFor = useRef<string | null>(null)
 
   useLayoutEffect(() => {
+    // One writer per element: it remembers what it wrote and skips a value that has not changed.
+    let writeTo: HTMLElement | null = null
+    let write: (name: string, value: string) => void = () => {}
     let raf = 0
     let slow: ReturnType<typeof setInterval> | null = null
     const stop = () => {
@@ -195,17 +205,20 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
       if (el) {
         const pose = flightPose(m, c.flight, c.still)
         const at = flightSpot(m, c.spots, c.still)
-        const s = el.style
+        if (writeTo !== el) {
+          writeTo = el
+          write = varWriter((name, value) => el.style.setProperty(name, value))
+        }
         // Where the sleigh is on the map's sheet, 0..1 each way; a tall screen keeps it in view.
-        s.setProperty('--mx', (at.x / MAP_W).toFixed(5))
-        s.setProperty('--my', (at.y / MAP_H).toFixed(5))
-        s.setProperty('--face', at.face.toFixed(3))
-        s.setProperty('--alt', pose.alt.toFixed(4))
-        s.setProperty('--bob', pose.bob.toFixed(3))
-        s.setProperty('--rot', (at.tilt + pose.rot * 0.6).toFixed(3))
-        s.setProperty('--gal', pose.gallop.toFixed(3))
-        s.setProperty('--cx', pose.cardX.toFixed(3))
-        pose.drops.forEach((d, i) => s.setProperty(`--d${i}`, d.toFixed(4)))
+        write('--mx', (at.x / MAP_W).toFixed(5))
+        write('--my', (at.y / MAP_H).toFixed(5))
+        write('--face', at.face.toFixed(3))
+        write('--alt', pose.alt.toFixed(4))
+        write('--bob', pose.bob.toFixed(3))
+        write('--rot', (at.tilt + pose.rot * 0.6).toFixed(3))
+        write('--gal', pose.gallop.toFixed(3))
+        write('--cx', pose.cardX.toFixed(3))
+        pose.drops.forEach((d, i) => write(`--d${i}`, d.toFixed(4)))
       }
       return true
     }
@@ -236,10 +249,14 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
   // Both lines it goes into are sentences: "Now flying over the Netherlands".
   const country = stop && !stop.home ? countryInSentence(lang, stop.code) : ''
 
-  let spoken = ''
+  // What a screen reader hears. The greeting is in the stop's own language and says so, so it is not read
+  // out with the workshop's voice.
+  let spoken: ReactNode = ''
   if (view.phase === 'countdown') spoken = t('flight.countdown', { n: view.count })
   else if (view.phase === 'tail') spoken = t('sleigh.landed')
-  else if (stop) spoken = stop.home ? `${t('flight.home')} ${t('flight.homeLine')}` : `${t('sleigh.stop', { country })}. ${stop.greeting}`
+  else if (stop) spoken = stop.home
+    ? `${t('flight.home')} ${t('flight.homeLine')}`
+    : <>{t('sleigh.stop', { country })}. <span lang={stop.speechLang ?? stop.language}>{stop.greeting}</span></>
 
   // The place the sleigh is at or heading for lights up; after the last stop the landing place stays lit.
   const lit = stop ?? (view.phase === 'tail' ? stops[stops.length - 1] ?? null : null)
@@ -249,7 +266,7 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
 
   const cls = ['sw-fl', `ph-${view.phase}`, still ? 'still' : ''].filter(Boolean).join(' ')
   return (
-    <div ref={root} className={cls}>
+    <div ref={root} className={cls} style={{ '--ring-w': RING_W } as CSSProperties}>
       <div className="fl-back" aria-hidden="true">
         <svg className="fl-moon" viewBox="0 0 100 100" focusable="false">
           <circle cx="46" cy="54" r="40" fill={INK.white} />
@@ -261,6 +278,11 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
               <RouteArt stops={stops} index={view.index} />
             </WorldMap>
           )}
+          {/* A ring spreads from the place the sleigh is heading for. Plain boxes over the map, not SVG:
+              their transform and opacity run without any layout. */}
+          {!background && lit && RINGS.map((cls) => (
+            <i key={`${cls} ${Math.round(lit.spot.x)},${Math.round(lit.spot.y)}`} className={cls} style={{ left: `${(lit.spot.x / MAP_W) * 100}%`, top: `${(lit.spot.y / MAP_H) * 100}%` }} />
+          ))}
         </div>
       </div>
 
