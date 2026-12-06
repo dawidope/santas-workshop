@@ -17,7 +17,8 @@ function Wheel({ cx, cy, r, hub }: { cx: number; cy: number; r: number; hub: num
 
 export type ToyKind = ToyId | 'surprise'
 
-const TOYS: Record<ToyKind, () => ReactNode> = {
+// Partial until the 12 new illustrations land; Toy falls back to the surprise box.
+const TOYS: Partial<Record<ToyKind, () => ReactNode>> & { surprise: () => ReactNode } = {
   car: () => (
     <>
       <path fill={R} d="M8 64Q8 50 22 48L33 46Q41 27 58 27L64 27Q78 27 85 46Q94 48 94 59L94 66Q94 71 89 71L13 71Q8 71 8 66Z" />

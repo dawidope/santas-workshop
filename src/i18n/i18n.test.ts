@@ -3,6 +3,7 @@ import { format, t, type Key } from './t.ts'
 import { en } from './en.ts'
 import { pl } from './pl.ts'
 import { KIDS } from '../../shared/kids.ts'
+import { TOYS, TOY_GROUPS } from '../../shared/catalog.ts'
 
 const PINNED = [
   'Open a workshop', 'Join with a code', 'Try the demo', "Who's writing?", '+ Add me',
@@ -40,6 +41,16 @@ describe('i18n', () => {
     }
     expect(t('en', 'sleigh.fullNews')).toBe('The sleigh is full!')
     expect(t('en', 'sleigh.fullCall')).toBe('Everyone shout: Ho ho ho!')
+  })
+  it('every toy and group has a name in en and pl', () => {
+    for (const { id } of TOYS) {
+      expect(en).toHaveProperty(`toy.${id}`)
+      expect(pl).toHaveProperty(`toy.${id}`)
+    }
+    for (const g of TOY_GROUPS) {
+      expect(en).toHaveProperty(`toyGroup.${g}`)
+      expect(pl).toHaveProperty(`toyGroup.${g}`)
+    }
   })
   it('has toy and kid language names', () => {
     for (const k of ['car', 'teddy', 'ball', 'doll', 'blocks', 'train', 'dino', 'plane', 'robot', 'book', 'puzzle', 'drum', 'surprise'])
