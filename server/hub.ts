@@ -6,8 +6,9 @@ import {
   DROP_EMPTY_MS, HELLO_TIMEOUT_MS, MAX_MSG_BYTES, PERSIST_DEBOUNCE_MS, WORLD_EVERY_MS,
 } from '../shared/rules.ts'
 import type { Role, Workshop } from '../shared/types.ts'
-import { loadLive } from './store.ts'
-import type { Store } from './store.ts'
+import { TokenBucket } from './ratelimit.ts'
+import { loadSnapshot, RECENT_CMDS } from './store.ts'
+import type { Snapshot, Store } from './store.ts'
 import type { OpenRoom, World } from './world.ts'
 
 export interface SocketLike {
@@ -20,7 +21,9 @@ export interface SocketLike {
 export interface HubDeps { store: Store; world: World; random: () => number; now?: () => number }
 
 const TICK_MS = 1000
-const RECENT_CMDS = 100
+/** Commands one socket may send: 20 a second, never more than 20 at once. Far above any child's tapping. */
+const CMD_BURST = 20
+const CMD_PER_SEC = 20
 const ROLES: readonly string[] = ['letters', 'elf', 'santa', 'board']
 const DEVICE_ID = /^[A-Za-z0-9_-]{1,64}$/
 const ID_MAX = 64
@@ -36,13 +39,14 @@ interface Client {
   closed: boolean // closed by either side: nothing more is read from it or sent to it
   room: Room | null // set while joined; cleared on leave or when replaced by a newer socket
   deviceId: string | null
+  cmds: TokenBucket // this socket's allowance of commands
 }
 
 interface Room {
   code: string
   w: Workshop
   clients: Set<Client>
-  cmdIds: string[] // recently applied `${deviceId}:${cmdId}`, for deduplication
+  cmdIds: string[] // recently applied `${deviceId}:${cmdId}`, for deduplication; saved with the workshop, never sent
   persistTimer: Timer | null
   dropTimer: Timer | null
   savedVersion: number
@@ -102,7 +106,10 @@ export class Hub {
   }
 
   attach(code: string, socket: SocketLike): void {
-    const client: Client = { socket, code, helloTimer: null, greeted: false, closed: false, room: null, deviceId: null }
+    const client: Client = {
+      socket, code, helloTimer: null, greeted: false, closed: false, room: null, deviceId: null,
+      cmds: new TokenBucket(CMD_BURST, CMD_PER_SEC, this.now()),
+    }
     if (this.closing !== null) {
       client.closed = true
       try { socket.close(this.closing) } catch { /* already closed */ }
@@ -199,6 +206,9 @@ export class Hub {
       client.greeted = true
       this.clearHelloTimer(client)
       void this.run(client.code, () => this.join(client, msg))
+    } else if (!client.cmds.take(this.now())) {
+      // Too many too fast: refused like any other command the state does not allow; the state stays the truth.
+      this.send(client, { t: 'error', cmdId: msg.cmdId, reason: 'rate' })
     } else {
       void this.run(client.code, () => this.command(client, msg.cmdId, msg.cmd))
     }
@@ -252,20 +262,20 @@ export class Hub {
   private async join(client: Client, hello: Hello): Promise<void> {
     let room = this.rooms.get(client.code)
     if (!room) {
-      let w: Workshop | null
+      let saved: Snapshot | null
       try {
-        w = client.code ? await loadLive(this.store, client.code, this.now()) : null
+        saved = client.code ? await loadSnapshot(this.store, client.code, this.now()) : null
       } catch (err) {
         console.error(`[hub] could not load ${client.code}`, err)
         this.kick(client, 1011)
         return
       }
-      if (!w) {
+      if (!saved) {
         this.send(client, { t: 'error', reason: 'not_found' })
         this.kick(client, 4004)
         return
       }
-      room = this.restore(client.code, w)
+      room = this.restore(client.code, saved)
     }
     for (const other of room.clients) {
       if (other.deviceId !== hello.deviceId) continue
@@ -326,13 +336,13 @@ export class Hub {
 
   // --- room state ---
 
-  // A workshop from the store: nobody is connected to this instance yet.
-  private restore(code: string, w: Workshop): Room {
+  // A workshop from the store: nobody is connected to this instance yet. The commands it applied come back too.
+  private restore(code: string, { workshop: w, cmdIds }: Snapshot): Room {
     const room: Room = {
       code,
       w: { ...w, devices: w.devices.map((d) => ({ ...d, online: false })) },
       clients: new Set(),
-      cmdIds: [],
+      cmdIds: cmdIds.slice(-RECENT_CMDS),
       persistTimer: null,
       dropTimer: null,
       savedVersion: w.version,
@@ -384,11 +394,13 @@ export class Hub {
   private persist(room: Room): Promise<boolean> {
     if (room.persistTimer) clearTimeout(room.persistTimer)
     room.persistTimer = null
+    // Taken together: every command remembered here is one whose change is in this state.
     const w = room.w
+    const cmdIds = [...room.cmdIds]
     const job = room.saving.then(async () => {
       if (w.version <= room.savedVersion) return true
       try {
-        await this.store.put(w)
+        await this.store.put(w, cmdIds)
         room.savedVersion = w.version
         return true
       } catch (err) {

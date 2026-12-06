@@ -373,7 +373,7 @@ describe('Hub', () => {
 
   it('drops an empty room from memory 60 s after the last socket closes', async () => {
     await stored()
-    const get = vi.spyOn(store, 'get')
+    const get = vi.spyOn(store, 'load')
     const first = await join('d1', 'elf')
     expect(get).toHaveBeenCalledTimes(1)
     first.hangUp()
@@ -392,6 +392,110 @@ describe('Hub', () => {
     expect(get).toHaveBeenCalledTimes(1)
     // Nothing is lost on the way through the store: offline (+1), then online again (+1).
     expect(third.last('state').workshop.version).toBe(second.last('state').workshop.version + 2)
+  })
+
+  it('remembers applied commands across a drop from memory: a resend after the reload is acked, not applied again', async () => {
+    await stored()
+    const kid = await join('d2', 'letters')
+    kid.cmd('c1', letter())
+    await settle()
+    expect(kid.last('state').workshop.letters).toHaveLength(1)
+    kid.hangUp()
+    await settle()
+    await vi.advanceTimersByTimeAsync(DROP_EMPTY_MS)
+    expect(hub.hasRoom('PINE-42')).toBe(false)
+    // The tap's ack was lost with the connection, so the phone sends it again once it is back.
+    const back = await join('d2', 'letters')
+    const b0 = back.mark()
+    back.cmd('c1', letter())
+    await settle()
+    expect(back.since(b0)).toEqual([{ t: 'ack', cmdId: 'c1' }])
+    expect(back.last('state').workshop.letters).toHaveLength(1)
+    // The same cmdId from another device is its own command.
+    const elf = await join('d1', 'elf')
+    elf.cmd('c1', { type: 'openLetter', letterId: 'L1' })
+    await settle()
+    expect(elf.last('state').workshop.letters[0].status).toBe('packing')
+  })
+
+  it('remembers applied commands across a restart (1012) onto a fresh instance', async () => {
+    await stored()
+    const kid = await join('d2', 'letters')
+    kid.cmd('c1', letter())
+    await settle()
+    await hub.closeAll()
+    hub = new Hub({ store, world, random: () => 0.5 })
+    const back = await join('d2', 'letters')
+    const b0 = back.mark()
+    back.cmd('c1', letter())
+    await settle()
+    expect(back.since(b0)).toEqual([{ t: 'ack', cmdId: 'c1' }])
+    expect(back.last('state').workshop.letters).toHaveLength(1)
+  })
+
+  it('keeps the remembered commands to the server: not in the state, not in the stored workshop', async () => {
+    await stored()
+    const kid = await join('d2', 'letters')
+    kid.cmd('c1-secret', letter())
+    await settle()
+    await vi.advanceTimersByTimeAsync(PERSIST_DEBOUNCE_MS)
+    const saved = (await store.get('PINE-42'))!
+    expect(JSON.stringify(saved)).not.toContain('c1-secret')
+    expect(Object.keys(saved).sort()).toEqual(Object.keys(kid.last('state').workshop).sort())
+    expect(JSON.stringify(kid.sent)).not.toContain('d2:c1-secret')
+    expect((await store.load('PINE-42'))!.cmdIds).toEqual(['d2:c1-secret'])
+  })
+
+  it('remembers the last 50 commands of a room', async () => {
+    await stored()
+    const elf = await join('d1', 'elf')
+    for (let i = 0; i < 55; i++) {
+      elf.cmd(`s${i}`, { type: 'setRole', role: 'elf' })
+      await vi.advanceTimersByTimeAsync(100)
+    }
+    await hub.closeAll()
+    const ids = (await store.load('PINE-42'))!.cmdIds
+    expect(ids).toHaveLength(50)
+    expect(ids[0]).toBe('d1:s5')
+    expect(ids.at(-1)).toBe('d1:s54')
+  })
+
+  it('answers rate and applies nothing past 20 commands a second from one socket', async () => {
+    await stored()
+    const elf = await join('d1', 'elf')
+    const kid = await join('d2', 'letters')
+    const v0 = elf.last('state').workshop.version
+    const e0 = elf.mark()
+    for (let i = 1; i <= 21; i++) elf.cmd(`r${i}`, { type: 'setRole', role: 'elf' })
+    kid.cmd('k1', { type: 'selectPerson', personId: 'p_ania01' })
+    await settle()
+    const mine = elf.since(e0).filter((m) => m.t !== 'state')
+    expect(mine.filter((m) => m.t === 'ack')).toHaveLength(20)
+    expect(mine.filter((m) => m.t === 'error')).toEqual([{ t: 'error', cmdId: 'r21', reason: 'rate' }])
+    // Twenty from the elf, one from the kid, whose socket has its own allowance.
+    expect(kid.of('ack')).toEqual([{ t: 'ack', cmdId: 'k1' }])
+    expect(elf.last('state').workshop.version).toBe(v0 + 21)
+    // The allowance comes back at 20 a second.
+    await vi.advanceTimersByTimeAsync(50)
+    elf.cmd('r22', { type: 'setRole', role: 'elf' })
+    await settle()
+    expect(elf.last('ack')).toEqual({ t: 'ack', cmdId: 'r22' })
+  })
+
+  it('never limits a child tapping fast: three toys and Ready, again and again', async () => {
+    await stored((w) => {
+      kidLetter(w, 'yuki', 'packing', { elfDeviceId: 'd1', items: [{ toy: 'car', packed: false, surprise: false }, { toy: 'ball', packed: false, surprise: false }, { toy: 'doll', packed: false, surprise: false }] })
+    })
+    const elf = await join('d1', 'elf')
+    for (let round = 0; round < 10; round++) {
+      for (let i = 0; i < 3; i++) {
+        elf.cmd(`p${round}-${i}`, { type: 'togglePacked', letterId: 'L1', index: i })
+        await vi.advanceTimersByTimeAsync(40)
+      }
+      elf.cmd(`u${round}`, { type: 'togglePacked', letterId: 'L1', index: 0 })
+      await vi.advanceTimersByTimeAsync(40)
+    }
+    expect(elf.of('error').filter((m) => m.reason === 'rate')).toEqual([])
   })
 
   it('counts packed gifts and takeoffs into the world', async () => {

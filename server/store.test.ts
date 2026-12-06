@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createWorkshop } from '../shared/reducer.ts'
 import { DEMO_TTL_MS, TTL_MS } from '../shared/rules.ts'
-import { BlobsStore, MemoryStore, loadLive } from './store.ts'
+import { BlobsStore, MemoryStore, RECENT_CMDS, fromBlob, loadLive } from './store.ts'
 
 const blobs = vi.hoisted(() => ({
   get: vi.fn(async (_key: string, _opts?: unknown): Promise<unknown> => null),
@@ -55,5 +55,39 @@ describe('BlobsStore.ping', () => {
   it('throws when Blobs cannot be read', async () => {
     blobs.get.mockRejectedValueOnce(new Error('blobs down'))
     await expect(new BlobsStore().ping()).rejects.toThrow('blobs down')
+  })
+})
+
+describe('the stored workshop and its remembered commands', () => {
+  it('writes both in one blob and reads them back', async () => {
+    const w = mk(false)
+    await new BlobsStore().put(w, ['d1:c1', 'd2:c1'])
+    expect(blobs.setJSON).toHaveBeenLastCalledWith('PINE-42', { workshop: w, cmdIds: ['d1:c1', 'd2:c1'] })
+    blobs.get.mockResolvedValueOnce({ workshop: w, cmdIds: ['d1:c1', 'd2:c1'] })
+    expect(await new BlobsStore().load('PINE-42')).toEqual({ workshop: w, cmdIds: ['d1:c1', 'd2:c1'] })
+    blobs.get.mockResolvedValueOnce({ workshop: w, cmdIds: [] })
+    expect(await new BlobsStore().get('PINE-42')).toEqual(w)
+  })
+
+  it('reads a bare workshop saved before the commands were kept', () => {
+    const w = mk(true)
+    expect(fromBlob(w)).toEqual({ workshop: w, cmdIds: [] })
+    expect(fromBlob(null)).toBeNull()
+  })
+
+  it('keeps only strings, and only the last ones', () => {
+    const w = mk(false)
+    const many = Array.from({ length: RECENT_CMDS + 5 }, (_, i) => `d1:c${i}`)
+    expect(fromBlob({ workshop: w, cmdIds: [...many, 7, null] })!.cmdIds).toEqual(many.slice(5))
+    expect(fromBlob({ workshop: w, cmdIds: 'x' })!.cmdIds).toEqual([])
+  })
+
+  it('MemoryStore keeps the commands apart from the workshop', async () => {
+    const s = new MemoryStore()
+    await s.put(mk(false), ['d1:c1'])
+    expect(await s.get('PINE-42')).not.toHaveProperty('cmdIds')
+    expect((await s.load('PINE-42'))!.cmdIds).toEqual(['d1:c1'])
+    await s.put(mk(false))
+    expect((await s.load('PINE-42'))!.cmdIds).toEqual([])
   })
 })

@@ -21,3 +21,27 @@ export class RateLimiter {
     for (const [k, list] of this.hits) if (list.every((x) => t - x >= this.windowMs)) this.hits.delete(k)
   }
 }
+
+/**
+ * A small token bucket: up to `burst` at once, refilled at `perSec` a second. One per socket, for commands.
+ */
+export class TokenBucket {
+  private burst: number
+  private perSec: number
+  private tokens: number
+  private at: number
+  constructor(burst: number, perSec: number, now: number) {
+    this.burst = burst
+    this.perSec = perSec
+    this.tokens = burst
+    this.at = now
+  }
+  // Takes one token; false when there is none left right now.
+  take(now: number): boolean {
+    this.tokens = Math.min(this.burst, this.tokens + (Math.max(0, now - this.at) * this.perSec) / 1000)
+    this.at = now
+    if (this.tokens < 1) return false
+    this.tokens -= 1
+    return true
+  }
+}
