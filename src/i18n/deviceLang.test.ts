@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { base } from '../../shared/testkit.ts'
 import type { Lang } from '../../shared/types.ts'
-import { LANG_KEY, browserLang, deviceLangOf, readStoredLang, screenLang, watchStoredLang, writeStoredLang } from './deviceLang.ts'
+import { LANG_CODES, LANG_KEY, browserLang, deviceLangOf, langButtonName, readStoredLang, screenLang, watchStoredLang, writeStoredLang } from './deviceLang.ts'
+import { t } from './t.ts'
 
 function memory(): Storage {
   const m = new Map<string, string>()
@@ -112,5 +113,15 @@ describe('screenLang', () => {
   it('is the device language with no workshop state yet (full, still connecting)', () => {
     expect(screenLang({ workshop: null, device: 'pl' })).toBe('pl')
     expect(screenLang({ workshop: null, device: 'en' })).toBe('en')
+  })
+})
+
+describe('langButtonName', () => {
+  it('starts with the code printed on the button, then names the language in itself, on a screen in either language', () => {
+    expect(LANG_CODES).toEqual({ pl: 'PL', en: 'EN' })
+    for (const screen of ['pl', 'en'] as Lang[]) {
+      expect(langButtonName('pl', t(screen, 'lang.pl'))).toBe('PL, Polski')
+      expect(langButtonName('en', t(screen, 'lang.en'))).toBe('EN, English')
+    }
   })
 })

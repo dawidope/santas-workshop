@@ -1,10 +1,11 @@
 import type { Lang } from '../../shared/types.ts'
 import { Icon } from '../art/icons.tsx'
+import { LANG_CODES, langButtonName } from '../i18n/deviceLang.ts'
 import { chooseDeviceLang, useDeviceLang, useT, type Key } from '../i18n/index.tsx'
 
-const LANGS: { id: Lang; code: string; name: Key }[] = [
-  { id: 'pl', code: 'PL', name: 'lang.pl' },
-  { id: 'en', code: 'EN', name: 'lang.en' },
+const LANGS: { id: Lang; name: Key }[] = [
+  { id: 'pl', name: 'lang.pl' },
+  { id: 'en', name: 'lang.en' },
 ]
 
 /**
@@ -18,10 +19,10 @@ export default function LangSwitch({ size = 'md' }: { size?: 'md' | 'sm' }) {
   return (
     <div className={size === 'sm' ? 'sw-lang sm' : 'sw-lang'} role="group" aria-label={t('lang.label')}>
       {LANGS.map((l) => (
-        <button key={l.id} type="button" lang={l.id} aria-pressed={lang === l.id} aria-label={t(l.name)} onClick={() => chooseDeviceLang(l.id)}>
+        <button key={l.id} type="button" lang={l.id} aria-pressed={lang === l.id} aria-label={langButtonName(l.id, t(l.name))} onClick={() => chooseDeviceLang(l.id)}>
           <span>
             {lang === l.id && <Icon name="check" size={12} />}
-            {l.code}
+            {LANG_CODES[l.id]}
           </span>
         </button>
       ))}

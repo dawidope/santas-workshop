@@ -7,6 +7,17 @@ import type { Lang, Workshop } from '../../shared/types.ts'
  */
 export const LANG_KEY = 'sw:lang'
 
+/** What each button of the language switch shows. */
+export const LANG_CODES: Record<Lang, string> = { pl: 'PL', en: 'EN' }
+
+/**
+ * The accessible name of a language button: the code printed on it first, so a voice-control user who says what
+ * they see reaches it, then the language as it names itself (`name`, from `t`).
+ */
+export function langButtonName(lang: Lang, name: string): string {
+  return `${LANG_CODES[lang]}, ${name}`
+}
+
 /** The browser's own language as one of ours: Polish for a `pl` tag, English for any other. */
 export function browserLang(navLang: string | undefined): Lang {
   return /^pl(-|_|$)/i.test(navLang ?? '') ? 'pl' : 'en'
