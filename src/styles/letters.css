@@ -134,6 +134,10 @@
 .sw-write .head .ask { grid-column: 1; display: flex; align-items: center; gap: 12px; margin-top: 5px; }
 .sw-write .head .ask p { margin-top: 0; }
 .sw-speaker { width: 64px; height: 64px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--blue); color: var(--white); box-shadow: var(--mis-s) var(--navy); }
-/* Above the elf banner (z 30), which on a short phone lies over the top of this screen: the whole button stays tappable. */
-.sw-write .sw-speaker { position: relative; z-index: 31; }
+/* On a short phone the elf banner lies over the top of this screen and its "Be the elf" button needs the band the
+   speaker stands in. While the banner is up the speaker is unseen (so it takes no taps and no focus) but keeps its
+   box, so nothing moves; it is back the moment an elf is. A tall phone has a place for the banner: no change there. */
+@media (max-height: 699px) {
+  .sw-shell:has(.sw-needs-slot .sw-needs) .sw-write .sw-speaker { visibility: hidden; pointer-events: none; }
+}
 .sw-speaker:active { transform: translate(2px, 3px); box-shadow: 1px 1px 0 var(--navy); }
