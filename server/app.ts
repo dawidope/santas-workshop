@@ -17,13 +17,25 @@ export interface AppDeps {
 
 const snap5 = (n: number) => Math.round(n / 5) * 5
 
+/**
+ * The machine itself, which only local dev ever is: in production the address comes from Netlify's context.
+ * Anything else, 'unknown' included, is counted.
+ */
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
+export const isLoopback = (ip: string) => LOOPBACK.has(ip)
+
 export function createApp(deps: AppDeps): Hono {
   const app = new Hono()
   const creation = new RateLimiter(20, 3_600_000, deps.now)
   const lookups = new RateLimiter(30, 600_000, deps.now)
+  /** One more try for this client; false once it is over the limit. A loopback client is never counted. */
+  const allow = (limiter: RateLimiter, req: Request) => {
+    const ip = deps.ip(req)
+    return isLoopback(ip) || limiter.hit(ip)
+  }
 
   async function create(req: Request, demo: boolean): Promise<Response> {
-    if (!creation.hit(deps.ip(req))) return Response.json({ error: 'rate' }, { status: 429 })
+    if (!allow(creation, req)) return Response.json({ error: 'rate' }, { status: 429 })
     const now = deps.now()
     for (let i = 0; i < 20; i++) {
       const code = makeCode(deps.random)
@@ -46,7 +58,7 @@ export function createApp(deps: AppDeps): Hono {
     if (!code) return c.json({ error: 'bad_code' }, 400)
     const w = await loadLive(deps.store, code, deps.now())
     if (w) return c.json({ code: w.code, demo: w.demo })
-    if (!lookups.hit(deps.ip(c.req.raw))) return c.json({ error: 'rate' }, 429)
+    if (!allow(lookups, c.req.raw)) return c.json({ error: 'rate' }, 429)
     return c.json({ error: 'not_found' }, 404)
   })
 
@@ -64,7 +76,7 @@ export function createApp(deps: AppDeps): Hono {
     const code = normalizeCode(c.req.param('code'))
     const live = code !== null && (deps.hasRoom(code) || (await loadLive(deps.store, code, deps.now())) !== null)
     if (!code || !live) {
-      if (!lookups.hit(deps.ip(c.req.raw))) return c.json({ error: 'rate' }, 429)
+      if (!allow(lookups, c.req.raw)) return c.json({ error: 'rate' }, 429)
       return c.json({ error: 'not_found' }, 404)
     }
     const { socket, response } = deps.upgrade(c.req.raw)

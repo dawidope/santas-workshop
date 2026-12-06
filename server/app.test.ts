@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createWorkshop } from '../shared/reducer.ts'
 import { DEMO_TTL_MS } from '../shared/rules.ts'
-import { createApp } from './app.ts'
+import { createApp, isLoopback } from './app.ts'
 import type { SocketLike } from './hub.ts'
 import { MemoryStore } from './store.ts'
 
@@ -140,6 +140,23 @@ describe('app', () => {
     expect((await ws('/ws/PINE-42')).status).toBe(200)
     ip = '2.2.2.2'
     expect((await ws('/ws/STAR-22')).status).toBe(404)
+  })
+  it('does not limit a loopback client (local dev)', async () => {
+    for (const local of ['127.0.0.1', '::1', '::ffff:127.0.0.1']) {
+      expect(isLoopback(local), local).toBe(true)
+      ip = local
+      for (let i = 0; i < 35; i++) expect((await app.request('/api/workshops/STAR-22')).status).toBe(404)
+      for (let i = 0; i < 35; i++) expect((await ws('/ws/MINT-77')).status).toBe(404)
+    }
+    for (let i = 0; i < 21; i++) expect((await post(i % 2 ? '/api/demo' : '/api/workshops')).status).toBe(201)
+  })
+  it('still limits a client whose address is unknown, or merely looks local', async () => {
+    for (const other of ['unknown', '', 'localhost', '127.0.0.2', '10.0.0.1', '192.168.1.5']) expect(isLoopback(other), other).toBe(false)
+    ip = 'unknown'
+    for (let i = 0; i < 20; i++) expect((await post('/api/workshops')).status).toBe(201)
+    expect((await post('/api/workshops')).status).toBe(429)
+    for (let i = 0; i < 30; i++) expect((await app.request('/api/workshops/STAR-22')).status).toBe(404)
+    expect((await app.request('/api/workshops/STAR-22')).status).toBe(429)
   })
   it('reports health', async () => {
     const res = await app.request('/api/health')
