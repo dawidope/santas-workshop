@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import type { Command } from '../../shared/protocol.ts'
 import type { Letter, Person, Workshop } from '../../shared/types.ts'
 import { INK } from '../art/defs.tsx'
@@ -7,6 +8,9 @@ import { useT, type Key } from '../i18n/index.tsx'
 import Button from './Button.tsx'
 import { plateKey } from './thanksHint.ts'
 import { lettersOf, trackerLetters } from './trackerLetters.ts'
+
+/** A press on "Thank Santa" this soon after "Got it!" is the same tap landing twice. */
+const DOUBLE_TAP_MS = 400
 
 /** How many letters the tracker shows at once. */
 export const TRACKER_MAX = 4
@@ -64,6 +68,16 @@ export default function LetterTracker({ workshop, person, send, onThank }: Props
   const t = useT()
   const letters = trackerLetters(workshop, person.id, TRACKER_MAX)
   const santaHere = workshop.devices.some((d) => d.online && d.role === 'santa')
+  const arriveText = santaHere ? t('letters.bringing') : t('santa.arrived', { name: person.name })
+  // "Thank Santa" comes up where "Got it!" was: the second half of a double tap must not open the plate.
+  const gotAt = useRef(-Infinity)
+  const got = (letterId: string) => {
+    gotAt.current = performance.now()
+    send({ type: 'deliver', letterId })
+  }
+  const thank = (letterId: string) => {
+    if (performance.now() - gotAt.current >= DOUBLE_TAP_MS) onThank(letterId)
+  }
 
   return (
     <ul className="sw-track">
@@ -72,7 +86,7 @@ export default function LetterTracker({ workshop, person, send, onThank }: Props
         const packing = stage === 'packing'
         const home = stage === 'here' || stage === 'thanked'
         return (
-          <li key={l.id} className={`sw-letter ${home ? 'here' : stage}`}>
+          <li key={l.id} className={`sw-letter ${home ? 'here' : stage}${stage === 'here' ? ' open' : ''}`}>
             <div className="toys">
               {l.items.map((it, i) => {
                 const toy = it.surprise ? 'surprise' : it.toy
@@ -90,17 +104,21 @@ export default function LetterTracker({ workshop, person, send, onThank }: Props
             {stage === 'arrived' ? (
               <div className="arrive" role="status">
                 <span className="gift"><Gift /></span>
-                <p>{santaHere ? t('letters.bringing') : t('santa.arrived', { name: person.name })}</p>
+                <p>{arriveText}</p>
                 {santaHere ? (
-                  <Button ink="white" size="md" className="onnavy" onClick={() => send({ type: 'deliver', letterId: l.id })}>{t('santa.gotIt')}</Button>
+                  <Button ink="white" size="md" className="onnavy" onClick={() => got(l.id)}>{t('santa.gotIt')}</Button>
                 ) : (
-                  <Button wide onClick={() => send({ type: 'deliver', letterId: l.id })}>{t('santa.gotIt')}</Button>
+                  <Button wide onClick={() => got(l.id)}>{t('santa.gotIt')}</Button>
                 )}
               </div>
             ) : stage === 'here' ? (
               <>
-                <p className="here" role="status">{t('letters.status.here')}</p>
-                <Button wide size="md" className="thankbtn" onClick={() => onThank(l.id)}>
+                {/* The unseen copy of the arrival words keeps the card as tall as it was, so the button stays put. */}
+                <div className="hold">
+                  <div className="arrive" aria-hidden="true"><span className="gift" /><p>{arriveText}</p></div>
+                  <p className="here" role="status">{t('letters.status.here')}</p>
+                </div>
+                <Button wide className="thankbtn" onClick={() => thank(l.id)}>
                   <Icon name="cookie" size={28} />
                   {t('thanks.open')}
                 </Button>

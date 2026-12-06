@@ -1,24 +1,42 @@
+/* The child's phone is exactly one viewport tall, like the elf's tablet: the toys, the letters and the plate scroll
+   in their own boxes, so the page never grows a scrollbar and the bottom row with its button never moves. */
+.sw-shell:has(> .sw-stage > :is(.sw-write, .sw-mail, .sw-thank)) { height: 100vh; height: 100dvh; }
+
 /* ---------- Letters (phone): write the letter ---------- */
-.sw-write { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: 640px; margin: 0 auto; }
-.sw-write .head { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 10px; padding: 2px var(--pad) 14px; }
-.sw-write .head h1 { font-size: clamp(38px, 10.6vw, 48px); grid-column: 1; }
+.sw-write { flex: 1; display: flex; flex-direction: column; min-height: 0; width: 100%; max-width: 640px; margin: 0 auto; }
+.sw-write .head { flex: none; display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 10px; padding: 2px var(--pad) 6px; }
+.sw-write .head .sw-title { grid-column: 1; }
+.sw-write .head h1 { font-size: clamp(38px, 10.6vw, 48px); }
 .sw-write .head p { font: 500 19px/1.2 var(--text); margin-top: 5px; grid-column: 1; }
 /* With letters to go back to, a full 64 px "My letters" button sits beside the ask, and the title keeps the whole
    width above them, so a longer greeting ("Drogi Mikołaju,") still reads on one line. */
-.sw-write .head.both h1 { font-size: clamp(30px, 8.9vw, 48px); grid-column: 1 / -1; }
+.sw-write .head.both .sw-title { grid-column: 1 / -1; }
+.sw-write .head.both h1 { font-size: clamp(30px, 8.9vw, 48px); }
 .sw-write .head .back { grid-column: 2; grid-row: 2; min-height: var(--tap); padding: 0 2px 0 6px; }
 
-.sw-cat { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 0 var(--pad) 18px; }
+/* The title: while the sleigh is up with no TV on, the flying strip lies over it instead of pushing the page down. */
+.sw-title { position: relative; min-width: 0; }
+.sw-title h1.off { visibility: hidden; }
+
+/* The toys scroll in their own box. Its sides reach the screen's edges, so a tilted tile and its stamp are not cut. */
+.sw-cat { flex: 1 1 0; min-height: 0; align-content: start; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 8px var(--pad) 18px; }
+.sw-cat::-webkit-scrollbar { display: none; }
 .sw-cat .sw-toy:nth-child(even).on { transform: rotate(1.3deg); }
 .sw-cat.full .sw-toy:not(.on) { opacity: .68; }
 @media (min-width: 560px) { .sw-cat { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; } }
 
-/* The tray and the send button stay under the thumb while the toys scroll behind them. */
-.sw-dock { position: sticky; bottom: 0; z-index: 5; margin-top: auto; display: grid; gap: 12px; padding: 12px var(--pad) 18px; background: var(--paper); }
+/* The tray and the send button are the screen's fixed bottom row; the toys scroll above them. */
+.sw-dock { position: relative; flex: none; z-index: 5; display: grid; gap: 12px; padding: 12px var(--pad) 18px; background: var(--paper); }
 .sw-dock::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 22px; pointer-events: none; background: linear-gradient(to top, var(--paper), rgba(241, 240, 234, 0)); }
 .sw-tray { display: flex; align-items: center; gap: 8px; min-height: 52px; }
 .sw-tray .say { margin-right: auto; max-width: 8.2em; font: 600 16px/1.15 var(--text); text-wrap: balance; }
-.sw-tray .say.hint { background: var(--yel); border-radius: 12px; padding: 7px 11px 8px; margin-left: -4px; max-width: 9.5em; }
+/* "Your letter is full" and "it didn't go" are said in a bubble above the tray: the tray keeps its height. */
+.sw-dock .note {
+  position: absolute; z-index: 1; left: calc(var(--pad) - 4px); bottom: calc(100% - 8px); max-width: calc(100% - 2 * var(--pad) + 8px); margin: 0;
+  background: var(--yel); border-radius: 14px; padding: 8px 13px 9px; font: 600 16px/1.2 var(--text); text-wrap: balance;
+  transform: rotate(-1deg); transform-origin: 0 100%; box-shadow: var(--mis-s) var(--navy); animation: sw-note .26s cubic-bezier(.3, 1.5, .6, 1);
+}
+@keyframes sw-note { from { transform: translateY(10px) rotate(-4deg) scale(.8); opacity: 0; } }
 .sw-tray .slot { width: 52px; height: 52px; flex: none; border-radius: 15px; background: var(--tint); display: grid; place-items: center; }
 .sw-tray .slot:not(.empty) { animation: sw-drop .22s cubic-bezier(.3, 1.5, .6, 1); }
 .sw-tray .slot.empty { background: none; border: 3px dashed var(--blue); }
@@ -41,11 +59,15 @@
 @media (prefers-reduced-motion: reduce) { .sw-fly .env { transform: rotate(-4deg); } }
 
 /* ---------- Letters (phone): follow the letter ---------- */
-.sw-mail { flex: 1; display: flex; flex-direction: column; gap: 16px; padding: 2px var(--pad) 22px; width: 100%; max-width: 560px; margin: 0 auto; }
-.sw-mail > h1 { font-size: clamp(38px, 10.6vw, 48px); }
-.sw-mail .end { margin-top: auto; padding-top: 8px; }
+.sw-mail { flex: 1; display: flex; flex-direction: column; gap: 16px; min-height: 0; padding: 2px var(--pad) 22px; width: 100%; max-width: 560px; margin: 0 auto; }
+.sw-mail .sw-title { flex: none; }
+.sw-mail h1 { font-size: clamp(38px, 10.6vw, 48px); }
+/* "Write another letter" is the fixed bottom row; the letters scroll above it. */
+.sw-mail .end { position: relative; flex: none; }
+.sw-mail .end::before { content: ''; position: absolute; left: calc(-1 * var(--pad)); right: calc(-1 * var(--pad)); bottom: 100%; height: 16px; pointer-events: none; background: linear-gradient(to top, var(--paper), rgba(241, 240, 234, 0)); }
 
-.sw-track { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+.sw-track { flex: 1 1 0; min-height: 0; align-content: start; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; list-style: none; margin: -8px calc(-1 * var(--pad)) -10px; padding: 8px var(--pad) 18px; display: grid; gap: 16px; }
+.sw-track::-webkit-scrollbar { display: none; }
 .sw-letter { position: relative; display: grid; gap: 10px; padding: 12px; border-radius: 22px; background: var(--white); box-shadow: var(--mis) var(--tint); }
 .sw-letter:nth-child(odd) { transform: rotate(-.6deg); }
 .sw-letter:nth-child(even) { transform: rotate(.5deg); }
@@ -85,17 +107,28 @@
 .sw-letter.here { background: var(--tint); box-shadow: none; grid-template-columns: 1fr; }
 .sw-letter.here .slot { background: var(--white); }
 .sw-letter.here .sw-stampdot { right: 10px; top: 16px; }
+/* The gift is in the child's hands: the card stays exactly as tall as it was with the gift on it (the unseen copy of
+   those words holds the room), so "Thank Santa" comes up where "Got it!" was and the letters below do not move. */
+.sw-letter.here.open { padding: 14px 14px 18px; gap: 12px; }
+.sw-letter .hold { display: grid; }
+.sw-letter .hold > * { grid-area: 1 / 1; min-width: 0; }
+.sw-letter .hold .arrive { visibility: hidden; }
+.sw-letter .hold .gift { width: 72px; height: 72px; animation: none; }
+.sw-letter .hold .here { align-self: center; padding: 0 2px; }
 .sw-letter .here { font: 400 clamp(20px, 5.6vw, 24px)/1.05 var(--disp); padding: 0 2px 2px; }
 
 /* ---------- The sleigh is up and there is no TV to watch it on ---------- */
-.sw-flying { position: relative; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 64px; margin: 0 var(--pad) 14px; padding: 0 12px 0 18px; border-radius: 18px; background: var(--blue); color: var(--white); overflow: hidden; }
-.sw-mail .sw-flying { margin: 0 0 -2px; }
+.sw-flying { position: absolute; inset: -3px 0 -9px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 12px 0 18px; border-radius: 18px; background: var(--blue); color: var(--white); overflow: hidden; animation: sw-fade .18s ease-out; }
+/* Over "Dear Santa," the strip is only as tall as the title, so the line under it stays clear. */
+.sw-write .sw-flying { inset: -2px 0 -3px; padding: 0 8px 0 14px; border-radius: 14px; }
+.sw-write .sw-flying b { font-size: 21px; }
+.sw-write .sw-flying .sl { width: 62px; }
 .sw-flying b { font: 400 24px/1 var(--disp); padding-bottom: 2px; }
 .sw-flying .sl { width: 92px; flex: none; transform: rotate(-5deg); animation: sw-glide 2.6s ease-in-out infinite alternate; }
 .sw-flying .s { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: var(--yel); }
-.sw-flying .s.a { left: 44%; top: 14px; }
-.sw-flying .s.b { left: 57%; top: 40px; width: 4px; height: 4px; background: var(--white); }
-.sw-flying .s.c { left: 36%; top: 46px; width: 3px; height: 3px; background: var(--white); }
+.sw-flying .s.a { left: 44%; top: 22%; }
+.sw-flying .s.b { left: 57%; top: 62%; width: 4px; height: 4px; background: var(--white); }
+.sw-flying .s.c { left: 36%; top: 72%; width: 3px; height: 3px; background: var(--white); }
 @keyframes sw-glide { from { transform: translate(-5px, 2px) rotate(-5deg); } to { transform: translate(3px, -2px) rotate(-8deg); } }
 
 .sw-write .head .ask { grid-column: 1; display: flex; align-items: center; gap: 12px; margin-top: 5px; }

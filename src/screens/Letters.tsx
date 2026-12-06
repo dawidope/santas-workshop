@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { TOYS } from '../../shared/catalog.ts'
 import { MAX_TOYS } from '../../shared/rules.ts'
 import type { Person, ToyId } from '../../shared/types.ts'
@@ -46,6 +46,16 @@ function FlyingStrip({ gifts, capacity }: { gifts: number; capacity: number }) {
       <i className="s a" /><i className="s b" /><i className="s c" />
       <b>{t('letters.status.flying')}</b>
       <span className="sl"><SleighArt gifts={gifts} capacity={capacity} /></span>
+    </div>
+  )
+}
+
+/** The screen's title. While the sleigh is up with no TV on, the flying strip takes its place, so nothing below moves. */
+function Title({ strip, children }: { strip: ReactNode; children: ReactNode }) {
+  return (
+    <div className="sw-title">
+      <h1 className={strip ? 'off' : undefined}>{children}</h1>
+      {strip}
     </div>
   )
 }
@@ -146,9 +156,9 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
 
   const flight = workshop.flight
   const boardOn = workshop.devices.some((d) => d.online && d.role === 'board')
-  const strip = flight !== null && !boardOn && (
-    <FlyingStrip gifts={workshop.letters.filter((l) => l.round === flight.round).length} capacity={workshop.settings.sleighSize} />
-  )
+  const strip = flight !== null && !boardOn
+    ? <FlyingStrip gifts={workshop.letters.filter((l) => l.round === flight.round).length} capacity={workshop.settings.sleighSize} />
+    : null
 
   if (mode === 'track' && plate && plate.status === 'delivered') {
     return <ThanksPlate key={plate.id} letter={plate} send={send} onClose={() => setPlateFor(null)} />
@@ -158,8 +168,7 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
   if (mode === 'track' && mine.length > 0) {
     return (
       <div className="sw-mail">
-        {strip}
-        <h1>{t('letters.mine')}</h1>
+        <Title strip={strip}>{t('letters.mine')}</Title>
         <LetterTracker workshop={workshop} person={person} send={send} onThank={setPlateFor} />
         <div className="end">
           <Button ink="blue" icon="mail" wide onClick={() => setMode('write')}>{t('letters.another')}</Button>
@@ -172,9 +181,8 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
   const speech = canSpeak()
   return (
     <div className="sw-write">
-      {strip}
       <header className={mine.length > 0 ? 'head both' : 'head'}>
-        <h1>{t('letters.dear')}</h1>
+        <Title strip={strip}>{t('letters.dear')}</Title>
         <div className="ask">
           <p>{t('letters.pick')}</p>
           {speech && (
@@ -199,10 +207,10 @@ function LettersFor({ workshop, person, send }: RoleScreenProps & { person: Pers
       </div>
 
       <div className="sw-dock">
+        {/* Said in a bubble above the tray, so the tray and the button under it keep their place. */}
+        {(fullHint || failed) && <p className="note" role="status">{fullHint ? t('letters.full') : t('letters.retry')}</p>}
         <div className="sw-tray" ref={tray}>
-          <span className={fullHint || failed ? 'say hint' : 'say'} role="status">
-            {fullHint ? t('letters.full') : failed ? t('letters.retry') : t('letters.count', { n: picked.length })}
-          </span>
+          <span className="say" role="status">{t('letters.count', { n: picked.length })}</span>
           {Array.from({ length: MAX_TOYS }, (_, i) => {
             const id = picked[i]
             return id
