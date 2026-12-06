@@ -172,6 +172,7 @@ const words: Record<Key, string> & Forms = {
   'board.status.packing': 'Pakujemy {n} z {m}',
   'board.status.waiting': 'Czeka na Mikołaja',
   'board.swap': 'Zamieńcie się rolami!',
+  'board.fresh': 'Nowy!',
   // sleigh
   'sleigh.count': '{n} z {m} w saniach',
   // The TV breaks the line after the first '! '; the shout itself never splits.

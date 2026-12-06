@@ -39,7 +39,7 @@ const ICON: Record<TicketState, IconName> = {
  * status as icon, colour and word. `compact` is the shorter ticket used when four or five are up.
  * `slot` is the ticket's fixed place in the TV's column; its tilt goes with the place, not with its neighbours.
  */
-export default function Ticket({ letter, workshop, compact, slot }: { letter: Letter; workshop: Workshop; compact?: boolean; slot?: number }) {
+export default function Ticket({ letter, workshop, compact, slot, fresh }: { letter: Letter; workshop: Workshop; compact?: boolean; slot?: number; fresh?: boolean }) {
   const t = useT()
   const lang = useLang()
   const state = ticketState(letter, workshop)
@@ -59,7 +59,8 @@ export default function Ticket({ letter, workshop, compact, slot }: { letter: Le
   else word = t('santa.delivered')
 
   return (
-    <li className={`sw-tk s-${state}${compact ? ' compact' : ''}`} style={slot === undefined ? undefined : { gridRow: slot + 1, '--rot': TILT[slot % TILT.length] } as CSSProperties}>
+    <li className={`sw-tk s-${state}${compact ? ' compact' : ''}${fresh ? ' fresh' : ''}`} data-ticket={letter.id} style={slot === undefined ? undefined : { gridRow: slot + 1, '--rot': TILT[slot % TILT.length] } as CSSProperties}>
+      {fresh && <span className="new">{t('board.fresh')}</span>}
       <span className="fl"><Flag country={kid ? from.country : 'home'} width={72} /></span>
       <b>{from.name}</b>
       <em>{t('board.says', { place, greeting })}</em>

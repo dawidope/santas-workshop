@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { sleighCount } from '../../shared/reducer.ts'
 import type { AvatarId, Workshop } from '../../shared/types.ts'
 import { Avatar } from '../art/avatars.tsx'
@@ -12,7 +12,8 @@ import Qr from '../components/Qr.tsx'
 import WorldBar from '../components/WorldBar.tsx'
 import Ticket, { activeTickets } from '../components/Ticket.tsx'
 import { plateKey } from '../components/thanksHint.ts'
-import { seatTickets, ticketForm } from '../components/ticketSlots.ts'
+import { hasElf } from '../components/NeedsElf.tsx'
+import { closeGaps, seatTickets, ticketForm } from '../components/ticketSlots.ts'
 import { useT } from '../i18n/index.tsx'
 import { useWakeLock } from '../useWakeLock.ts'
 import '../styles/board.css'
@@ -23,6 +24,13 @@ const TICKETS_MAX = 5
 const ROOMY_MAX = 3
 const THANKS_MS = 3600
 const SWAP_MS = 10_000
+/** After a bubble, how long the corner belongs to the full-sleigh call or the elf banner before the next bubble. */
+const REST_MS = 5000
+/** How long the newest ticket wears its "New" tag. */
+const FRESH_MS = 6000
+/** With no ticket changing for this long and no flight on, free slots between tickets are closed. */
+const IDLE_MS = 25_000
+const GLIDE_MS = 700
 
 /** One thank-you that came back from a child after the landing. */
 /** `carrots` is set for a family letter, whose child filled a plate; a far-away kid's thank-you is cookies only. */
@@ -66,6 +74,64 @@ export default function Board({ workshop, send, onFx, serverNow, world }: RoleSc
   seats.current = seatTickets(seats.current, tickets.map((l) => l.id), compact ? TICKETS_MAX : ROOMY_MAX)
   const url = `${location.origin}/w/${workshop.code}`
 
+  // The newest letter is marked for a few seconds, whichever slot it took. Letters already there when the
+  // board opens are not news.
+  const known = useRef<Set<string> | null>(null)
+  const [fresh, setFresh] = useState<string | null>(null)
+  const allIds = workshop.letters.map((l) => l.id).join(' ')
+  const newest = tickets[0]?.id ?? null
+  useEffect(() => {
+    const first = known.current === null
+    const seenIds = known.current ?? (known.current = new Set())
+    const isNew = !first && newest !== null && !seenIds.has(newest)
+    for (const id of allIds.split(' ')) seenIds.add(id)
+    if (isNew) setFresh(newest)
+  }, [allIds, newest])
+  useEffect(() => {
+    if (fresh === null) return
+    const timer = setTimeout(() => setFresh(null), FRESH_MS)
+    return () => clearTimeout(timer)
+  }, [fresh])
+
+  // A free slot between tickets is closed only when the board has been still for a while and no sleigh is up:
+  // one slow glide, never while the children are packing or a letter has just come.
+  const list = useRef<HTMLUListElement>(null)
+  const glideFrom = useRef<Map<string, { top: number; rot: string }> | null>(null)
+  const [, redraw] = useState(0)
+  const activity = tickets.map((l) => `${l.id}:${l.status}:${l.items.filter((i) => i.packed).length}`).join(' ')
+  const inFlight = flight !== null
+  useEffect(() => {
+    if (inFlight) return
+    const timer = setTimeout(() => {
+      const closed = closeGaps(seats.current)
+      if (closed.every((id, i) => id === seats.current[i])) return
+      const from = new Map<string, { top: number; rot: string }>()
+      list.current?.querySelectorAll<HTMLElement>('[data-ticket]').forEach((el) => {
+        from.set(el.dataset.ticket ?? '', { top: el.offsetTop, rot: getComputedStyle(el).getPropertyValue('--rot').trim() })
+      })
+      glideFrom.current = from
+      seats.current = closed
+      redraw((x) => x + 1)
+    }, IDLE_MS)
+    return () => clearTimeout(timer)
+  }, [activity, inFlight])
+  useLayoutEffect(() => {
+    const from = glideFrom.current
+    if (!from) return
+    glideFrom.current = null
+    if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    list.current?.querySelectorAll<HTMLElement>('[data-ticket]').forEach((el) => {
+      const was = from.get(el.dataset.ticket ?? '')
+      const dy = was ? was.top - el.offsetTop : 0
+      if (!was || dy === 0) return
+      const rot = getComputedStyle(el).getPropertyValue('--rot').trim()
+      el.animate(
+        [{ transform: `translateY(${dy}px) rotate(${was.rot})` }, { transform: `translateY(0) rotate(${rot})` }],
+        { duration: GLIDE_MS, easing: 'cubic-bezier(.45, 0, .25, 1)' },
+      )
+    })
+  })
+
   // A gift that has just been loaded makes the sleigh dip and bounce once.
   const [loads, setLoads] = useState(0)
   const seen = useRef(n)
@@ -104,13 +170,27 @@ export default function Board({ workshop, send, onFx, serverNow, world }: RoleSc
     const timer = setTimeout(() => setSwap((x) => -Math.abs(x)), SWAP_MS)
     return () => clearTimeout(timer)
   }, [swapOn, swap])
+  // A bubble takes the corner of the full-sleigh call and of the elf banner. While either of them has something
+  // to say, the board shows one bubble and then rests, so they are never hidden for longer than one bubble.
+  const banner = full || !hasElf(workshop)
+  const bannerNow = useRef(banner)
+  bannerNow.current = banner
+  const [rest, setRest] = useState(false)
   const bubble = thanks[0] ?? null
-  const bubbleId = landed ? bubble?.id ?? null : null
+  const bubbleId = landed && !rest ? bubble?.id ?? null : null
   useEffect(() => {
     if (bubbleId === null) return
-    const timer = setTimeout(() => setThanks((q) => q.slice(1)), THANKS_MS)
+    const timer = setTimeout(() => {
+      setThanks((q) => q.slice(1))
+      if (bannerNow.current) setRest(true)
+    }, THANKS_MS)
     return () => clearTimeout(timer)
   }, [bubbleId])
+  useEffect(() => {
+    if (!rest) return
+    const timer = setTimeout(() => setRest(false), banner ? REST_MS : 0)
+    return () => clearTimeout(timer)
+  }, [rest, banner])
 
   // The overlay hides itself by the server clock; the state's `flight: null` may arrive a beat later.
   // Flights are told apart by their key, not the round: "New game" starts the rounds over.
@@ -156,7 +236,7 @@ export default function Board({ workshop, send, onFx, serverNow, world }: RoleSc
       </div>
 
       <div className="thanks" aria-live="polite">
-        {bubble && landed && (
+        {bubble && bubbleId !== null && (
           <p key={bubble.id} className="thx">
             <span className="who">
               {bubble.avatar ? <Avatar id={bubble.avatar} size={96} /> : <Flag country={bubble.country ?? 'home'} width={96} />}
@@ -184,10 +264,10 @@ export default function Board({ workshop, send, onFx, serverNow, world }: RoleSc
           <div className="qr"><Qr url={url} label={t('join.scan')} /></div>
         </div>
         {tickets.length > 0 ? (
-          <ul className={`tix${compact ? ' compact' : ''}`} aria-label={t('board.tickets')}>
+          <ul ref={list} className={`tix${compact ? ' compact' : ''}`} aria-label={t('board.tickets')}>
             {seats.current.map((id, slot) => {
               const l = id === null ? undefined : tickets.find((x) => x.id === id)
-              return l && <Ticket key={l.id} letter={l} workshop={workshop} compact={compact} slot={slot} />
+              return l && <Ticket key={l.id} letter={l} workshop={workshop} compact={compact} slot={slot} fresh={l.id === fresh} />
             })}
           </ul>
         ) : (

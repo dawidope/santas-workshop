@@ -19,6 +19,12 @@ export function seatTickets(prev: readonly (string | null)[], ids: readonly stri
   return slots
 }
 
+/** The same tickets in the same order with the free slots moved to the end. */
+export function closeGaps(slots: readonly (string | null)[]): (string | null)[] {
+  const taken = slots.filter((id) => id !== null)
+  return [...taken, ...Array.from({ length: slots.length - taken.length }, () => null)]
+}
+
 /**
  * Roomy tickets for up to `roomyMax` letters, short ones above that. Once short they stay short until
  * there are fewer than `roomyMax`, so a board hovering around the limit does not keep changing its form.

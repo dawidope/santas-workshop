@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { seatTickets, ticketForm } from './ticketSlots.ts'
+import { closeGaps, seatTickets, ticketForm } from './ticketSlots.ts'
 
 describe('seatTickets', () => {
   it('seats the first letters top down, oldest first', () => {
@@ -27,6 +27,18 @@ describe('seatTickets', () => {
   it('gives the same seats when asked twice', () => {
     const once = seatTickets(['L1', null, 'L3'], ['L4', 'L3', 'L1'], 3)
     expect(seatTickets(once, ['L4', 'L3', 'L1'], 3)).toEqual(once)
+  })
+})
+
+describe('closeGaps', () => {
+  it('moves tickets up into free slots and keeps their order', () => {
+    expect(closeGaps(['L1', null, 'L3', null, 'L5'])).toEqual(['L1', 'L3', 'L5', null, null])
+  })
+
+  it('leaves a column without gaps as it is, and the seats stay put afterwards', () => {
+    const closed = closeGaps(['L1', 'L2', null])
+    expect(closed).toEqual(['L1', 'L2', null])
+    expect(seatTickets(closeGaps(['L1', null, 'L3']), ['L3', 'L1'], 3)).toEqual(['L1', 'L3', null])
   })
 })
 
