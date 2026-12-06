@@ -21,6 +21,8 @@ export interface WorldView { packedToday: number; open: number | null; countries
 export type ClientMsg =
   | { t: 'hello'; deviceId: string; role: Role | null; personId: string | null }
   | { t: 'cmd'; cmdId: string; cmd: Command }
+  /** The pilot's finger on the map (viewBox 1200×600). No cmdId, no ack, never resent; the hub drops what it does not take. */
+  | { t: 'steer'; x: number; y: number }
 export type ServerMsg =
   | { t: 'state'; now: number; workshop: Workshop }
   | { t: 'fx'; fx: Fx[] }

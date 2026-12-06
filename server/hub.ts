@@ -1,10 +1,11 @@
 import { botTick } from '../shared/bots.ts'
+import { autopilot, flightMode } from '../shared/pilot.ts'
 import type { ClientMsg, Command, Fx, ServerMsg } from '../shared/protocol.ts'
 import { applyCommand, connectDevice, disconnectDevice } from '../shared/reducer.ts'
 import type { Result } from '../shared/reducer.ts'
 import {
   DROP_EMPTY_MS, HELLO_TIMEOUT_MS, MAX_MSG_BYTES, PERSIST_DEBOUNCE_MS, PERSIST_MAX_WAIT_MS, PERSIST_RETRY_MS,
-  WORLD_EVERY_MS,
+  STEER_PER_SEC, WORLD_EVERY_MS,
 } from '../shared/rules.ts'
 import type { Role, Workshop } from '../shared/types.ts'
 import { TokenBucket } from './ratelimit.ts'
@@ -36,9 +37,13 @@ const UNSAVED = Symbol('unsaved')
 const ROLES: readonly string[] = ['letters', 'elf', 'santa', 'board']
 const DEVICE_ID = /^[A-Za-z0-9_-]{1,64}$/
 const ID_MAX = 64
+/** The map a steer is on: its viewBox, as in src/art/project.ts. */
+const MAP_W = 1200
+const MAP_H = 600
 
 type Timer = ReturnType<typeof setTimeout>
 type Hello = Extract<ClientMsg, { t: 'hello' }>
+type Steer = { x: number; y: number; at: number }
 
 interface Client {
   socket: SocketLike
@@ -49,6 +54,7 @@ interface Client {
   room: Room | null // set while joined; cleared on leave or when replaced by a newer socket
   deviceId: string | null
   cmds: TokenBucket // this socket's allowance of commands
+  steers: TokenBucket // this socket's allowance of steers, apart from its commands
 }
 
 interface Room {
@@ -63,6 +69,9 @@ interface Room {
   dropTimer: Timer | null
   savedVersion: number
   saving: Promise<void> // writes run one after another, never out of order
+  // The flight's steering, kept only here: never in the state, never saved. Forgotten when the flight is over.
+  lastSteer: Steer | null // the pilot's last steer, for a socket that joins mid-flight
+  lastSteerAt: number | null // for the autopilot: when the pilot last steered (after a restart: its last drop or start)
 }
 
 const utf8 = new TextDecoder()
@@ -97,8 +106,16 @@ function parse(text: string): ClientMsg | null {
     if (!isRecord(cmd) || typeof cmd.type !== 'string') return null
     return { t: 'cmd', cmdId, cmd: cmd as unknown as Command }
   }
+  if (m.t === 'steer') {
+    // Never a bad message: a steer with no number is no place on the map, and the hub drops it silently.
+    const coord = (v: unknown) => (typeof v === 'number' ? v : Number.NaN)
+    return { t: 'steer', x: coord(m.x), y: coord(m.y) }
+  }
   return null
 }
+
+// NaN and the infinities (JSON's 1e999) fail these comparisons, so they are off the map too.
+const onMap = (x: number, y: number): boolean => x >= 0 && x <= MAP_W && y >= 0 && y <= MAP_H
 
 export class Hub {
   private store: Store
@@ -123,6 +140,7 @@ export class Hub {
     const client: Client = {
       socket, code, helloTimer: null, greeted: false, closed: false, room: null, deviceId: null,
       cmds: new TokenBucket(CMD_BURST, CMD_PER_SEC, this.now()),
+      steers: new TokenBucket(STEER_PER_SEC, STEER_PER_SEC, this.now()),
     }
     if (this.closing !== null) {
       client.closed = true
@@ -157,15 +175,22 @@ export class Hub {
     const now = this.now()
     for (const room of this.rooms.values()) {
       if (room.clients.size === 0) continue
-      let r: Result | null
-      try {
-        r = botTick(room.w, now, this.random)
-      } catch (err) {
-        console.error(`[hub] botTick failed in ${room.code}`, err)
-        continue
-      }
-      if (r?.ok) this.commit(room, r.workshop, r.fx)
+      // The autopilot first: a santa flight it takes over goes on as an auto flight, which botTick lands in time.
+      this.step(room, 'autopilot', () => autopilot(room.w, now, room.lastSteerAt))
+      this.step(room, 'botTick', () => botTick(room.w, now, this.random))
     }
+  }
+
+  // One change the tick makes to a room, committed like a command's. One that throws is logged and skipped.
+  private step(room: Room, name: string, change: () => Result | null): void {
+    let r: Result | null
+    try {
+      r = change()
+    } catch (err) {
+      console.error(`[hub] ${name} failed in ${room.code}`, err)
+      return
+    }
+    if (r?.ok) this.commit(room, r.workshop, r.fx)
   }
 
   // Whether the workshop is in memory, so the HTTP side can skip a store read.
@@ -220,6 +245,8 @@ export class Hub {
       client.greeted = true
       this.clearHelloTimer(client)
       void this.run(client.code, () => this.join(client, msg))
+    } else if (msg.t === 'steer') {
+      this.steer(client, msg.x, msg.y)
     } else if (!client.cmds.take(this.now())) {
       // Too many too fast: refused like any other command the state does not allow; the state stays the truth.
       this.send(client, { t: 'error', cmdId: msg.cmdId, reason: 'rate' })
@@ -315,6 +342,9 @@ export class Hub {
     if (room.dropTimer) clearTimeout(room.dropTimer)
     room.dropTimer = null
     this.commit(room, r.workshop, r.fx)
+    // A screen that joins mid-flight finds the sleigh where the pilot's finger last was, not at the pole.
+    const f = room.w.flight
+    if (room.lastSteer && f && flightMode(f) === 'santa') this.send(client, { t: 'steer', ...room.lastSteer })
     if (this.roleOf(room, client) === 'board') this.send(client, { t: 'world', world: this.world.view(this.openRooms()) })
   }
 
@@ -343,6 +373,23 @@ export class Hub {
     this.commit(room, r.workshop, r.fx)
   }
 
+  /**
+   * The pilot's finger, relayed to the room's other sockets as it is: not a change of state, so no version and no
+   * save. Dropped silently when the socket is over its allowance, is not the pilot's, the flight is not a started
+   * santa flight, or the point is off the map.
+   */
+  private steer(client: Client, x: number, y: number): void {
+    const room = client.room
+    const now = this.now()
+    if (!room || !client.steers.take(now)) return
+    const f = room.w.flight
+    if (!f || flightMode(f) !== 'santa' || f.pilot !== client.deviceId || now < f.startsAt || !onMap(x, y)) return
+    room.lastSteer = { x, y, at: now }
+    room.lastSteerAt = now
+    const msg = JSON.stringify({ t: 'steer', x, y, at: now } satisfies ServerMsg)
+    for (const c of room.clients) if (c !== client) this.sendRaw(c, msg)
+  }
+
   private leave(client: Client): void {
     const room = client.room
     if (!room || client.deviceId === null) return
@@ -357,9 +404,12 @@ export class Hub {
 
   // A workshop from the store: nobody is connected to this instance yet. The commands it applied come back too.
   private restore(code: string, { workshop: w, cmdIds }: Snapshot): Room {
+    const now = this.now()
+    const f = w.flight
     const room: Room = {
       code,
-      w: { ...w, devices: w.devices.map((d) => ({ ...d, online: false })) },
+      // A device saved online was online up to the restart: a pilot's grace counts from now, not from its connect.
+      w: { ...w, devices: w.devices.map((d) => ({ ...d, online: false, lastSeen: d.online ? now : d.lastSeen })) },
       clients: new Set(),
       cmdIds: cmdIds.slice(-RECENT_CMDS),
       dedupeSaved: UNSAVED,
@@ -369,12 +419,21 @@ export class Hub {
       dropTimer: null,
       savedVersion: w.version,
       saving: Promise.resolve(),
+      // Where the finger was is lost with the restart. When it last moved is unknown too: the pilot counts as active
+      // at its last drop or the start, so only the 60 s idle rule applies, not the 20 s one for never steering.
+      lastSteer: null,
+      lastSteerAt: f && flightMode(f) === 'santa' ? (f.movedAt ?? f.startsAt) : null,
     }
     this.rooms.set(code, room)
     return room
   }
 
   private commit(room: Room, workshop: Workshop, fx: Fx[]): void {
+    // A steer belongs to its flight: once that flight has landed (or another has begun), it is forgotten.
+    if (workshop.flight?.round !== room.w.flight?.round) {
+      room.lastSteer = null
+      room.lastSteerAt = null
+    }
     room.w = workshop
     const state = JSON.stringify({ t: 'state', now: this.now(), workshop } satisfies ServerMsg)
     for (const c of room.clients) this.sendRaw(c, state)

@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Command, ServerMsg } from '../shared/protocol.ts'
 import {
-  DEMO_TTL_MS, DROP_EMPTY_MS, HELLO_TIMEOUT_MS, MAX_DEVICES, MAX_MSG_BYTES, PERSIST_DEBOUNCE_MS, PERSIST_MAX_WAIT_MS,
-  PERSIST_RETRY_MS, WORLD_EVERY_MS,
+  COUNTDOWN_MS, DEMO_TTL_MS, DROP_EMPTY_MS, FLIGHT_TAIL_MS, HELLO_TIMEOUT_MS, MAX_DEVICES, MAX_MSG_BYTES,
+  PERSIST_DEBOUNCE_MS, PERSIST_MAX_WAIT_MS, PERSIST_RETRY_MS, PILOT_GRACE_MS, PILOT_IDLE_MS, PILOT_START_IDLE_MS,
+  SANTA_LEG_MAX_MS, STEER_PER_SEC, WORLD_EVERY_MS,
 } from '../shared/rules.ts'
 import { base, kidLetter } from '../shared/testkit.ts'
 import type { Role, Workshop } from '../shared/types.ts'
@@ -42,6 +43,7 @@ class FakeSocket implements SocketLike {
     this.receive({ t: 'hello', deviceId, role, personId })
   }
   cmd(cmdId: string, cmd: Command): void { this.receive({ t: 'cmd', cmdId, cmd }) }
+  steer(x: number, y: number): void { this.receive({ t: 'steer', x, y }) }
   hangUp(): void { this.close(1001) }
 
   of<T extends ServerMsg['t']>(t: T): Msg<T>[] { return this.sent.filter((m): m is Msg<T> => m.t === t) }
@@ -770,5 +772,239 @@ describe('Hub', () => {
     // 2100 two-byte characters: 2100 UTF-16 units, but 4200 bytes.
     elf.receive('ż'.repeat(2100))
     expect(elf.closed).toBe(1009)
+  })
+})
+
+// Santa d3, elf d1 and board d4 on PINE-42. The elf takes off with Yuki's and Mateo's letters (JP, MX), so d3, the
+// only santa online, steers. Resolves once the countdown is over and the flight has started.
+async function santaFlight(edit?: (w: Workshop) => void) {
+  await stored((w) => {
+    kidLetter(w, 'yuki', 'in_sleigh')
+    kidLetter(w, 'mateo', 'in_sleigh')
+    edit?.(w)
+  })
+  const pilot = await join('d3', 'santa')
+  const elf = await join('d1', 'elf')
+  const board = await join('d4', 'board')
+  elf.cmd('t1', { type: 'takeOff' })
+  await settle()
+  const flight = board.last('state').workshop.flight!
+  expect(flight).toMatchObject({ mode: 'santa', pilot: 'd3', stops: ['JP', 'MX'], startsAt: T0 + COUNTDOWN_MS })
+  await vi.advanceTimersByTimeAsync(COUNTDOWN_MS)
+  return { pilot, elf, board, flight }
+}
+
+// PINE-42 as saved just before a restart, mid santa flight to JP: the pilot d3 was online, though the lastSeen
+// saved with it is from when it connected, an hour before.
+async function restoredFlight(startsAt: number): Promise<void> {
+  await stored((w) => {
+    kidLetter(w, 'yuki', 'flown', { round: 1 })
+    w.round = 2
+    w.devices.push({ id: 'd3', role: 'santa', personId: null, online: true, lastSeen: T0 - 3_600_000 })
+    w.flight = {
+      round: 1, startsAt, endsAt: startsAt + SANTA_LEG_MAX_MS + FLIGHT_TAIL_MS, stops: ['JP'],
+      mode: 'santa', pilot: 'd3', reached: 0, movedAt: startsAt,
+    }
+  })
+}
+
+describe('Hub: santa steering', () => {
+  it('relays steer from the pilot to the others, not to the sender', async () => {
+    const { pilot, elf, board, flight } = await santaFlight()
+    const [p0, e0, b0] = [pilot.mark(), elf.mark(), board.mark()]
+    vi.advanceTimersByTime(500)
+    pilot.steer(612.5, 140)
+    // The map's edges are on the map.
+    pilot.steer(0, 0)
+    pilot.steer(1200, 600)
+    await settle()
+    const at = flight.startsAt + 500
+    const relayed = [{ t: 'steer', x: 612.5, y: 140, at }, { t: 'steer', x: 0, y: 0, at }, { t: 'steer', x: 1200, y: 600, at }]
+    expect(board.since(b0)).toEqual(relayed)
+    expect(elf.since(e0)).toEqual(relayed)
+    expect(pilot.since(p0)).toEqual([])
+  })
+
+  it('ignores steer from a non-pilot or outside a santa flight', async () => {
+    await stored((w) => { kidLetter(w, 'yuki', 'in_sleigh') })
+    const pilot = await join('d3', 'santa')
+    const elf = await join('d1', 'elf')
+    const board = await join('d4', 'board')
+    pilot.steer(600, 100) // no flight yet
+    elf.cmd('t1', { type: 'takeOff' })
+    await settle()
+    expect(board.last('state').workshop.flight).toMatchObject({ mode: 'santa', pilot: 'd3' })
+    await vi.advanceTimersByTimeAsync(COUNTDOWN_MS - 1)
+    pilot.steer(600, 100) // still counting down
+    await vi.advanceTimersByTimeAsync(1)
+    // A second santa only watches, and the elf has no sleigh to steer.
+    const other = await join('d5', 'santa')
+    other.steer(600, 100)
+    elf.steer(600, 100)
+    // Off the map, too far to be a number, not a number, or none at all.
+    for (const [x, y] of [[-1, 100], [1201, 100], [600, -1], [600, 601]]) pilot.steer(x, y)
+    pilot.receive('{"t":"steer","x":1e999,"y":100}')
+    pilot.receive({ t: 'steer', x: '600', y: 100 })
+    pilot.receive({ t: 'steer', x: 600 })
+    await settle()
+    expect(board.of('steer')).toEqual([])
+    // Silently: no error goes back either.
+    expect([pilot, elf, other].flatMap((s) => s.of('error'))).toEqual([])
+    // The pilot on the map is relayed...
+    pilot.steer(600, 100)
+    await settle()
+    expect(board.of('steer')).toHaveLength(1)
+    // ...until the autopilot has the sleigh.
+    vi.advanceTimersByTime(PILOT_IDLE_MS + 1)
+    hub.tick()
+    expect(board.last('state').workshop.flight).toMatchObject({ mode: 'auto', pilot: null })
+    pilot.steer(610, 100)
+    await settle()
+    expect(board.of('steer')).toHaveLength(1)
+  })
+
+  it('drops steer above 15 per second per socket', async () => {
+    const { pilot, board } = await santaFlight()
+    expect(STEER_PER_SEC).toBe(15)
+    for (let i = 0; i < 20; i++) pilot.steer(i, 100)
+    await settle()
+    expect(board.of('steer').map((m) => m.x)).toEqual([...Array(15).keys()])
+    // The allowance comes back at 15 a second.
+    await vi.advanceTimersByTimeAsync(1000)
+    for (let i = 20; i < 40; i++) pilot.steer(i, 100)
+    await settle()
+    expect(board.of('steer')).toHaveLength(30)
+    expect(pilot.of('error')).toEqual([])
+    // Commands have an allowance of their own: the gift still drops.
+    pilot.cmd('g1', { type: 'dropGift', index: 0 })
+    await settle()
+    expect(pilot.of('ack')).toEqual([{ t: 'ack', cmdId: 'g1' }])
+    // The pilot's next socket, after a Wi-Fi blip, starts with a full allowance.
+    const again = await join('d3', 'santa')
+    for (let i = 40; i < 50; i++) again.steer(i, 100)
+    await settle()
+    expect(board.of('steer')).toHaveLength(40)
+  })
+
+  it('steer does not bump version nor persist', async () => {
+    const { pilot, board } = await santaFlight()
+    // The takeOff is saved by now.
+    const v = board.last('state').workshop.version
+    expect((await store.get('PINE-42'))!.version).toBe(v)
+    const put = vi.spyOn(store, 'put')
+    const putDedupe = vi.spyOn(store, 'putDedupe')
+    const b0 = board.mark()
+    for (let i = 0; i < 10; i++) {
+      pilot.steer(100 + i * 50, 300)
+      await vi.advanceTimersByTimeAsync(100)
+    }
+    await vi.advanceTimersByTimeAsync(PERSIST_MAX_WAIT_MS)
+    expect(board.since(b0).map((m) => m.t)).toEqual(Array(10).fill('steer'))
+    expect(put).not.toHaveBeenCalled()
+    expect(putDedupe).not.toHaveBeenCalled()
+  })
+
+  it('sends the last steer to a socket that joins mid-flight', async () => {
+    const { pilot, flight } = await santaFlight()
+    // Before the first steer the sleigh waits at the pole: nothing to send.
+    const early = await join('d2', 'letters')
+    expect(early.sent.map((m) => m.t)).toEqual(['state'])
+    pilot.steer(500, 200)
+    vi.advanceTimersByTime(300)
+    pilot.steer(520, 210)
+    await settle()
+    const tv = await join('d5', 'board')
+    expect(tv.sent.map((m) => m.t)).toEqual(['state', 'steer', 'world'])
+    expect(tv.last('steer')).toEqual({ t: 'steer', x: 520, y: 210, at: flight.startsAt + 300 })
+  })
+
+  it('ticks the autopilot with lastSteerAt', async () => {
+    const { pilot, elf, board, flight } = await santaFlight()
+    vi.advanceTimersByTime(15_000)
+    pilot.steer(600, 200)
+    await settle()
+    // Past the 20 s a pilot who never steers gets, but this one has steered.
+    vi.advanceTimersByTime(PILOT_START_IDLE_MS)
+    hub.tick()
+    vi.advanceTimersByTime(PILOT_IDLE_MS - PILOT_START_IDLE_MS)
+    hub.tick()
+    expect(board.last('state').workshop.flight).toMatchObject({ mode: 'santa', pilot: 'd3' })
+    // 60 s after the last steer the autopilot takes over, committed like a bot's change: a state to every screen, saved.
+    vi.advanceTimersByTime(1)
+    const b0 = board.mark()
+    hub.tick()
+    expect(board.since(b0).map((m) => m.t)).toEqual(['state'])
+    const now = flight.startsAt + 15_000 + PILOT_IDLE_MS + 1
+    expect(board.last('state').workshop.flight).toMatchObject({ mode: 'auto', pilot: null, reached: 0, startsAt: now })
+    expect(elf.last('state')).toEqual(board.last('state'))
+    await vi.advanceTimersByTimeAsync(PERSIST_DEBOUNCE_MS)
+    expect((await store.get('PINE-42'))!.flight).toMatchObject({ mode: 'auto', startsAt: now })
+  })
+
+  it('restored room does not hand over before the grace', async () => {
+    await restoredFlight(T0 - 5000)
+    const board = await join('d4', 'board')
+    // Online up to the restart: the grace counts from now, not from the lastSeen saved an hour ago.
+    expect(board.last('state').workshop.devices.find((d) => d.id === 'd3')).toMatchObject({ online: false, lastSeen: T0 })
+    hub.tick()
+    vi.advanceTimersByTime(PILOT_GRACE_MS - 1)
+    hub.tick()
+    expect(board.last('state').workshop.flight).toMatchObject({ mode: 'santa', pilot: 'd3' })
+    // The phone is back within the grace, and the child steers on.
+    const pilot = await join('d3', 'santa')
+    pilot.steer(700, 150)
+    await settle()
+    expect(board.last('steer')).toEqual({ t: 'steer', x: 700, y: 150, at: T0 + PILOT_GRACE_MS - 1 })
+    vi.advanceTimersByTime(30_000)
+    hub.tick()
+    expect(board.last('state').workshop.flight).toMatchObject({ mode: 'santa', pilot: 'd3' })
+  })
+
+  it('hands a restored room to the autopilot once the pilot stays away past the grace', async () => {
+    await restoredFlight(T0 - 5000)
+    const board = await join('d4', 'board')
+    vi.advanceTimersByTime(PILOT_GRACE_MS)
+    hub.tick()
+    expect(board.last('state').workshop.flight).toMatchObject({ mode: 'santa', pilot: 'd3' })
+    vi.advanceTimersByTime(1)
+    hub.tick()
+    expect(board.last('state').workshop.flight).toMatchObject({ mode: 'auto', pilot: null, startsAt: T0 + PILOT_GRACE_MS + 1 })
+  })
+
+  it('counts a restored flight idle from its start with the 60 s threshold, and has no steer to send', async () => {
+    await restoredFlight(T0 - 30_000)
+    const pilot = await join('d3', 'santa')
+    const board = await join('d4', 'board')
+    // 30 s since the start and no steer known. A restarted hub cannot tell whether the child steered: 60 s, not 20.
+    hub.tick()
+    expect(board.last('state').workshop.flight).toMatchObject({ mode: 'santa', pilot: 'd3' })
+    expect([pilot, board].flatMap((s) => s.of('steer'))).toEqual([])
+    vi.advanceTimersByTime(PILOT_IDLE_MS - 30_000)
+    hub.tick()
+    expect(board.last('state').workshop.flight).toMatchObject({ mode: 'santa', pilot: 'd3' })
+    vi.advanceTimersByTime(1)
+    hub.tick()
+    expect(board.last('state').workshop.flight).toMatchObject({ mode: 'auto', pilot: null })
+  })
+
+  it('forgets the last steer once the flight is over, so the next flight starts at the pole', async () => {
+    const { pilot, elf, board } = await santaFlight((w) => {
+      kidLetter(w, 'lukas', 'ready', { elfDeviceId: 'd1', items: [{ toy: 'car', packed: true, surprise: false }] })
+    })
+    pilot.steer(400, 300)
+    pilot.cmd('g1', { type: 'dropGift', index: 0 })
+    pilot.cmd('g2', { type: 'dropGift', index: 1 })
+    await settle()
+    vi.advanceTimersByTime(FLIGHT_TAIL_MS)
+    hub.tick()
+    expect(board.last('fx').fx[0]).toEqual({ kind: 'landed' })
+    expect(board.last('state').workshop.flight).toBeNull()
+    elf.cmd('r1', { type: 'markReady', letterId: 'L3' })
+    elf.cmd('t2', { type: 'takeOff' })
+    await settle()
+    expect(board.last('state').workshop.flight).toMatchObject({ round: 2, mode: 'santa', pilot: 'd3', stops: ['DE'] })
+    await vi.advanceTimersByTimeAsync(COUNTDOWN_MS)
+    const tv = await join('d5', 'board')
+    expect(tv.sent.map((m) => m.t)).toEqual(['state', 'world'])
   })
 })
