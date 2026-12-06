@@ -15,7 +15,7 @@ const PINNED = [
   'Gifts packed today in all workshops: {n}', 'Workshops open right now: {n} in {m} countries',
   'A sleigh just took off from {country}!', 'Show our workshop on the world map', 'New game',
   'Join this demo with your own phone', 'Open the North Pole board in a new tab',
-  'Easy', 'Harder', 'Drop the gift!', 'Find {country}!', 'Home!', 'The sleigh flies on its own',
+  'Easy', 'Harder', 'Drop the gift!', 'Find {country}!', 'Home!',
 ]
 
 /** The placeholders of one text, each once, sorted. */
@@ -37,7 +37,6 @@ describe('i18n', () => {
   it('has the pinned Polish words of the santa flight', () => {
     expect(t('pl', 'pilot.easy')).toBe('Łatwo')
     expect(t('pl', 'pilot.hard')).toBe('Trudniej')
-    expect(t('pl', 'pilot.auto')).toBe('Sanie lecą same')
   })
   it('has every pinned spec phrase', () => {
     const values = new Set<string>(Object.values(en))

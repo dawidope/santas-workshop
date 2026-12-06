@@ -18,7 +18,7 @@ import '../styles/flight.css'
 import { flightKey, flightMoment, flightPose, flightRuns, giftsDropped, type FlightMoment, type FlightPose } from './flightMoment.ts'
 import { flightSpot, legPath, POLE, spotOf, type Spot } from './flightPath.ts'
 import { justRetaken, restSpot } from './pilotTarget.ts'
-import { cruisePose, firstLegFrom, holdLastMark, landingSpot, longestWord, pilotBlockTop, pilotStrip, santaFlightPose, santaMoment, santaPose, takeoverLeg, tvSteerHint, type SantaMoment } from './santaView.ts'
+import { cruisePose, firstLegFrom, holdLastMark, landingSpot, longestWord, pilotBlockTop, pilotStrip, santaFlightPose, santaMoment, santaPose, steerHintKey, takeoverLeg, tvSteerHint, type SantaMoment } from './santaView.ts'
 import { varWriter } from './styleVars.ts'
 import { countryInSentence } from './worldLines.ts'
 
@@ -475,6 +475,7 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
   }
   // The nudge speaks to a child with a phone: an elf flying alone from the tablet is not asked.
   const hint = view.hint && pilot !== null && pilot.santa
+  const nudge = t(steerHintKey(workshop.demo))
   const pilotTop = target !== null && pilotBlockTop(target.spot)
 
   // What a screen reader hears. The greeting is in the stop's own language and says so, so it is not read
@@ -485,7 +486,7 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
     ? `${t('flight.home')} ${t('flight.homeLine')}`
     : <>{signed ? over : `${over}.`} <span lang={stop.speechLang ?? stop.language}>{stop.greeting}</span></>
   else if (view.phase === 'tail') spoken = t('sleigh.landed')
-  else if (pilot) spoken = hint ? `${flying} ${t('flight.steerHint')}` : flying
+  else if (pilot) spoken = hint ? `${flying} ${nudge}` : flying
 
   // The place the sleigh is at or heading for lights up; after the last stop the landing place stays lit.
   const lit = stop ?? (view.phase === 'tail' ? stops[stops.length - 1] ?? null : null)
@@ -578,7 +579,7 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
           {hint && (
             <p className="fl-nudge">
               <PhoneSwipe />
-              {t('flight.steerHint')}
+              {nudge}
             </p>
           )}
           <p className="fl-strip">

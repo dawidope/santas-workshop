@@ -126,6 +126,14 @@ export function tvSteerHint(lastSteerAt: number | null, f: Flight, now: number):
 }
 
 /**
+ * What the couch's nudge says: "Santa, slide your finger on your phone!". In the demo the judge steers the phone on
+ * the screen with a mouse, so it asks to steer the sleigh on the phone instead.
+ */
+export function steerHintKey(demo: boolean): Key {
+  return demo ? 'flight.steerHintDemo' : 'flight.steerHint'
+}
+
+/**
  * Who is flying and where to, for the strip under a flight Santa steers: the person picked on the pilot's phone
  * (their animal and name), or just "Santa", and the stop still to find. `you` is the demo's own player, whose
  * strip says "You are flying…"; `santa` is whether the pilot's device is a santa phone (not the elf's tablet

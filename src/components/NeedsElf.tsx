@@ -7,16 +7,17 @@ export function hasElf(w: Workshop): boolean {
   return w.devices.some((d) => activeElf(w, d.id))
 }
 
-export type NeedsElfMode = 'announce' | 'note' | 'none'
+export type NeedsElfMode = 'announce' | 'note' | 'slot' | 'none'
 
 /**
  * How a screen says that no elf is online. No screen offers a "Be the elf" button: on a child's phone it was the
  * brightest thing in front of someone who cannot read it, and one tap took the letter away. Becoming the elf goes
- * through the role picker. The board announces it in large print; the child's phone and Santa's phone get one
- * small line.
+ * through the role picker. The board announces it in large print; the child's phone gets one small line. Santa's
+ * phone keeps that line's row but leaves it empty (`slot`): its own big heading already says "No elf yet".
  */
 export function needsElfMode(role: Role | null): NeedsElfMode {
   if (role === null || role === 'elf') return 'none'
+  if (role === 'santa') return 'slot'
   return role === 'board' ? 'announce' : 'note'
 }
 
@@ -39,7 +40,7 @@ export default function NeedsElf({ workshop, role }: { workshop: Workshop; role:
   }
   return (
     <div className="sw-elfnote-slot">
-      {needs && (
+      {needs && mode === 'note' && (
         <p className="sw-elfnote" role="status">
           <i><Icon name="bell" size={14} /></i>
           {t('role.noElf')}

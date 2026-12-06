@@ -56,7 +56,6 @@ const words: Record<Key, string> & Forms = {
   'role.change': 'Zmień ekran',
   'role.keep': 'Zostań tutaj',
   'role.person': 'Zmień, kto pisze',
-  'role.needsElfBe': 'Bądź elfem',
   'role.noElf': 'Nie ma jeszcze elfa',
   // letters (phone)
   'letters.dear': 'Drogi Mikołaju,',
@@ -167,7 +166,6 @@ const words: Record<Key, string> & Forms = {
   'board.letters#few': '{n} listy tej nocy',
   'board.lettersOne': '1 list tej nocy',
   'board.says': '{place}: {greeting}',
-  'board.homeGreeting': 'Wesołych Świąt!',
   'board.empty': 'Napisz pierwszy list do Mikołaja!',
   'board.tickets': 'Listy',
   'board.status.new': 'Nowy list',
@@ -203,6 +201,7 @@ const words: Record<Key, string> & Forms = {
   'flight.youTo': 'Lecisz do: {country}!',
   'flight.youHome': 'Lecisz do domu!',
   'flight.steerHint': 'Mikołaju, przesuń palcem po telefonie!',
+  'flight.steerHintDemo': 'Mikołaju, steruj saniami na telefonie!',
   'flight.giftFor': 'Prezent dla: {name}, {country}!',
   'flight.giftsFor': 'Prezenty dla: {name}, {country}!',
   // the child in the santa role steers the sleigh
@@ -214,7 +213,6 @@ const words: Record<Key, string> & Forms = {
   'pilot.findHome': 'Leć do domu!',
   'pilot.drag': 'Przeciągnij sanie palcem',
   'pilot.drop': 'Zrzuć prezent!',
-  'pilot.auto': 'Sanie lecą same',
   'pilot.dragMouse': 'Kliknij lub przeciągnij na mapie',
   'pilot.retake': 'Renifery znają drogę! Dotknij, żeby znowu sterować',
   'pilot.warn': 'Renifery polecą same za {n}…',

@@ -90,8 +90,9 @@ button { border: 0; background: none; padding: 0; cursor: pointer; touch-action:
 .sw-team .rd + .rd { display: none; }
 .sw-desk { flex: 1; display: flex; flex-direction: column; gap: 16px; padding: 4px var(--pad) 22px; max-width: 460px; width: 100%; margin: 0 auto; }
 .sw-tagline { font: 600 19px/1.28 var(--text); text-wrap: pretty; margin-bottom: 2px; }
-/* The second line: one workshop, many screens. Quieter than the first, and printed in blue. */
-.sw-tagline span { display: block; margin-top: 6px; font: 600 16px/1.3 var(--text); color: var(--blue); }
+/* The second line: one workshop, many screens. Quieter than the first. On the paper of a phone it is navy (blue is
+   only 4.2:1 there); on the white desk of a wide screen it is printed in blue (4.6:1). */
+.sw-tagline span { display: block; margin-top: 6px; font: 600 16px/1.3 var(--text); color: var(--navy); }
 /* A button with a line of small print under its name. */
 .sw-btn2 { display: grid; justify-items: center; gap: 3px; }
 .sw-btn2 small { font: 600 14.5px/1.15 var(--text); }
@@ -149,6 +150,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; touch-action:
     box-shadow: 7px 8px 0 rgba(42, 40, 123, .55);
   }
   .sw-privacy { margin-top: 4px; }
+  .sw-tagline span { color: var(--blue); }
   /* The desk is centred under the switch's band, so a tall desk in a low window never reaches it. */
   .sw-cover .sw-lang { top: 8px; right: clamp(16px, 3.5vw, 52px); }
 }
@@ -223,7 +225,6 @@ button { border: 0; background: none; padding: 0; cursor: pointer; touch-action:
 .sw-needs { flex: none; margin: 0 var(--pad) 12px; display: flex; align-items: center; gap: 12px; background: var(--yel); border-radius: 18px; padding: 10px 12px 10px 14px; transform: rotate(-.5deg); box-shadow: var(--mis-s) var(--navy); }
 .sw-needs b { font: 400 clamp(18px, 4.9vw, 22px)/1.05 var(--disp); flex: 1; }
 .sw-needs .sw-disc { background: var(--red); width: 44px; height: 44px; box-shadow: none; }
-.sw-needs .sw-btn { flex: none; font-size: 19px; padding: 6px 18px 8px; }
 .sw-needs.tv { position: absolute; left: 50%; bottom: 3.2vh; z-index: 20; margin: 0; transform: translateX(-50%) rotate(-.8deg); padding: 14px 26px 14px 16px; }
 .sw-needs.tv b { font-size: 30px; white-space: nowrap; }
 

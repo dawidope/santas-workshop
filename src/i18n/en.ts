@@ -44,7 +44,6 @@ export const en = {
   'role.change': 'Change screen',
   'role.keep': 'Stay here',
   'role.person': 'Change who is writing',
-  'role.needsElfBe': 'Be the elf',
   'role.noElf': 'No elf yet',
   // letters (phone)
   'letters.dear': 'Dear Santa,',
@@ -136,7 +135,6 @@ export const en = {
   'board.letters': '{n} letters tonight',
   'board.lettersOne': '1 letter tonight',
   'board.says': '{place}, says {greeting}',
-  'board.homeGreeting': 'Merry Christmas!',
   'board.empty': 'Write the first letter to Santa!',
   'board.tickets': 'Letters',
   'board.status.new': 'New letter',
@@ -172,6 +170,8 @@ export const en = {
   'flight.youTo': 'You are flying to {country}!',
   'flight.youHome': 'You are flying home!',
   'flight.steerHint': 'Santa, slide your finger on your phone!',
+  // The demo's Santa steers with a mouse, in the phone on the screen.
+  'flight.steerHintDemo': 'Santa, steer the sleigh on the phone!',
   'flight.giftFor': 'A gift for {name} in {country}!',
   'flight.giftsFor': 'Gifts for {name} in {country}!',
   // the child in the santa role steers the sleigh
@@ -182,7 +182,6 @@ export const en = {
   'pilot.findHome': 'Fly home!',
   'pilot.drag': 'Drag the sleigh with your finger',
   'pilot.drop': 'Drop the gift!',
-  'pilot.auto': 'The sleigh flies on its own',
   'pilot.dragMouse': 'Click or drag on the map',
   'pilot.retake': 'The reindeer know the way! Touch to steer again',
   'pilot.warn': 'The reindeer will fly on their own in {n}…',

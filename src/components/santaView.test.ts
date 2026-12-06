@@ -6,7 +6,8 @@ import type { Flight } from '../../shared/types.ts'
 import { flightMoment, flightPose } from './flightMoment.ts'
 import { POLE } from './flightPath.ts'
 import { base } from '../../shared/testkit.ts'
-import { autoLegStart, cruisePose, firstLegFrom, holdLastMark, landingSpot, longestWord, pilotBlockTop, pilotStrip, santaMoment, santaPose, SMOOTH_MS, takeoverLeg, TV_STEER_HINT_MS, tvSteerHint } from './santaView.ts'
+import { t as tt } from '../i18n/t.ts'
+import { autoLegStart, cruisePose, firstLegFrom, holdLastMark, landingSpot, longestWord, pilotBlockTop, pilotStrip, santaMoment, santaPose, SMOOTH_MS, steerHintKey, takeoverLeg, TV_STEER_HINT_MS, tvSteerHint } from './santaView.ts'
 
 const santaFlight = (o: Partial<Flight> = {}): Flight => ({
   round: 1, startsAt: 10_000, endsAt: 400_000, stops: ['MX', 'JP', 'home'], mode: 'santa', pilot: 'phone', reached: 0, movedAt: 10_000, ...o,
@@ -186,6 +187,16 @@ describe('tvSteerHint', () => {
     expect(tvSteerHint(null, santaFlight({ mode: 'auto', pilot: null }), 60_000)).toBe(false)
     expect(tvSteerHint(null, santaFlight({ reached: 3 }), 60_000)).toBe(false)
     expect(tvSteerHint(null, santaFlight(), 400_000)).toBe(false)
+  })
+})
+
+describe('steerHintKey', () => {
+  it('asks Santa to slide a finger in a family workshop, to steer on the phone in the demo, where a mouse steers (M-5)', () => {
+    expect(steerHintKey(false)).toBe('flight.steerHint')
+    expect(steerHintKey(true)).toBe('flight.steerHintDemo')
+    expect(tt('en', steerHintKey(true))).toBe('Santa, steer the sleigh on the phone!')
+    expect(tt('pl', steerHintKey(true))).toBe('Mikołaju, steruj saniami na telefonie!')
+    expect(tt('en', steerHintKey(false))).toBe('Santa, slide your finger on your phone!')
   })
 })
 

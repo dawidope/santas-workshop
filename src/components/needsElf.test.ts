@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { needsElfMode } from './NeedsElf.tsx'
 
 describe('needsElfMode', () => {
-  it("gives the child's phone and Santa's phone a note that cannot be tapped", () => {
+  it("gives the child's phone a note that cannot be tapped", () => {
     expect(needsElfMode('letters')).toBe('note')
-    expect(needsElfMode('santa')).toBe('note')
+  })
+  it("keeps the note's row on Santa's phone, empty: its own heading already says there is no elf (M-4)", () => {
+    expect(needsElfMode('santa')).toBe('slot')
   })
   it('lets the board only announce it, as it always did', () => {
     expect(needsElfMode('board')).toBe('announce')
