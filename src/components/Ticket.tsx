@@ -1,9 +1,12 @@
 import type { CSSProperties } from 'react'
 import type { Letter, Workshop } from '../../shared/types.ts'
+import { Avatar } from '../art/avatars.tsx'
 import { Flag } from '../art/flags.tsx'
 import { Icon, type IconName } from '../art/icons.tsx'
 import { useLang, useT } from '../i18n/index.tsx'
 import { countryName, senderOf } from './LetterCard.tsx'
+import { holdLastMark } from './santaView.ts'
+import { ticketFace } from './ticketSlots.ts'
 
 /** Where a letter is, as the whole room reads it from the TV. */
 export type TicketState = 'new' | 'packing' | 'in_sleigh' | 'flying' | 'waiting' | 'delivered'
@@ -35,8 +38,9 @@ const ICON: Record<TicketState, IconName> = {
 }
 
 /**
- * One letter on the North Pole board: flag or house, name, how they say Merry Christmas, and the
- * status as icon, colour and word. `compact` is the shorter ticket used when four or five are up.
+ * One letter on the North Pole board: who wrote it and the status as icon, colour and word. A child far away has
+ * the flag and how they say Merry Christmas there; someone at home has their own animal, with the house as a
+ * small badge, so a child who cannot read yet finds "my letter". `compact` is the shorter ticket used when four or five are up.
  * `slot` is the ticket's fixed place in the TV's column; its tilt goes with the place, not with its neighbours.
  */
 export default function Ticket({ letter, workshop, compact, slot, fresh }: { letter: Letter; workshop: Workshop; compact?: boolean; slot?: number; fresh?: boolean }) {
@@ -45,9 +49,7 @@ export default function Ticket({ letter, workshop, compact, slot, fresh }: { let
   const state = ticketState(letter, workshop)
   if (!state) return null
   const from = senderOf(letter, workshop, t)
-  const kid = from.kind === 'kid'
-  const place = kid ? countryName(lang, from.country) : t('letter.home')
-  const greeting = kid ? from.greeting : t('board.homeGreeting')
+  const face = ticketFace(from)
   const packed = letter.items.filter((i) => i.packed).length
 
   let word: string
@@ -59,11 +61,22 @@ export default function Ticket({ letter, workshop, compact, slot, fresh }: { let
   else word = t('santa.delivered')
 
   return (
-    <li className={`sw-tk s-${state}${compact ? ' compact' : ''}${fresh ? ' fresh' : ''}`} data-ticket={letter.id} style={slot === undefined ? undefined : { gridRow: slot + 1, '--rot': TILT[slot % TILT.length] } as CSSProperties}>
+    <li className={`sw-tk s-${state}${compact ? ' compact' : ''}${fresh ? ' fresh' : ''}${face.line ? '' : ' home'}`} data-ticket={letter.id} style={slot === undefined ? undefined : { gridRow: slot + 1, '--rot': TILT[slot % TILT.length] } as CSSProperties}>
       {fresh && <span className="new">{t('board.fresh')}</span>}
-      <span className="fl"><Flag country={kid ? from.country : 'home'} width={72} /></span>
+      {face.avatar ? (
+        <span className="fl who">
+          <Avatar id={face.avatar} size={72} />
+          <i className="badge"><Icon name="house" size={22} /></i>
+        </span>
+      ) : (
+        <span className="fl"><Flag country={face.flag} width={72} /></span>
+      )}
       <b>{from.name}</b>
-      <em>{t('board.says', { place, greeting })}</em>
+      {from.kind === 'kid' ? (
+        <em>{t('board.says', { place: countryName(lang, from.country), greeting: holdLastMark(from.greeting) })}</em>
+      ) : (
+        <span className="sw-vh">{t('letter.home')}</span>
+      )}
       <span className="st">
         <Icon name={ICON[state]} size={22} />
         <span className="w">{word}</span>

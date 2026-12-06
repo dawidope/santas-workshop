@@ -5,7 +5,8 @@ import { createWorkshop } from '../../shared/reducer.ts'
 import type { Flight } from '../../shared/types.ts'
 import { flightMoment, flightPose } from './flightMoment.ts'
 import { POLE } from './flightPath.ts'
-import { autoLegStart, cruisePose, santaMoment, santaPose, SMOOTH_MS, takeoverLeg } from './santaView.ts'
+import { base } from '../../shared/testkit.ts'
+import { autoLegStart, cruisePose, firstLegFrom, holdLastMark, landingSpot, longestWord, pilotBlockTop, pilotStrip, santaMoment, santaPose, SMOOTH_MS, takeoverLeg, TV_STEER_HINT_MS, tvSteerHint } from './santaView.ts'
 
 const santaFlight = (o: Partial<Flight> = {}): Flight => ({
   round: 1, startsAt: 10_000, endsAt: 400_000, stops: ['MX', 'JP', 'home'], mode: 'santa', pilot: 'phone', reached: 0, movedAt: 10_000, ...o,
@@ -116,5 +117,173 @@ describe('after the autopilot takes over', () => {
     expect(flightMoment(f, now)).toEqual({ phase: 'stop', index: 2, p: 0, elapsed: 2 * FLIGHT_STOP_MS })
     expect(flightMoment(f, now + FLIGHT_STOP_MS - 1)).toMatchObject({ phase: 'stop', index: 2 })
     expect(flightMoment(f, now + FLIGHT_STOP_MS)).toMatchObject({ phase: 'tail' })
+  })
+})
+
+describe('santaPose after a retake', () => {
+  it('waits where the auto flight left the sleigh until the first steer', () => {
+    const rest = { x: 700, y: 210 }
+    expect(santaPose({ lastSteer: null, prev: null, now: 5000, reduced: false, rest })).toEqual(rest)
+    expect(santaPose({ lastSteer: null, prev: null, now: 5000, reduced: true, rest })).toEqual(rest)
+    // The first steer glides from there.
+    const half = santaPose({ lastSteer: { x: 800, y: 310, at: 6000 }, prev: rest, now: 6000 + SMOOTH_MS / 2, reduced: false, rest })
+    expect(half.x).toBeCloseTo(750)
+    expect(half.y).toBeCloseTo(260)
+  })
+})
+
+describe('pilotStrip', () => {
+  const t = (k: string) => (k === 'flight.santa' ? 'Santa' : k)
+  const room = () => {
+    const w = base()
+    w.devices.push({ id: 'phone', role: 'santa', personId: 'p_ania01', online: true, lastSeen: 0 })
+    return w
+  }
+
+  it('is nothing for a flight the clock flies', () => {
+    expect(pilotStrip(room(), santaFlight({ mode: 'auto', pilot: null }), 20_000, t)).toBeNull()
+    expect(pilotStrip(room(), { round: 1, startsAt: 10_000, endsAt: 400_000, stops: ['MX'] }, 20_000, t)).toBeNull()
+  })
+
+  it('names the pilot, their animal and the stop they are looking for', () => {
+    expect(pilotStrip(room(), santaFlight(), 20_000, t)).toEqual({ avatar: 'fox', name: 'Ania', stop: 'MX', you: false, santa: true })
+    expect(pilotStrip(room(), santaFlight({ reached: 2 }), 20_000, t)).toEqual({ avatar: 'fox', name: 'Ania', stop: 'home', you: false, santa: true })
+  })
+
+  it('is nothing once the last gift is dropped, through the countdown and after the landing', () => {
+    expect(pilotStrip(room(), santaFlight({ reached: 3 }), 20_000, t)).toBeNull()
+    expect(pilotStrip(room(), santaFlight(), 9_999, t)).toBeNull()
+    expect(pilotStrip(room(), santaFlight(), 400_000, t)).toBeNull()
+  })
+
+  it('says "Santa" when the pilot phone has picked nobody, or is not known', () => {
+    const w = room()
+    w.devices[2].personId = null
+    expect(pilotStrip(w, santaFlight(), 20_000, t)).toEqual({ avatar: null, name: 'Santa', stop: 'MX', you: false, santa: true })
+    expect(pilotStrip(base(), santaFlight(), 20_000, t)).toEqual({ avatar: null, name: 'Santa', stop: 'MX', you: false, santa: false })
+  })
+})
+
+describe('tvSteerHint', () => {
+  it('waits four seconds from the start', () => {
+    expect(TV_STEER_HINT_MS).toBe(4000)
+    expect(tvSteerHint(null, santaFlight(), 10_000 + 3999)).toBe(false)
+    expect(tvSteerHint(null, santaFlight(), 10_000 + 4000)).toBe(true)
+    expect(tvSteerHint(null, santaFlight(), 9_000)).toBe(false)
+  })
+
+  it('goes away for four seconds after every steer', () => {
+    expect(tvSteerHint(30_000, santaFlight(), 33_999)).toBe(false)
+    expect(tvSteerHint(30_000, santaFlight(), 34_000)).toBe(true)
+  })
+
+  it('counts a drop or a retake as a move too', () => {
+    expect(tvSteerHint(null, santaFlight({ reached: 1, movedAt: 30_000 }), 33_999)).toBe(false)
+    expect(tvSteerHint(12_000, santaFlight({ reached: 1, movedAt: 30_000 }), 34_000)).toBe(true)
+  })
+
+  it('never shows on a flight the clock flies, or once every gift is dropped', () => {
+    expect(tvSteerHint(null, santaFlight({ mode: 'auto', pilot: null }), 60_000)).toBe(false)
+    expect(tvSteerHint(null, santaFlight({ reached: 3 }), 60_000)).toBe(false)
+    expect(tvSteerHint(null, santaFlight(), 400_000)).toBe(false)
+  })
+})
+
+describe('holdLastMark', () => {
+  const WJ = '\u2060'
+  it('ties the last mark to the word before it', () => {
+    expect(holdLastMark('Frohe Weihnachten!')).toBe(`Frohe Weihnachten${WJ}!`)
+    expect(holdLastMark('Ready?')).toBe(`Ready${WJ}?`)
+    expect(holdLastMark('¡Feliz Navidad!')).toBe(`¡Feliz Navidad${WJ}!`)
+  })
+
+  it('leaves everything else alone', () => {
+    expect(holdLastMark('God jul')).toBe('God jul')
+    expect(holdLastMark('')).toBe('')
+    expect(holdLastMark('!')).toBe('!')
+    expect(holdLastMark(`Hi${WJ}!`)).toBe(`Hi${WJ}!`)
+  })
+})
+
+describe('landingSpot', () => {
+  const from = { x: 200, y: 400 }
+  const home = { x: 660, y: 130 }
+  it('starts where the last gift was dropped and ends over the house', () => {
+    expect(landingSpot(from, home, 0, false)).toEqual(from)
+    expect(landingSpot(from, home, 1, false)).toEqual(home)
+    const mid = landingSpot(from, home, 0.3, false)
+    expect(mid.x).toBeGreaterThan(200)
+    expect(mid.x).toBeLessThan(660)
+  })
+
+  it('is over the house well before the tail ends, and at once with reduced motion', () => {
+    expect(landingSpot(from, home, 0.6, false)).toEqual(home)
+    expect(landingSpot(from, home, 0, true)).toEqual(home)
+  })
+})
+
+describe('longestWord', () => {
+  it('counts the letters of the longest word', () => {
+    expect(longestWord('Frohe Weihnachten!')).toBe(12)
+    expect(longestWord('God jul!')).toBe(4)
+    expect(longestWord('')).toBe(0)
+  })
+})
+
+describe('pilotStrip for the demo player and a lone elf', () => {
+  const t = (k: string) => (k === 'flight.santa' ? 'Santa' : k === 'demo.you' ? 'You' : k)
+
+  it('marks the demo player, whose strip speaks to "you"', () => {
+    const w = base()
+    w.people.push({ id: 'p_demoyou', name: 'You', avatar: 'reindeer' })
+    w.devices.push({ id: 'phone', role: 'santa', personId: 'p_demoyou', online: true, lastSeen: 0 })
+    expect(pilotStrip(w, santaFlight(), 20_000, t)).toEqual({ avatar: 'reindeer', name: 'You', stop: 'MX', you: true, santa: true })
+  })
+
+  it('knows a pilot who is not a santa phone: the elf that flies it alone', () => {
+    const w = base()
+    expect(pilotStrip(w, santaFlight({ pilot: 'd1', by: 'd1' }), 20_000, t)).toMatchObject({ name: 'Santa', santa: false })
+  })
+})
+
+describe('pilotBlockTop', () => {
+  it('keeps the strip at the bottom for a place in the north', () => {
+    expect(pilotBlockTop({ x: 633, y: 111 })).toBe(false) // Poland
+    expect(pilotBlockTop({ x: 270, y: 249 })).toBe(false) // Mexico
+  })
+
+  it('moves it to the top for a place its band would cover', () => {
+    expect(pilotBlockTop({ x: 440, y: 350 })).toBe(true) // Brazil
+    expect(pilotBlockTop({ x: 405, y: 415 })).toBe(true) // Buenos Aires
+    expect(pilotBlockTop({ x: 661, y: 413 })).toBe(true) // Cape Town
+  })
+
+  it('leaves it at the bottom for a place beside the block', () => {
+    expect(pilotBlockTop({ x: 1183, y: 437 })).toBe(false) // New Zealand, at the map's edge
+  })
+})
+
+describe('firstLegFrom', () => {
+  const auto = santaFlight({ mode: 'auto', pilot: null, reached: 1, movedAt: 50_000 })
+  const rested = { round: 1, movedAt: 50_000, spot: { x: 700, y: 210 } }
+
+  it('is the last steer when Santa never took the reins back', () => {
+    expect(firstLegFrom(auto, { x: 1, y: 2, at: 40_000 }, null)).toEqual({ x: 1, y: 2, at: 40_000 })
+    expect(firstLegFrom(auto, null, null)).toBeNull()
+  })
+
+  it('is where the sleigh rested after a retake with no steer since', () => {
+    expect(firstLegFrom(auto, { x: 1, y: 2, at: 40_000 }, rested)).toEqual({ x: 700, y: 210 })
+    expect(firstLegFrom(auto, null, rested)).toEqual({ x: 700, y: 210 })
+  })
+
+  it('is the steer when he steered after the retake', () => {
+    expect(firstLegFrom(auto, { x: 1, y: 2, at: 50_000 }, rested)).toEqual({ x: 1, y: 2, at: 50_000 })
+    expect(firstLegFrom(auto, { x: 1, y: 2, at: 51_000 }, rested)).toEqual({ x: 1, y: 2, at: 51_000 })
+  })
+
+  it('forgets a rest of another flight, or of before a later drop', () => {
+    expect(firstLegFrom(auto, { x: 1, y: 2, at: 40_000 }, { ...rested, round: 2 })).toEqual({ x: 1, y: 2, at: 40_000 })
+    expect(firstLegFrom({ ...auto, movedAt: 60_000 }, { x: 1, y: 2, at: 40_000 }, rested)).toEqual({ x: 1, y: 2, at: 40_000 })
   })
 })

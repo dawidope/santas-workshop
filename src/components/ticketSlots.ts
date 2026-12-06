@@ -1,3 +1,6 @@
+import type { AvatarId } from '../../shared/types.ts'
+import type { Sender } from './LetterCard.tsx'
+
 /**
  * Where each ticket hangs on the TV. A ticket keeps the slot it first took for as long as it is shown;
  * a new one takes the first free slot (the oldest newcomer first). So a letter arriving or leaving never
@@ -33,4 +36,14 @@ export function ticketForm(wasCompact: boolean, count: number, roomyMax: number)
   if (count > roomyMax) return true
   if (count < roomyMax) return false
   return wasCompact
+}
+
+/**
+ * What a ticket shows beside the name. Someone at home is known by their animal (`avatar`), with the house as a
+ * small badge, and has no greeting line: every family ticket would say the same. A child far away has the flag
+ * and how they say Merry Christmas there. `flag` is what `Flag` draws: a country code or 'home'.
+ */
+export function ticketFace(from: Sender): { avatar: AvatarId | null; flag: string; line: boolean } {
+  if (from.kind === 'kid') return { avatar: null, flag: from.country, line: true }
+  return { avatar: from.avatar, flag: 'home', line: false }
 }
