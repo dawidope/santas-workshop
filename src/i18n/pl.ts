@@ -183,6 +183,8 @@ const words: Record<Key, string> & Forms = {
   'flight.santa': 'Mikołaj',
   'flight.pilotTo': '{name} leci do: {country}!',
   'flight.pilotHome': '{name} leci do domu!',
+  'flight.youTo': 'Lecisz do: {country}!',
+  'flight.youHome': 'Lecisz do domu!',
   'flight.steerHint': 'Mikołaju, przesuń palcem po telefonie!',
   'flight.giftFor': 'Prezent dla: {name}, {country}!',
   'flight.giftsFor': 'Prezenty dla: {name}, {country}!',

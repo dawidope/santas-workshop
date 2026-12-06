@@ -83,6 +83,10 @@
   pointer-events: none; animation: sw-fl-strip .5s cubic-bezier(.3, 1.4, .6, 1) both;
 }
 @keyframes sw-fl-strip { from { transform: translateY(150%); } }
+/* A place to find in the south would lie under the strip or its nudge: there they stand at the top, under the
+   route's flags, the nudge below the strip. */
+.sw-fl .fl-pilot.fl-top { bottom: auto; top: 13vh; flex-direction: column-reverse; animation-name: sw-fl-strip-top; }
+@keyframes sw-fl-strip-top { from { transform: translateY(-190%); } }
 .sw-fl .fl-strip {
   position: relative; box-sizing: border-box; display: flex; align-items: center; gap: calc(var(--f) * 1.8); max-width: 88vw; min-height: calc(var(--f) * 7.4); margin: 0;
   background: var(--white); color: var(--navy); border-radius: calc(var(--f) * 2.2); padding: calc(var(--f) * 1.1) calc(var(--f) * 1.9) calc(var(--f) * 1.1) calc(var(--f) * 10.4);
@@ -188,7 +192,8 @@
   .sw-fl .fl-card.fl-stay { --cxv: var(--cx); }
   .sw-fl.fl-hohoing .fl-card { opacity: 0; }
   .sw-fl .fl-hoho.fl-beside { font-size: calc(var(--f) * 12.5); left: 0; right: 0; top: 66vh; }
-  .sw-fl .fl-pilot { bottom: 3.5vh; gap: calc(var(--f) * 1.8); }
+  /* Here the strip stands under the map and covers nothing. */
+  .sw-fl .fl-pilot, .sw-fl .fl-pilot.fl-top { top: auto; bottom: 3.5vh; flex-direction: column; gap: calc(var(--f) * 1.8); animation-name: sw-fl-strip; }
   .sw-fl .fl-strip { max-width: 92vw; min-height: calc(var(--f) * 10); padding-left: calc(var(--f) * 13); }
   .sw-fl .fl-who { width: calc(var(--f) * 12); height: calc(var(--f) * 12); }
   .sw-fl .fl-say { font-size: calc(var(--f) * 4.4); }

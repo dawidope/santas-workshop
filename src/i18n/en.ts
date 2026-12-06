@@ -152,6 +152,8 @@ export const en = {
   'flight.santa': 'Santa',
   'flight.pilotTo': '{name} is flying to {country}!',
   'flight.pilotHome': '{name} is flying home!',
+  'flight.youTo': 'You are flying to {country}!',
+  'flight.youHome': 'You are flying home!',
   'flight.steerHint': 'Santa, slide your finger on your phone!',
   'flight.giftFor': 'A gift for {name} in {country}!',
   'flight.giftsFor': 'Gifts for {name} in {country}!',

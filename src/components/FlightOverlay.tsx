@@ -17,7 +17,7 @@ import { SteerContext } from '../net/steerContext.ts'
 import '../styles/flight.css'
 import { flightKey, flightMoment, flightPose, flightRuns, giftsDropped, type FlightMoment, type FlightPose } from './flightMoment.ts'
 import { flightSpot, legPath, POLE, spotOf, type Spot } from './flightPath.ts'
-import { cruisePose, holdLastMark, landingSpot, longestWord, pilotStrip, santaFlightPose, santaMoment, santaPose, takeoverLeg, tvSteerHint, type SantaMoment } from './santaView.ts'
+import { cruisePose, firstLegFrom, holdLastMark, landingSpot, longestWord, pilotBlockTop, pilotStrip, santaFlightPose, santaMoment, santaPose, takeoverLeg, tvSteerHint, type SantaMoment } from './santaView.ts'
 import { varWriter } from './styleVars.ts'
 import { countryInSentence } from './worldLines.ts'
 
@@ -193,6 +193,12 @@ interface Sleigh {
  * and the screens that key the overlay by it mount a new one: the team must not flip at that moment.
  */
 let facing: { round: number; face: number } | null = null
+/**
+ * Where the sleigh waited when Santa took the reins back, for the flight as it was then (`movedAt`). If he never
+ * steers and the autopilot takes over again, the new overlay starts its first leg here (`firstLegFrom`), not at
+ * a steer from before the first handover.
+ */
+let rested: { round: number; movedAt: number | undefined; spot: Spot } | null = null
 
 function useReducedMotion(): boolean {
   const [reduced, setReduced] = useState(() => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -296,6 +302,8 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
   // Each steer: the sleigh sets off from where it is drawn towards the new place, nose first.
   useEffect(() => onSteer((s) => {
     const st = sleigh.current
+    // Every gift is dropped: the sleigh flies home by itself and the team keeps its heading.
+    if (st.landFrom) return
     st.from = st.pos
     st.steer = { x: s.x, y: s.y, at: live.current.serverNow() }
     if (Math.abs(s.x - st.pos.x) > FACE_STEP) st.faceTo = s.x > st.pos.x ? 1 : -1
@@ -321,6 +329,7 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
       if (steered && st.mode === 'auto') {
         // Santa has the reins back: the sleigh waits where the clock had it, rocking on as it did, for his first steer.
         st.rest = st.pos
+        rested = { round: c.flight.round, movedAt: c.flight.movedAt, spot: st.pos }
         st.steer = null
         st.from = null
         st.since = c.flight.movedAt ?? now
@@ -373,7 +382,7 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
         } else {
           const m = auto!
           // Taken over from Santa: the first leg starts where the sleigh was, and it rocks on as it did.
-          const leg = takeoverLeg(c.flight, st.steer, c.spots)
+          const leg = takeoverLeg(c.flight, firstLegFrom(c.flight, st.steer, rested), c.spots)
           const first = leg && { ...leg, face: facing?.round === c.flight.round ? facing.face : undefined }
           pose = flightPose(m, c.flight, c.still)
           if (first && (m.phase === 'stop' || m.phase === 'tail')) pose = cruisePose(pose, m.phase, now, c.still)
@@ -430,7 +439,7 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
   if (view.phase !== 'countdown') aboard = total - stops.slice(0, view.card >= 0 ? view.card : view.index).reduce((sum, s) => sum + s.gifts, 0) - view.dropped
   // A flight Santa steers has no drawn route; one the autopilot took over has it from where the sleigh was.
   const steered = flightMode(flight) === 'santa'
-  const taken = steered ? null : takeoverLeg(flight, sleigh.current.steer ?? getLastSteer(), spots)
+  const taken = steered ? null : takeoverLeg(flight, firstLegFrom(flight, sleigh.current.steer ?? getLastSteer(), rested), spots)
   // Both lines it goes into are sentences: "Now flying over the Netherlands".
   const country = stop && !stop.home ? countryInSentence(lang, stop.code) : ''
   // Santa has just dropped this stop's gift: the card says whose it is. The clock's card comes before its gifts fall.
@@ -448,8 +457,14 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
   const target = view.phase === 'fly' ? stops[view.index] ?? null : null
   const pilot = target && !stop ? pilotStrip(workshop, flight, serverNow(), t) : null
   let flying = ''
-  if (pilot) flying = target!.home ? t('flight.pilotHome', { name: pilot.name }) : t('flight.pilotTo', { name: pilot.name, country: countryInSentence(lang, target!.code) })
-  const hint = view.hint && pilot !== null
+  if (pilot && target) {
+    // The demo's own player is "You": "You are flying…", not "You is flying…".
+    if (target.home) flying = pilot.you ? t('flight.youHome') : t('flight.pilotHome', { name: pilot.name })
+    else flying = t(pilot.you ? 'flight.youTo' : 'flight.pilotTo', { name: pilot.name, country: countryInSentence(lang, target.code) })
+  }
+  // The nudge speaks to a child with a phone: an elf flying alone from the tablet is not asked.
+  const hint = view.hint && pilot !== null && pilot.santa
+  const pilotTop = target !== null && pilotBlockTop(target.spot)
 
   // What a screen reader hears. The greeting is in the stop's own language and says so, so it is not read
   // out with the workshop's voice.
@@ -548,7 +563,7 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
       {view.hoho && <p className={hohoCls} aria-hidden="true">{t('santa.hoho')}</p>}
 
       {pilot && (
-        <div key={view.index} className="fl-pilot" aria-hidden="true">
+        <div key={view.index} className={pilotTop ? 'fl-pilot fl-top' : 'fl-pilot'} aria-hidden="true">
           {hint && (
             <p className="fl-nudge">
               <PhoneSwipe />

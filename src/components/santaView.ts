@@ -2,7 +2,8 @@ import { flightMode } from '../../shared/pilot.ts'
 import { FLIGHT_STOP_MS } from '../../shared/rules.ts'
 import type { AvatarId, Flight, Stop, Workshop } from '../../shared/types.ts'
 import type { Key } from '../i18n/t.ts'
-import { personName } from '../i18n/personName.ts'
+import { isDemoYou, personName } from '../i18n/personName.ts'
+import { MAP_H, MAP_W } from '../art/project.ts'
 import { flightMoment, flightPose, type FlightMoment, type FlightPose } from './flightMoment.ts'
 import { POLE, type Spot } from './flightPath.ts'
 
@@ -126,20 +127,46 @@ export function tvSteerHint(lastSteerAt: number | null, f: Flight, now: number):
 
 /**
  * Who is flying and where to, for the strip under a flight Santa steers: the person picked on the pilot's phone
- * (their animal and name), or just "Santa", and the stop still to find. Null for a flight the clock flies, through
- * the countdown, once the last gift is dropped and after the landing.
+ * (their animal and name), or just "Santa", and the stop still to find. `you` is the demo's own player, whose
+ * strip says "You are flying…"; `santa` is whether the pilot's device is a santa phone (not the elf's tablet
+ * flying alone). Null for a flight the clock flies, through the countdown, once the last gift is dropped and
+ * after the landing.
  */
-export function pilotStrip(w: Workshop, f: Flight, now: number, t: (k: Key) => string): { avatar: AvatarId | null; name: string; stop: Stop } | null {
+export function pilotStrip(w: Workshop, f: Flight, now: number, t: (k: Key) => string): { avatar: AvatarId | null; name: string; stop: Stop; you: boolean; santa: boolean } | null {
   const reached = Math.max(0, f.reached ?? 0)
   if (flightMode(f) !== 'santa' || reached >= f.stops.length || now < f.startsAt || now >= f.endsAt) return null
   const device = w.devices.find((d) => d.id === f.pilot)
   const person = device?.personId ? w.people.find((p) => p.id === device.personId) : undefined
   const name = person ? personName(person, t) : ''
-  return { avatar: person?.avatar ?? null, name: name || t('flight.santa'), stop: f.stops[reached] }
+  return { avatar: person?.avatar ?? null, name: name || t('flight.santa'), stop: f.stops[reached], you: person ? isDemoYou(person) : false, santa: device?.role === 'santa' }
+}
+
+/** On a wide screen the pilot's strip and its nudge take the bottom of the map from this share of its height down... */
+const BLOCK_BAND = 0.52
+/** ...and this share of its width to either side of the middle. */
+const BLOCK_HALF = 0.44
+
+/**
+ * Whether the pilot's strip goes to the top of the screen: the place Santa has to find lies where the strip and
+ * its nudge would stand at the bottom, and they must not cover what they ask the couch to help find.
+ */
+export function pilotBlockTop(target: Spot): boolean {
+  return target.y > MAP_H * BLOCK_BAND && Math.abs(target.x / MAP_W - 0.5) < BLOCK_HALF
+}
+
+/**
+ * Where the first leg of a flight the autopilot took over starts, as the "last steer" `takeoverLeg` wants.
+ * Usually the last steer held. But when Santa took the reins back (`rested`, written at that moment: the place
+ * the sleigh waited at) and never steered after it, the held steer is from before the first handover: the
+ * sleigh is still at its rest. A rest of another flight, or of before a later drop, counts for nothing.
+ */
+export function firstLegFrom<S extends { x: number; y: number; at: number }>(f: Flight, held: S | null, rested: { round: number; movedAt: number | undefined; spot: Spot } | null): S | Spot | null {
+  if (!rested || rested.round !== f.round || rested.movedAt === undefined || rested.movedAt !== f.movedAt) return held
+  return held && held.at >= rested.movedAt ? held : rested.spot
 }
 
 /** U+2060, the word joiner: no line may break on either side of it. */
-const WORD_JOINER = '⁠'
+const WORD_JOINER = '\u2060'
 
 /**
  * A greeting whose last mark never drops to a line of its own: the final "!" or "?" is tied to the letter before
@@ -148,7 +175,7 @@ const WORD_JOINER = '⁠'
 export function holdLastMark(s: string): string {
   if (s.length < 2 || !/[!?]$/.test(s)) return s
   const before = s[s.length - 2]
-  if (before === WORD_JOINER || before === ' ' || before === ' ') return s
+  if (before === WORD_JOINER || before === ' ' || before === '\u00a0') return s
   return s.slice(0, -1) + WORD_JOINER + s.slice(-1)
 }
 
