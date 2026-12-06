@@ -102,7 +102,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; touch-action:
 /* With "Back to CODE" there are four buttons: the cover gives up a strip of sky and the rows sit a little closer,
    so a 390 x 844 phone shows the whole page, privacy note included, without scrolling. */
 @media (max-width: 819.98px), (max-height: 559.98px) {
-  .sw-start.four .sw-cover { height: clamp(220px, 32vh, 340px); }
+  .sw-start.four .sw-cover { height: clamp(220px, 30vh, 340px); }
   .sw-start.four .sw-desk { gap: 14px; padding-bottom: 16px; }
 }
 
