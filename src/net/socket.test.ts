@@ -248,6 +248,56 @@ describe('WorkshopSocket', () => {
     s.close()
   })
 
+  it('sleep() lets go of the socket and stays away until reconnectNow(), which resends what is still pending', async () => {
+    const s = make(async () => 200)
+    sockets[0].open(); sockets[0].recv(stateMsg)
+    const id = s.send({ type: 'takeOff' })
+    s.sleep()
+    expect(sockets[0].closed).toBe(true)
+    expect(statuses.at(-1)).toBe('offline')
+    const queued = s.send({ type: 'newGame' })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(sockets).toHaveLength(1)
+    expect(vi.getTimerCount()).toBe(0)
+    s.reconnectNow()
+    expect(sockets).toHaveLength(2)
+    expect(statuses.at(-1)).toBe('connecting')
+    sockets[1].open()
+    expect(sockets[1].sent.map((m) => m.t)).toEqual(['hello', 'cmd', 'cmd'])
+    expect(sockets[1].sent.slice(1).map((m) => (m as { cmdId: string }).cmdId)).toEqual([id, queued])
+    s.close()
+  })
+
+  it('sleep() also stops a retry or a probe that is on its way', async () => {
+    const s = make(() => new Promise<number>(() => {}))
+    sockets[0].drop(1006)
+    await flush()
+    s.sleep()
+    expect(vi.getTimerCount()).toBe(0)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(sockets).toHaveLength(1)
+    s.close()
+  })
+
+  it('sleep() leaves a workshop that is gone, or played elsewhere, as it is', async () => {
+    const s = make(async () => 200)
+    sockets[0].drop(4004)
+    s.sleep()
+    s.reconnectNow()
+    expect(statuses.at(-1)).toBe('not_found')
+    expect(sockets).toHaveLength(1)
+    s.close()
+  })
+
+  it('leaves no probe timer behind after close()', async () => {
+    const s = make(() => new Promise<number>(() => {}))
+    sockets[0].drop(1006)
+    await flush()
+    expect(vi.getTimerCount()).toBe(1)
+    s.close()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('retries after ~5 s when the probe never resolves', async () => {
     const s = make(() => new Promise<number>(() => {}))
     sockets[0].drop(1006)

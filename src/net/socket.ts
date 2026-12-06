@@ -48,6 +48,8 @@ export class WorkshopSocket {
   private pending = new Map<string, string>()
   private attempt = 0
   private timer: ReturnType<typeof setTimeout> | null = null
+  /** The probe's own 5 s limit, while a probe is out. */
+  private probeTimer: ReturnType<typeof setTimeout> | null = null
   private closed = false
   private opened = false
   private gotState = false
@@ -72,6 +74,7 @@ export class WorkshopSocket {
   reconnectNow(): void {
     if (this.closed || (this.ws && this.opened)) return
     this.clearTimer()
+    this.clearProbe()
     this.gen++
     this.detach()
     if (this.lastStatus === 'not_found' || this.lastStatus === 'replaced') return
@@ -80,10 +83,24 @@ export class WorkshopSocket {
     this.connect()
   }
 
+  /**
+   * Lets go of the connection for a while (a page hidden for long): no retries, no probe. Commands not yet
+   * acknowledged stay queued; `reconnectNow()` comes back and resends them after the hello.
+   */
+  sleep(): void {
+    if (this.closed || this.lastStatus === 'not_found' || this.lastStatus === 'replaced') return
+    this.gen++
+    this.clearTimer()
+    this.clearProbe()
+    this.detach()
+    this.setStatus('offline')
+  }
+
   close(): void {
     this.closed = true
     this.gen++
     this.clearTimer()
+    this.clearProbe()
     this.detach()
   }
 
@@ -95,6 +112,11 @@ export class WorkshopSocket {
   private clearTimer() {
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
+  }
+
+  private clearProbe() {
+    if (this.probeTimer) clearTimeout(this.probeTimer)
+    this.probeTimer = null
   }
 
   private detach() {
@@ -146,11 +168,11 @@ export class WorkshopSocket {
     if (hadState) return this.retryAfter(this.nextDelay())
     const gen = ++this.gen
     const probe = this.opts.probe ?? defaultProbe(this.opts.url)
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const timeout = new Promise<number>((r) => { timer = setTimeout(() => r(0), PROBE_TIMEOUT) })
+    this.clearProbe()
+    const timeout = new Promise<number>((r) => { this.probeTimer = setTimeout(() => r(0), PROBE_TIMEOUT) })
     Promise.race([probe().catch(() => 0), timeout]).then((status) => {
-      clearTimeout(timer)
       if (gen !== this.gen || this.closed) return
+      this.clearProbe()
       if (status === 404 || status === 400) return this.setStatus('not_found')
       if (status === 429) {
         this.attempt = BACKOFF.length
