@@ -44,10 +44,10 @@ export class BlobsStore implements Store {
     return Number.isFinite(n) ? n : 0
   }
   async putCounter(key: string, n: number): Promise<void> { await this.cs().set(key, String(n)) }
+  /** A read that reaches Blobs, whatever it finds (the key need not exist). Throws when Blobs cannot be reached. */
   async ping(): Promise<boolean> {
-    const stamp = String(Date.now())
-    await this.cs().set('health/ping', stamp)
-    return (await this.cs().get('health/ping', { type: 'text' })) === stamp
+    await this.cs().get('health/ping', { type: 'text' })
+    return true
   }
 }
 

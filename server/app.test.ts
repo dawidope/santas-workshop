@@ -145,4 +145,10 @@ describe('app', () => {
     const res = await app.request('/api/health')
     expect(await res.json()).toEqual({ ok: true, blobs: true })
   })
+  it('reports health with blobs: false when the store cannot be reached', async () => {
+    store.ping = async () => { throw new Error('blobs down') }
+    const res = await app.request('/api/health')
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ ok: true, blobs: false })
+  })
 })

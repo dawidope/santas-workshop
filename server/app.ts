@@ -50,7 +50,12 @@ export function createApp(deps: AppDeps): Hono {
     return c.json({ error: 'not_found' }, 404)
   })
 
-  app.get('/api/health', async (c) => c.json({ ok: true, blobs: await deps.store.ping() }))
+  // Read-only: a health check never writes. A store that cannot be reached is reported, not thrown.
+  app.get('/api/health', async (c) => {
+    let blobs = false
+    try { blobs = await deps.store.ping() } catch { /* blobs: false */ }
+    return c.json({ ok: true, blobs })
+  })
 
   // Upgrades only for a live workshop. Misses count against the same per-IP budget as lookups,
   // so the socket route is no faster way to guess codes than GET /api/workshops/:code.
