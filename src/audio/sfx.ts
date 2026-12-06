@@ -18,6 +18,11 @@ export function setSoundSink(next: SoundSink): void {
   tell()
 }
 
+/** Where sounds go now. */
+export function soundSink(): SoundSink {
+  return sink
+}
+
 let ctx: AudioContext | null = null
 let unlocked = false
 /** The browser refused to make a context: no tap will help, so none is asked for. */

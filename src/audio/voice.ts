@@ -1,7 +1,8 @@
 /**
  * Spoken words, from the browser's own voices. Started by a tap, with one exception: the child's phone says that
- * a gift has arrived (a browser that wants a tap first simply stays silent). Never through the sound sink in
- * `sfx.ts` (a demo frame with the sound off still lets a child press Listen).
+ * a gift has arrived (a browser that wants a tap first simply stays silent; a demo frame whose sounds are off keeps
+ * it to itself, `speaksArrival`). Never through the sound sink in `sfx.ts` (a demo frame with the sound off still
+ * lets a child press Listen).
  * Nothing here touches `window` or `speechSynthesis` until a function is called.
  */
 

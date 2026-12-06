@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { isSoundId, playSound, setSoundSink } from './sfx.ts'
+import { isSoundId, playSound, setSoundSink, soundSink } from './sfx.ts'
 
 afterEach(() => {
   setSoundSink('local')
@@ -24,6 +24,14 @@ describe('sound sink', () => {
     vi.stubGlobal('window', { parent: { postMessage }, location: { origin: 'https://demo.test' } })
     playSound('bell')
     expect(postMessage).not.toHaveBeenCalled()
+  })
+
+  it('says where the sounds go now', () => {
+    expect(soundSink()).toBe('local')
+    setSoundSink('off')
+    expect(soundSink()).toBe('off')
+    setSoundSink('parent')
+    expect(soundSink()).toBe('parent')
   })
 
   it('posts nothing when the sink is off', () => {

@@ -8,15 +8,14 @@ import { SleighArt } from '../art/scene.tsx'
 import { Toy } from '../art/toys.tsx'
 import Button from '../components/Button.tsx'
 import { GiftDot } from '../components/GiftDot.tsx'
-import LetterTracker, { arrivalWords, letterStage, lettersOf } from '../components/LetterTracker.tsx'
+import LetterTracker, { arrivalWords, letterStage, lettersOf, speaksArrival } from '../components/LetterTracker.tsx'
 import ThanksPlate from '../components/ThanksPlate.tsx'
 import ToyTile from '../components/ToyTile.tsx'
 import { addWriter, giftWaiting, othersArrived, parseWriters } from '../components/trackerLetters.ts'
-import { playSound } from '../audio/sfx.ts'
+import { playSound, soundSink } from '../audio/sfx.ts'
 import { canSpeak, sayNow, speak, voiceLang } from '../audio/voice.ts'
 import { deviceStorage } from '../device.ts'
 import { useLang, useT, type Key } from '../i18n/index.tsx'
-import { personName } from '../i18n/personName.ts'
 import '../styles/letters.css'
 import { lateLetter, newLetter } from './lettersPost.ts'
 import { togglePick } from './toyPicks.ts'
@@ -81,7 +80,7 @@ function rememberWriter(deviceId: string, code: string, personId: string): strin
   return next
 }
 
-function LettersFor({ workshop, person, send, deviceId }: RoleScreenProps & { person: Person }) {
+function LettersFor({ workshop, person, send, deviceId, frame }: RoleScreenProps & { person: Person }) {
   const t = useT()
   const lang = useLang()
   const voice = voiceLang(lang)
@@ -150,8 +149,8 @@ function LettersFor({ workshop, person, send, deviceId }: RoleScreenProps & { pe
     lettersOf(workshop, p.id).filter((l) => letterStage(l, workshop) === 'arrived').map((l) => ({ id: l.id, person: p })))
   const landedKey = landedNow.map((a) => a.id).join(' ')
   const seenLanded = useRef<Set<string> | null>(null)
-  const announce = useRef({ landedNow, t, lang, workshop })
-  announce.current = { landedNow, t, lang, workshop }
+  const announce = useRef({ landedNow, t, lang, workshop, frame })
+  announce.current = { landedNow, t, lang, workshop, frame }
   useEffect(() => {
     const now = announce.current
     // What had already landed when this child sat down is not news.
@@ -162,8 +161,10 @@ function LettersFor({ workshop, person, send, deviceId }: RoleScreenProps & { pe
     if (fresh.length === 0) return
     setMode((m) => (m === 'write' ? 'track' : m))
     playSound('jingle')
+    // A demo frame whose sounds are off says nothing on its own either.
+    if (!speaksArrival(now.frame, soundSink())) return
     // One sleigh may bring gifts for two children of this phone: both names are said, in one go.
-    sayNow(fresh.map((p) => arrivalWords(now.t, personName(p, now.t), now.workshop)).map((s) => (/[.!?]$/.test(s) ? s : `${s}.`)).join(' '), now.lang)
+    sayNow(fresh.map((p) => arrivalWords(now.t, p, now.workshop)).map((s) => (/[.!?]$/.test(s) ? s : `${s}.`)).join(' '), now.lang)
   }, [landedKey])
 
   // The plate is open for one delivered letter; it closes by itself once Santa has it (or the letter is gone).

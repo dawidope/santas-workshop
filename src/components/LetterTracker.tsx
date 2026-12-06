@@ -5,9 +5,10 @@ import { Avatar } from '../art/avatars.tsx'
 import { INK } from '../art/defs.tsx'
 import { Icon, type IconName } from '../art/icons.tsx'
 import { Toy } from '../art/toys.tsx'
+import type { SoundSink } from '../audio/sfx.ts'
 import { canSpeak, sayNow } from '../audio/voice.ts'
 import { useLang, useT, type Key, type Vars } from '../i18n/index.tsx'
-import { personName } from '../i18n/personName.ts'
+import { isDemoYou, personName } from '../i18n/personName.ts'
 import Button from './Button.tsx'
 import { GiftDot } from './GiftDot.tsx'
 import { plateKey } from './thanksHint.ts'
@@ -59,14 +60,30 @@ function Gift() {
   )
 }
 
+type Who = { id: string; name: string }
+
+/** "{name}, your gift has arrived!". The demo's own player is spoken to: "Your gift has arrived!", never "You, …". */
+export function arrivedLine(t: (key: Key, vars?: Vars) => string, person: Who): string {
+  return isDemoYou(person) ? t('letters.arrivedYou') : t('letters.arrived', { name: personName(person, t) })
+}
+
 /**
  * What the phone says when a gift has arrived. With no Santa playing, the gift waits in the sleigh box, and that is
- * the one thing a child who cannot read has to hear. A demo has no box. With a Santa, he is on his way with it.
+ * the one thing a child who cannot read has to hear. A demo has no box (and only a demo has its own player). With a
+ * Santa, he is on his way with it.
  */
-export function arrivalWords(t: (key: Key, vars?: Vars) => string, name: string, w: Workshop): string {
-  const first = t('letters.arrived', { name })
+export function arrivalWords(t: (key: Key, vars?: Vars) => string, person: Who, w: Workshop): string {
+  const first = arrivedLine(t, person)
   if (santaOnline(w)) return `${first} ${t('letters.bringing')}`
-  return w.demo ? first : t('santa.arrived', { name })
+  return w.demo || isDemoYou(person) ? first : t('santa.arrived', { name: personName(person, t) })
+}
+
+/**
+ * Whether the phone says on its own that a gift has arrived. Not in a demo frame whose sounds are off: it follows
+ * the sound sink there, as its jingle does. "Listen" still speaks, since a tap asks for it.
+ */
+export function speaksArrival(frame: boolean, sink: SoundSink): boolean {
+  return !(frame && sink === 'off')
 }
 
 const santaOnline = (w: Workshop) => w.devices.some((d) => d.online && d.role === 'santa')
@@ -97,7 +114,7 @@ export default function LetterTracker({ workshop, person, send, onThank, others 
   const lang = useLang()
   const letters = trackerLetters(workshop, person.id, TRACKER_MAX)
   const santaHere = santaOnline(workshop)
-  const said = arrivalWords(t, personName(person, t), workshop)
+  const said = arrivalWords(t, person, workshop)
   const arriveText = santaHere ? t('letters.bringing') : said
   // "Thank Santa" comes up where "Got it!" was: the second half of a double tap must not open the plate.
   const gotAt = useRef(-Infinity)
@@ -112,15 +129,14 @@ export default function LetterTracker({ workshop, person, send, onThank, others 
   return (
     <ul className="sw-track">
       {others.map((p) => {
-        const name = personName(p, t)
         return (
           <li key={p.id} className="sw-letter sw-callback">
             <div className="arrive" role="status">
               <span className="who"><Avatar id={p.avatar} size={72} /><GiftDot size={34} /></span>
-              <p>{t('letters.arrived', { name })}</p>
+              <p>{arrivedLine(t, p)}</p>
               <div className="acts">
                 <Button ink="white" className="onnavy" onClick={() => send({ type: 'selectPerson', personId: p.id })}>{t('letters.thatsMe')}</Button>
-                <Speaker words={arrivalWords(t, name, workshop)} lang={lang} label={t('letters.hear')} />
+                <Speaker words={arrivalWords(t, p, workshop)} lang={lang} label={t('letters.hear')} />
               </div>
             </div>
           </li>

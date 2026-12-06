@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { base, kidLetter } from '../../shared/testkit.ts'
 import type { Letter, LetterStatus, Workshop } from '../../shared/types.ts'
-import { deliveries, deliveryList } from './santaList.ts'
+import { t, type Key, type Vars } from '../i18n/t.ts'
+import { deliverLine, deliveries, deliveryList } from './santaList.ts'
 
 function familyLetter(w: Workshop, status: LetterStatus, overrides: Partial<Letter> = {}): Workshop {
   w.seq += 1
@@ -40,5 +41,25 @@ describe('deliveryList', () => {
     familyLetter(w, 'in_sleigh') // L5
     w.flight = { round: 3, startsAt: 0, endsAt: 5000, stops: ['home'] }
     expect(ids(deliveryList(w))).toEqual(['L2'])
+  })
+})
+
+describe('deliverLine', () => {
+  const en = (key: Key, vars?: Vars) => t('en', key, vars)
+  const pl = (key: Key, vars?: Vars) => t('pl', key, vars)
+
+  it('names the person the gift is for', () => {
+    const w = familyLetter(base(), 'flown', { round: 1 })
+    expect(deliverLine(w.letters[0], w, en)).toBe('Deliver to Ania')
+    expect(deliverLine(w.letters[0], w, pl)).toBe('Doręcz prezent: Ania')
+  })
+
+  it('speaks to the demo player: their own gift, never "Deliver to You"', () => {
+    const w = base()
+    w.demo = true
+    w.people.push({ id: 'p_demoyou', name: 'You', avatar: 'penguin' })
+    familyLetter(w, 'flown', { round: 1, from: { kind: 'person', personId: 'p_demoyou' } })
+    expect(deliverLine(w.letters[0], w, en)).toBe('Deliver your own gift!')
+    expect(deliverLine(w.letters[0], w, pl)).toBe('Doręcz swój prezent!')
   })
 })

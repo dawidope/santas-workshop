@@ -78,6 +78,7 @@ const words: Record<Key, string> & Forms = {
   'letters.status.here': 'Twój prezent już jest!',
   'letters.status.thanked': 'Mikołaj dziękuje!',
   'letters.arrived': '{name}, Twój prezent już jest!',
+  'letters.arrivedYou': 'Twój prezent już jest!',
   'letters.thatsMe': 'To ja!',
   'letters.giftWaiting': 'Prezent czeka',
   // thank-you plate
@@ -220,6 +221,7 @@ const words: Record<Key, string> & Forms = {
   'pilot.youFly': 'Polecisz saniami!',
   // santa
   'santa.deliver': 'Doręcz prezent: {name}',
+  'santa.deliverYou': 'Doręcz swój prezent!',
   'santa.arrived': '{name}, Twój prezent już jest! Znajdź go w skrzyni sań',
   'santa.gotIt': 'Mam!',
   'santa.delivered': 'Doręczone',

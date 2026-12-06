@@ -19,7 +19,7 @@ import { personName } from '../i18n/personName.ts'
 import '../styles/santa.css'
 import { useLocalFlight, watchedRound } from '../useLocalFlight.ts'
 import { usePending } from './pending.ts'
-import { deliveries, deliveryList, family } from './santaList.ts'
+import { deliverLine, deliveries, deliveryList, family } from './santaList.ts'
 import type { RoleScreenProps } from './types.ts'
 
 export { deliveries }
@@ -44,7 +44,7 @@ function Delivery({ letter, workshop, send }: { letter: Letter; workshop: Worksh
       {done && <i className="sw-stampdot green"><Icon name="check" size={22} /></i>}
       {to.kind === 'person' && to.avatar && <span className="av"><Avatar id={to.avatar} size={64} /></span>}
       <div className="who">
-        <h2>{t('santa.deliver', { name: to.name })}</h2>
+        <h2>{deliverLine(letter, workshop, t)}</h2>
         <p><Icon name="box" size={22} />{n === 1 ? t('santa.toysOne') : t('santa.toys', { n })}</p>
       </div>
       <Button

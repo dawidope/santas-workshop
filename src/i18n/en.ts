@@ -65,6 +65,8 @@ export const en = {
   'letters.status.here': 'Your gift is here!',
   'letters.status.thanked': 'Santa says thank you!',
   'letters.arrived': '{name}, your gift has arrived!',
+  // The demo's own player is spoken to: never "You, your gift has arrived!".
+  'letters.arrivedYou': 'Your gift has arrived!',
   'letters.thatsMe': "That's me!",
   'letters.giftWaiting': 'A gift is waiting',
   // thank-you plate
@@ -187,6 +189,7 @@ export const en = {
   'pilot.youFly': 'You will fly the sleigh!',
   // santa
   'santa.deliver': 'Deliver to {name}',
+  'santa.deliverYou': 'Deliver your own gift!',
   'santa.arrived': '{name}, your gift has arrived! Find it in the sleigh box',
   'santa.gotIt': 'Got it!',
   'santa.delivered': 'Delivered',
