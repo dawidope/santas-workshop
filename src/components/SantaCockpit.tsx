@@ -19,9 +19,9 @@ import Button from './Button.tsx'
 import './cockpit.css'
 import FlightOverlay from './FlightOverlay.tsx'
 import { flightKey } from './flightMoment.ts'
-import { POLE, spotOf, type Spot } from './flightPath.ts'
+import { spotOf, type Spot } from './flightPath.ts'
 import {
-  clampPan, distance, dropReady, edgeArrow, endHold, idleCue, mapPoint, moveHold, panStep, pressHold, retakeStart, showTarget, steerToSend,
+  clampPan, distance, dropReady, edgeArrow, endHold, idleCue, lastMoveAt, mapPoint, moveHold, panStep, pressHold, restSpot, showTarget, steerToSend,
   type Hold, type PilotLevel, type Sent,
 } from './pilotTarget.ts'
 import { takeoverLeg } from './santaView.ts'
@@ -51,6 +51,14 @@ let autoLeg: { round: number; startsAt: number; reached: number } | null = null
 /** Called with every state by the screens that can get the reins back. */
 export function noteAutoFlight(flight: Flight | null): void {
   if (flight && flightMode(flight) === 'auto' && flight.reached !== undefined) autoLeg = { round: flight.round, startsAt: flight.startsAt, reached: flight.reached }
+}
+
+/**
+ * The stops behind the sleigh when the autopilot took `flight` over from Santa, as this page saw it (`noteAutoFlight`):
+ * the automatic flight with the same round and start. Null when this page did not see one.
+ */
+export function notedTakeover(flight: Flight): number | null {
+  return autoLeg && autoLeg.round === flight.round && autoLeg.startsAt === flight.startsAt ? autoLeg.reached : null
 }
 
 const prefers = (query: string) => typeof matchMedia === 'function' && matchMedia(query).matches
@@ -184,15 +192,14 @@ function Cockpit({ flight, workshop, send, steer, serverNow, level }: Omit<Props
 
   const root = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
-  // Where the sleigh starts, in map units. The reins just taken back: where the automatic flight had it, so nothing
-  // jumps. A phone that comes back in the middle of the flight: the last stop. Otherwise the pole.
+  // Where the sleigh starts, in map units (`restSpot`). A phone that comes back in the middle of the flight: the last
+  // steer since the last move, else the stop last dropped on. The reins just taken back: where the automatic flight
+  // had it, so nothing jumps. Otherwise the pole.
   const [start] = useState(() => {
     const spots = targets.map((s) => s.spot)
-    const leg = autoLeg && autoLeg.round === flight.round && autoLeg.startsAt === flight.startsAt
-      ? takeoverLeg({ ...flight, mode: 'auto', reached: autoLeg.reached }, getLastSteer(), spots)
-      : null
-    const from = retakeStart(flight, spots, prefers('(prefers-reduced-motion: reduce)'), leg)
-    return from ?? { ...(reached > 0 ? targets[reached - 1].spot : POLE), face: 1 }
+    const seen = notedTakeover(flight)
+    const leg = seen === null ? null : takeoverLeg({ ...flight, mode: 'auto', reached: seen }, getLastSteer(), spots)
+    return restSpot(flight, spots, getLastSteer(), prefers('(prefers-reduced-motion: reduce)'), leg)
   })
   const pos = useRef<Spot>({ x: start.x, y: start.y })
   /** The finger that holds the sleigh. */
@@ -218,8 +225,8 @@ function Cockpit({ flight, workshop, send, steer, serverNow, level }: Omit<Props
   /** A mouse aims and clicks; it is told so. */
   const fine = useMemo(() => prefers('(pointer: fine)'), [])
 
-  const live = useRef({ flight, target, reached, level, steer, serverNow, view, face })
-  live.current = { flight, target, reached, level, steer, serverNow, view, face }
+  const live = useRef({ flight, target, reached, level, steer, serverNow, view, face, getLastSteer })
+  live.current = { flight, target, reached, level, steer, serverNow, view, face, getLastSteer }
 
   /** Tells the server where the sleigh is, if it is time to: `lift` is the finger leaving the map. Reads only refs. */
   const sendSteer = (lift: boolean) => {
@@ -318,9 +325,10 @@ function Cockpit({ flight, workshop, send, steer, serverNow, level }: Omit<Props
           write('--aa', `${Math.round(a.angle)}deg`)
         }
       }
-      // A child who is not steering is shown how, and told before the reindeer take the flight.
+      // A child who is not steering is shown how, and told before the reindeer take the flight. The server counts
+      // from the last steer it had, also one this page sent before a reload.
       if (d) touchAt.current = now
-      const cue = idleCue({ now, lastTouchAt: touchAt.current, flightHandoverAt: handoverAt(c.flight, steerAt.current) })
+      const cue = idleCue({ now, lastTouchAt: touchAt.current, flightHandoverAt: handoverAt(c.flight, lastMoveAt(steerAt.current, c.getLastSteer())) })
       const flying = started && c.target !== null
       const hand = flying && !holding && !ready && cue.hand
       const warn = flying ? cue.warnIn : null

@@ -17,6 +17,7 @@ import { SteerContext } from '../net/steerContext.ts'
 import '../styles/flight.css'
 import { flightKey, flightMoment, flightPose, flightRuns, giftsDropped, type FlightMoment, type FlightPose } from './flightMoment.ts'
 import { flightSpot, legPath, POLE, spotOf, type Spot } from './flightPath.ts'
+import { justRetaken, restSpot } from './pilotTarget.ts'
 import { cruisePose, firstLegFrom, holdLastMark, landingSpot, longestWord, pilotBlockTop, pilotStrip, santaFlightPose, santaMoment, santaPose, takeoverLeg, tvSteerHint, type SantaMoment } from './santaView.ts'
 import { varWriter } from './styleVars.ts'
 import { countryInSentence } from './worldLines.ts'
@@ -326,6 +327,16 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
       const now = c.serverNow()
       const st = sleigh.current
       const steered = flightMode(c.flight) === 'santa'
+      if (steered && st.mode === null) {
+        // Opened on a flight Santa steers (a TV that joins, a screen that mounts it after the reins came back): the
+        // sleigh rests where `restSpot` says until his next steer, not at the pole, and a held steer from before the
+        // last move is not where his finger is.
+        const rest = restSpot(c.flight, c.spots, c.getLastSteer(), c.still)
+        st.rest = { x: rest.x, y: rest.y }
+        st.since = c.flight.movedAt ?? c.flight.startsAt
+        st.face = st.faceTo = rest.face
+        if (justRetaken(c.flight)) rested = { round: c.flight.round, movedAt: c.flight.movedAt, spot: st.rest }
+      }
       if (steered && st.mode === 'auto') {
         // Santa has the reins back: the sleigh waits where the clock had it, rocking on as it did, for his first steer.
         st.rest = st.pos

@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { DROP_COOLDOWN_MS, DROP_RADIUS, HARD_HINT_AFTER_MS, HINT_RADIUS } from '../../shared/rules.ts'
+import { handoverAt } from '../../shared/pilot.ts'
+import { applyCommand } from '../../shared/reducer.ts'
+import { DROP_COOLDOWN_MS, DROP_RADIUS, FLIGHT_TAIL_MS, HARD_HINT_AFTER_MS, HINT_RADIUS, PILOT_IDLE_MS, PILOT_START_IDLE_MS, SANTA_LEG_MAX_MS, SANTA_TAIL_MS } from '../../shared/rules.ts'
+import { base, kidLetter, ok } from '../../shared/testkit.ts'
 import type { Flight } from '../../shared/types.ts'
+import { POLE } from './flightPath.ts'
 import {
-  clampPan, distance, dropReady, edgeArrow, endHold, HAND_AGAIN_MS, idleCue, inDropRange, LEVEL_KEY, mapPoint, moveHold, PAN_CALM, panStep, pilotedRound, pressHold, readLevel,
-  retakeStart, showTarget, STEER_EVERY_MS, steerToSend, TAKEOVER_WARN_MS, writeLevel, type Hold, type Sent,
+  clampPan, distance, dropReady, edgeArrow, endHold, HAND_AGAIN_MS, idleCue, inDropRange, justRetaken, lastMoveAt, LEVEL_KEY, mapPoint, moveHold, PAN_CALM, panStep, pilotedRound, pressHold, readLevel,
+  restSpot, retakeStart, showTarget, STEER_EVERY_MS, steerToSend, TAKEOVER_WARN_MS, writeLevel, type Hold, type Sent,
 } from './pilotTarget.ts'
 
 function memoryStorage(): Storage {
@@ -294,8 +298,10 @@ describe('retakeStart', () => {
   const S = 3000 // FLIGHT_STOP_MS
   const spots = [{ x: 300, y: 200 }, { x: 900, y: 300 }, { x: 620, y: 150 }]
   const stops = ['BR', 'JP', 'home']
-  // The reins taken back at `at` from an auto flight that started at 100_000.
-  const retaken = (at: number, reached: number): Flight => ({ round: 2, startsAt: 100_000, endsAt: at + 500_000, stops, mode: 'santa', pilot: 'me', reached, movedAt: at })
+  // The reins taken back at `at` from an auto flight that started at 100_000, with the fuse `takeControl` gives.
+  const retaken = (at: number, reached: number): Flight => ({
+    round: 2, startsAt: 100_000, endsAt: at + (3 - reached) * SANTA_LEG_MAX_MS + FLIGHT_TAIL_MS, stops, mode: 'santa', pilot: 'me', reached, movedAt: at,
+  })
 
   it('is null for a flight Santa has steered from the start, and after a drop', () => {
     expect(retakeStart({ round: 2, startsAt: 100_000, endsAt: 900_000, stops, mode: 'santa', pilot: 'me', reached: 0, movedAt: 100_000 }, spots, false, null)).toBeNull()
@@ -329,5 +335,123 @@ describe('retakeStart', () => {
   })
   it('with reduced motion is simply the current stop', () => {
     expect(retakeStart(retaken(100_000 + S + 450, 1), spots, true, null)).toMatchObject({ x: 900, y: 300 })
+  })
+  it('is null after a quick drop whose time the auto arithmetic would also count as `reached` (M-2)', () => {
+    // Santa steered from the start (the fuse of the takeoff) and dropped stop 0 at 3.5 s: half a stop past it.
+    const quick: Flight = { round: 2, startsAt: 100_000, endsAt: 100_000 + 3 * SANTA_LEG_MAX_MS + FLIGHT_TAIL_MS, stops, mode: 'santa', pilot: 'me', reached: 1, movedAt: 100_000 + S + 500 }
+    expect(retakeStart(quick, spots, false, null)).toBeNull()
+  })
+})
+
+describe('justRetaken', () => {
+  // No santa online: the elf d1 takes off at 5000 and the sleigh flies on its own from 8000, to MX and JP; then a santa comes.
+  function auto() {
+    const w = base()
+    for (const kid of ['mateo', 'yuki']) kidLetter(w, kid, 'in_sleigh')
+    const flown = ok(applyCommand(w, 'd1', { type: 'takeOff' }, 5000)).workshop
+    flown.devices.push({ id: 'd3', role: 'santa', personId: null, online: true, lastSeen: 0 })
+    return flown
+  }
+
+  it("is what takeControl leaves: the reins back, nothing moved since", () => {
+    const back = ok(applyCommand(auto(), 'd3', { type: 'takeControl' }, 8000 + 1200)).workshop
+    expect(back.flight).toMatchObject({ mode: 'santa', reached: 0, movedAt: 9200 })
+    expect(justRetaken(back.flight!)).toBe(true)
+    const later = ok(applyCommand(auto(), 'd3', { type: 'takeControl' }, 8000 + 4000)).workshop
+    expect(later.flight).toMatchObject({ reached: 1, movedAt: 12_000 })
+    expect(justRetaken(later.flight!)).toBe(true)
+  })
+
+  it('is false after a drop, however quick, and for a flight Santa took off himself', () => {
+    const back = ok(applyCommand(auto(), 'd3', { type: 'takeControl' }, 8000 + 400)).workshop
+    // Dropped 1.5 s later, at 1.9 s: the auto arithmetic would have passed stop 0 too.
+    const dropped = ok(applyCommand(back, 'd3', { type: 'dropGift', index: 0 }, 8000 + 1900)).workshop
+    expect(dropped.flight).toMatchObject({ reached: 1, movedAt: 9900 })
+    expect(justRetaken(dropped.flight!)).toBe(false)
+    const own = base()
+    own.devices.push({ id: 'd3', role: 'santa', personId: null, online: true, lastSeen: 0 })
+    kidLetter(own, 'mateo', 'in_sleigh')
+    const flying = ok(applyCommand(own, 'd3', { type: 'takeOff' }, 5000)).workshop
+    expect(justRetaken(flying.flight!)).toBe(false)
+    const quick = ok(applyCommand(flying, 'd3', { type: 'dropGift', index: 0 }, 8000 + 3500)).workshop
+    expect(quick.flight!.endsAt).toBe(8000 + 3500 + SANTA_TAIL_MS)
+    expect(justRetaken(quick.flight!)).toBe(false)
+  })
+
+  it('is false for a flight the clock flies', () => {
+    expect(justRetaken(auto().flight!)).toBe(false)
+  })
+})
+
+describe('restSpot', () => {
+  const S = 3000 // FLIGHT_STOP_MS
+  const spots = [{ x: 300, y: 200 }, { x: 900, y: 300 }, { x: 620, y: 150 }]
+  const stops = ['BR', 'JP', 'home']
+  const T = 100_000
+  // Santa steers from the takeoff on; `reached` stops dropped, the last at `movedAt`.
+  const steered = (reached: number, movedAt: number): Flight => ({
+    round: 2, startsAt: T, endsAt: T + 3 * SANTA_LEG_MAX_MS + FLIGHT_TAIL_MS, stops, mode: 'santa', pilot: 'me', reached, movedAt,
+  })
+  // The reins taken back at `at` from the auto flight that started at T.
+  const retaken = (at: number, reached: number): Flight => ({
+    round: 2, startsAt: T, endsAt: at + (3 - reached) * SANTA_LEG_MAX_MS + FLIGHT_TAIL_MS, stops, mode: 'santa', pilot: 'me', reached, movedAt: at,
+  })
+  const xy = (p: { x: number; y: number }) => ({ x: p.x, y: p.y })
+
+  it('is the last steer when it came at or after the last move', () => {
+    expect(xy(restSpot(steered(1, T + 6000), spots, { x: 410, y: 250, at: T + 6000 }, false))).toEqual({ x: 410, y: 250 })
+    expect(xy(restSpot(retaken(T + S + 1200, 1), spots, { x: 950, y: 320, at: T + S + 1900 }, false))).toEqual({ x: 950, y: 320 })
+    expect(xy(restSpot(steered(0, T), spots, { x: 120, y: 90, at: T + 800 }, false))).toEqual({ x: 120, y: 90 })
+  })
+
+  it('after a retake with no steer since, is where the auto flight had the sleigh, not an older steer and not the pole', () => {
+    const f = retaken(T + S + 1200, 1)
+    expect(restSpot(f, spots, null, false)).toEqual(retakeStart(f, spots, false, null))
+    expect(xy(restSpot(f, spots, null, false))).toEqual({ x: 900, y: 300 })
+    // A steer from before the autopilot took over is long out of date.
+    expect(xy(restSpot(f, spots, { x: 10, y: 10, at: T + S + 1199 }, false))).toEqual({ x: 900, y: 300 })
+    // Taken back on the first leg: on the way from the pole, not at it.
+    const early = restSpot(retaken(T + 400, 0), spots, null, false)
+    expect(xy(early)).not.toEqual(xy(POLE))
+    expect(early).toEqual(retakeStart(retaken(T + 400, 0), spots, false, null))
+    // On the leg the autopilot started from where Santa had left the sleigh.
+    const from = { x: 500, y: 500 }
+    expect(restSpot(retaken(T + S + 300, 1), spots, null, false, { index: 1, from })).toEqual(retakeStart(retaken(T + S + 300, 1), spots, false, { index: 1, from }))
+  })
+
+  it('after an ordinary drop with no steer since, is the stop just dropped on, even when the drop was quick (M-2)', () => {
+    // Stop 0 dropped 3.5 s in: the auto arithmetic is half a stop past it, on the way to JP.
+    expect(xy(restSpot(steered(1, T + S + 500), spots, null, false))).toEqual(spots[0])
+    expect(xy(restSpot(steered(1, T + S + 500), spots, { x: 290, y: 230, at: T + S + 100 }, false))).toEqual(spots[0])
+    // At 4.2 s it would be over JP, the next stop to find.
+    expect(xy(restSpot(steered(1, T + S + 1200), spots, null, false))).toEqual(spots[0])
+    // A quick drop right after a retake is a drop too.
+    const back = retaken(T + 400, 0)
+    const dropped: Flight = { ...back, reached: 1, movedAt: T + 1900 }
+    expect(xy(restSpot(dropped, spots, null, false))).toEqual(spots[0])
+    // The last drop: over home, where the landing starts.
+    expect(xy(restSpot({ ...steered(3, T + 20_000), endsAt: T + 20_000 + SANTA_TAIL_MS }, spots, null, false))).toEqual(spots[2])
+  })
+
+  it('before the first drop and with no steer, is the pole', () => {
+    expect(restSpot(steered(0, T), spots, null, false)).toEqual({ x: POLE.x, y: POLE.y, face: 1 })
+    // A steer of an earlier flight's round is never handed in, but one older than the start counts for nothing.
+    expect(xy(restSpot(steered(0, T), spots, { x: 5, y: 5, at: T - 1 }, false))).toEqual(xy(POLE))
+  })
+})
+
+describe('lastMoveAt', () => {
+  it('is the later of this phone\'s own last steer and the last steer the screen holds', () => {
+    expect(lastMoveAt(null, null)).toBeNull()
+    expect(lastMoveAt(null, { at: 5000 })).toBe(5000)
+    expect(lastMoveAt(7000, { at: 5000 })).toBe(7000)
+    expect(lastMoveAt(3000, { at: 5000 })).toBe(5000)
+    expect(lastMoveAt(3000, null)).toBe(3000)
+  })
+  it('after a reload the countdown to the reindeer counts from the held steer, not from the start (T3 minor)', () => {
+    const f: Flight = { round: 1, startsAt: 8000, endsAt: 8000 + SANTA_LEG_MAX_MS + FLIGHT_TAIL_MS, stops: ['MX'], mode: 'santa', pilot: 'me', reached: 0, movedAt: 8000 }
+    // Steered 15 s in, then the page reloaded: this phone has sent nothing yet, the server handed back that steer.
+    expect(handoverAt(f, lastMoveAt(null, { at: 8000 + 15_000 }))).toBe(8000 + 15_000 + PILOT_IDLE_MS)
+    expect(handoverAt(f, null)).toBe(8000 + PILOT_START_IDLE_MS)
   })
 })

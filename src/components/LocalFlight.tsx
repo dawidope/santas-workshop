@@ -9,7 +9,7 @@ import Button from './Button.tsx'
 import FlightOverlay from './FlightOverlay.tsx'
 import { flightKey } from './flightMoment.ts'
 import { readLevel } from './pilotTarget.ts'
-import SantaCockpit from './SantaCockpit.tsx'
+import SantaCockpit, { noteAutoFlight } from './SantaCockpit.tsx'
 
 type Props = Pick<RoleScreenProps, 'workshop' | 'deviceId' | 'serverNow'> & Partial<Pick<RoleScreenProps, 'send' | 'steer'>> & {
   /** Show the flight in the air whoever started it: a santa phone watching another santa steer (`watchedRound`). */
@@ -33,6 +33,8 @@ const ASK_AGAIN_MS = 2000
 export default function LocalFlight({ workshop, deviceId, serverNow, send, steer, watch = false }: Props) {
   const t = useT()
   const local = useLocalFlight(workshop, deviceId, serverNow)
+  // A lone elf may take the reins back a moment after the autopilot took them: its cockpit starts on the leg seen here.
+  noteAutoFlight(workshop.flight)
   // The flight that has landed here, by its key: rounds start over at "New game".
   const [landed, setLanded] = useState<string | null>(null)
   // The round whose flight is folded away. A takeover rewrites the flight's key, not its round.

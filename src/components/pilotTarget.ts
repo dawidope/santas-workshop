@@ -1,9 +1,9 @@
 import { flightMode, stopsPassed } from '../../shared/pilot.ts'
-import { DROP_COOLDOWN_MS, DROP_RADIUS, HARD_HINT_AFTER_MS, HINT_RADIUS } from '../../shared/rules.ts'
+import { DROP_COOLDOWN_MS, DROP_RADIUS, FLIGHT_TAIL_MS, HARD_HINT_AFTER_MS, HINT_RADIUS, SANTA_LEG_MAX_MS } from '../../shared/rules.ts'
 import type { Flight } from '../../shared/types.ts'
 import { MAP_H, MAP_W } from '../art/project.ts'
 import { flightMoment } from './flightMoment.ts'
-import { flightSpot, type Spot } from './flightPath.ts'
+import { flightSpot, POLE, type Spot } from './flightPath.ts'
 
 /** How much help the child steering the sleigh gets: on `easy` the stop glows from the start, on `hard` it has to be found. */
 export type PilotLevel = 'easy' | 'hard'
@@ -164,6 +164,16 @@ export const HAND_AGAIN_MS = 5000
 export const TAKEOVER_WARN_MS = 5000
 
 /**
+ * When the sleigh last moved by a finger, for the countdown to the reindeer (`handoverAt`): the later of this phone's
+ * own last steer (`sentAt`) and the last one the screen holds (`held`). A page reloaded mid-flight has sent nothing
+ * yet, but the server hands it the last steer: without it the phone would count 20 s from the start.
+ */
+export function lastMoveAt(sentAt: number | null, held: { at: number } | null): number | null {
+  if (sentAt === null) return held?.at ?? null
+  return held === null ? sentAt : Math.max(sentAt, held.at)
+}
+
+/**
  * What the cockpit shows a child who is not steering. `hand`: the hand that drags the sleigh, before the first
  * touch and again after `HAND_AGAIN_MS` without one. `warnIn`: the whole seconds left before the reindeer fly on
  * their own (`flightHandoverAt`, from `handoverAt`), in the last `TAKEOVER_WARN_MS`; never less than 1, since the
@@ -176,16 +186,44 @@ export function idleCue(o: { now: number; lastTouchAt: number | null; flightHand
 }
 
 /**
- * Where the cockpit puts the sleigh when the reins have just come back (`takeControl`): where the automatic flight
- * had it at that moment, so nothing jumps. `takeControl` keeps the auto flight's start, counts the stops it had
- * passed into `reached` and sets `movedAt` to its own time; a flight that says exactly that was retaken and has
- * had no drop since. Null for any other flight. `first` is the leg the autopilot started with when it took the
- * flight over from Santa (`takeoverLeg`), `still` the reduced-motion picture.
+ * Whether the reins of `flight` were taken back (`takeControl`) and nothing has moved since. `takeControl` keeps the
+ * auto flight's start, counts the stops it had passed into `reached`, sets `movedAt` to its own time and gives the
+ * flight a new safety fuse from that moment. A drop also sets `movedAt` and may well fall where the auto arithmetic
+ * would count the same `reached` (a quick child), so the stops alone cannot tell the two apart; the fuse can: a drop
+ * leaves it alone, or (the last drop) sets the shorter tail.
+ */
+export function justRetaken(flight: Flight): boolean {
+  const at = flight.movedAt
+  if (flightMode(flight) !== 'santa' || at === undefined || at <= flight.startsAt) return false
+  const reached = flight.reached ?? 0
+  return stopsPassed(flight, at) === reached && flight.endsAt === at + (flight.stops.length - reached) * SANTA_LEG_MAX_MS + FLIGHT_TAIL_MS
+}
+
+/**
+ * Where the cockpit puts the sleigh when the reins have just come back (`justRetaken`): where the automatic flight
+ * had it at that moment, so nothing jumps. Null for any other flight. `first` is the leg the autopilot started with
+ * when it took the flight over from Santa (`takeoverLeg`), `still` the reduced-motion picture.
  */
 export function retakeStart(flight: Flight, spots: Spot[], still: boolean, first: { index: number; from: Spot; face?: number } | null): { x: number; y: number; face: number } | null {
-  const at = flight.movedAt
-  if (flightMode(flight) !== 'santa' || at === undefined || at <= flight.startsAt) return null
-  if (stopsPassed(flight, at) !== (flight.reached ?? 0)) return null
-  const spot = flightSpot(flightMoment({ ...flight, endsAt: Infinity }, at), spots, still, first)
+  if (!justRetaken(flight)) return null
+  const spot = flightSpot(flightMoment({ ...flight, endsAt: Infinity }, flight.movedAt!), spots, still, first)
   return { x: spot.x, y: spot.y, face: spot.face >= 0 ? 1 : -1 }
+}
+
+/**
+ * Where the sleigh of a flight Santa steers rests, for a screen that starts drawing it now: a cockpit that mounts, an
+ * overlay that mounts on a steered flight. In this order:
+ * - the last steer, when it came at or after the last move (`movedAt`): `lastSteer.at` is on the server's clock;
+ * - the reins just taken back with no steer since: where the automatic flight had the sleigh then (`retakeStart`,
+ *   on the leg `first` when the autopilot had taken the flight over from Santa);
+ * - otherwise over the stop last dropped on, or at the pole before the first drop. An older steer is not trusted:
+ *   it may be from before the autopilot took the flight over.
+ */
+export function restSpot(flight: Flight, spots: Spot[], lastSteer: { x: number; y: number; at: number } | null, still: boolean, first: { index: number; from: Spot; face?: number } | null = null): { x: number; y: number; face: number } {
+  if (lastSteer && lastSteer.at >= (flight.movedAt ?? flight.startsAt)) return { x: lastSteer.x, y: lastSteer.y, face: 1 }
+  const back = retakeStart(flight, spots, still, first)
+  if (back) return back
+  const reached = Math.min(Math.max(0, flight.reached ?? 0), spots.length)
+  const at = reached > 0 ? spots[reached - 1] : POLE
+  return { x: at.x, y: at.y, face: 1 }
 }
