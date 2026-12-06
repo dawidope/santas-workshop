@@ -1,7 +1,18 @@
 /* ---------- Elf (tablet): the packing bench above, the sleigh below ---------- */
 .sw-elf { position: relative; flex: 1; display: flex; flex-direction: column; gap: 16px; min-height: 0; padding: 2px var(--pad) 18px; width: 100%; max-width: 1180px; margin: 0 auto; }
-/* The sleigh and "Take off!" stay in view on short tablets while the bench scrolls behind them. */
-.sw-elf > .sw-sleigh { margin-top: auto; position: sticky; bottom: 18px; z-index: 5; box-shadow: 0 18px 0 var(--paper), 0 0 0 8px var(--paper); }
+/* The elf's screen is exactly one viewport tall. The bench (or the desk) scrolls inside its own box when it has to,
+   so the page never grows a scrollbar and the sleigh with "Take off!" stays where it is, whatever happens above.
+   The box reaches the screen's edges, so stamps, tilts and second plates are not cut. */
+.sw-shell:has(> .sw-stage > .sw-elf) { height: 100vh; height: 100dvh; }
+.sw-elf > .sw-bench, .sw-elf > .sw-desk2 { margin: -8px calc(-1 * var(--pad)); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+.sw-elf > .sw-bench::-webkit-scrollbar, .sw-elf > .sw-desk2::-webkit-scrollbar { display: none; }
+.sw-elf > .sw-bench { padding: 8px var(--pad); }
+.sw-elf > .sw-desk2 { padding: 12px var(--pad) 16px; justify-content: safe center; }
+.sw-elf > .sw-sleigh { margin-top: auto; z-index: 5; }
+/* A browser without :has() keeps the old page scroll with the sleigh stuck to the bottom. */
+@supports not selector(:has(*)) {
+  .sw-elf > .sw-sleigh { position: sticky; bottom: 18px; box-shadow: 0 18px 0 var(--paper), 0 0 0 8px var(--paper); }
+}
 
 /* The letter on the left, the toys to find on the right, as in the picture book. */
 .sw-bench { flex: 1; display: grid; grid-template-columns: clamp(232px, 28.5%, 310px) minmax(0, 1fr); gap: clamp(18px, 3vw, 34px); min-height: 0; }
@@ -25,6 +36,7 @@
 /* No such toy at home? Swap it for a surprise instead of a sad "missing". */
 .sw-swap { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--tap); padding: 4px 8px 6px; border-radius: 18px; border: 3px dashed var(--blue); text-align: left; transition: background-color .1s, transform .09s ease-out; }
 .sw-swap:active { background: var(--tint); transform: translate(1px, 2px); }
+.sw-swap.off { visibility: hidden; }
 .sw-swap span { font: 500 clamp(13px, 1.5vw, 15px)/1.15 var(--text); min-width: 0; }
 .sw-swap b { display: block; font: 400 clamp(17px, 2vw, 21px)/1.05 var(--disp); color: var(--blue); }
 /* "Niespodzianka!" is half again as long as "Surprise!": a size that still fits beside the gift. */
@@ -37,11 +49,12 @@
 /* Not yet: the plate is there, printed pale, so the child sees where the gift will go. */
 .sw-bench .go:disabled { background: color-mix(in srgb, var(--pink) 34%, var(--white)); color: var(--navy); opacity: 1; }
 .sw-bench .go.armed { animation: sw-armed .42s cubic-bezier(.3, 1.5, .6, 1); }
-@keyframes sw-armed { from { transform: scale(.94); } 55% { transform: scale(1.03) rotate(-.6deg); } }
+@keyframes sw-armed { from { transform: scale(.96); } 55% { transform: scale(1.02); } }
 
 /* More letters waiting: a little pile of envelopes and a number. */
 .sw-stack { display: flex; align-items: center; gap: 14px; margin: 0; font: 600 18px/1.15 var(--text); }
 .sw-stack .pile { position: relative; flex: none; width: 58px; height: 42px; margin: 4px 6px 4px 2px; border-radius: 10px; display: grid; place-items: center; background: var(--yel); color: var(--navy); transform: rotate(-4deg); box-shadow: 4px 4px 0 var(--pink); }
+.sw-stack.off { visibility: hidden; }
 .sw-stack .pile.many { box-shadow: 4px 4px 0 var(--pink), 8px 8px 0 var(--blue); }
 
 /* ---------- The desk before a letter is open ---------- */
@@ -126,6 +139,12 @@
 /* A short tablet in landscape (about 690 px): everything tightens so the bench fits above the sleigh. */
 @media (min-width: 881px) and (max-height: 730px) {
   .sw-elf { gap: 12px; }
+  /* The letter is printed a little tighter, so it and the pile of waiting letters fit above the sleigh. */
+  .sw-bench .side { gap: 12px; }
+  .sw-bench .sw-lcard { padding: 16px 20px 18px; }
+  .sw-bench .sw-lcard h2 { margin-top: 12px; }
+  .sw-bench .sw-lcard .wave { margin: 12px 0 10px; }
+  .sw-bench .sw-lcard .listen { margin-top: 12px; }
   .sw-bench h1 { margin: 2px 0 12px; }
   .sw-bench .sw-toy > svg { width: clamp(84px, 18cqw, 122px); }
   .sw-bench .sw-toy.lg { min-height: 0; }

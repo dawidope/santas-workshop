@@ -20,13 +20,14 @@ const TOAST_MS = 1800
 /** A second press on the same toy this soon is a child's double tap, not a change of mind. */
 const DOUBLE_TAP_MS = 300
 
-function Stack({ more }: { more: number }) {
+/** With `keep`, an empty stack still takes its room (unseen), so a letter arriving mid-packing moves nothing. */
+function Stack({ more, keep }: { more: number; keep?: boolean }) {
   const t = useT()
-  if (more < 1) return null
+  if (more < 1 && !keep) return null
   return (
-    <p className="sw-stack">
+    <p className={more < 1 ? 'sw-stack off' : 'sw-stack'} aria-hidden={more < 1 || undefined}>
       <span className={more > 1 ? 'pile many' : 'pile'}><Icon name="mail" size={22} /></span>
-      {more === 1 ? t('elf.moreOne') : t('elf.more', { n: more })}
+      {more <= 1 ? t('elf.moreOne') : t('elf.more', { n: more })}
     </p>
   )
 }
@@ -87,7 +88,7 @@ function Bench({ letter, workshop, more, sleighFull, send }: {
     <div className="sw-bench">
       <aside className="side">
         <LetterCard letter={letter} workshop={workshop} />
-        <Stack more={more} />
+        <Stack more={more} keep />
       </aside>
       <section className="work">
         <h1>{m === 1 ? t('elf.findOne') : t('elf.find', { n: m })}</h1>
@@ -102,12 +103,14 @@ function Bench({ letter, workshop, more, sleighFull, send }: {
               >
                 {item.packed ? t('elf.done') : <><i className="ring" />{t('elf.tap')}</>}
               </ToyTile>
-              {!item.packed && (
-                <button type="button" className="sw-swap" onClick={() => once(index, () => send({ type: 'useSurprise', letterId: letter.id, index }))}>
-                  <Toy id="surprise" size={44} />
-                  <span>{t('elf.noToy')}<b>{t('elf.surprise')}</b></span>
-                </button>
-              )}
+              {/* Once packed the swap is unseen but keeps its room, so the tiles and the row below stay put. */}
+              <button
+                type="button" className={item.packed ? 'sw-swap off' : 'sw-swap'} disabled={item.packed} aria-hidden={item.packed || undefined}
+                onClick={() => once(index, () => send({ type: 'useSurprise', letterId: letter.id, index }))}
+              >
+                <Toy id="surprise" size={44} />
+                <span>{t('elf.noToy')}<b>{t('elf.surprise')}</b></span>
+              </button>
             </li>
           ))}
         </ul>

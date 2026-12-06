@@ -5,7 +5,9 @@
   border-radius: 24px; background: var(--blue); color: var(--white); overflow: hidden;
 }
 .sw-sleigh :focus-visible { outline-color: var(--yel); }
-.sw-sleigh .art { width: clamp(124px, 19vw, 196px); flex: none; }
+/* The art has one fixed box, so the band keeps its height whatever the sleigh carries. */
+.sw-sleigh .art { width: clamp(124px, 19vw, 196px); flex: none; aspect-ratio: 500 / 294; min-height: 0; display: flex; align-items: flex-end; }
+.sw-sleigh .art > span { flex: 1; min-width: 0; }
 .sw-sleigh .art > span { display: block; transform-origin: 50% 100%; }
 .sw-sleigh .art .dip { animation: sw-dip .55s cubic-bezier(.3, 1.5, .6, 1); }
 @keyframes sw-dip {
@@ -20,14 +22,14 @@
 .sw-sleigh .txt small { font: 600 clamp(15px, 1.8vw, 18px)/1.2 var(--text); }
 .sw-sleigh .go { position: relative; flex: none; min-height: 76px; font-size: clamp(24px, 3vw, 30px); padding: 8px clamp(20px, 3vw, 34px) 10px; --under: var(--navy); }
 .sw-sleigh .go:disabled { background: var(--tint); opacity: .6; }
-/* The sleigh is full: the button calls for the tap. */
+/* The sleigh is full: the button calls for the tap with a ring of light. The button itself stays still. */
 .sw-sleigh.full .go { animation: sw-call 1.15s ease-in-out infinite; }
 @keyframes sw-call {
-  0%, 100% { transform: scale(1) rotate(0); box-shadow: var(--mis) var(--navy), 0 0 0 0 rgba(255, 203, 61, .55); }
-  50% { transform: scale(1.06) rotate(-1.2deg); box-shadow: var(--mis) var(--navy), 0 0 0 12px rgba(255, 203, 61, 0); }
+  0%, 100% { box-shadow: var(--mis) var(--navy), 0 0 0 0 rgba(255, 203, 61, .55); }
+  50% { box-shadow: var(--mis) var(--navy), 0 0 0 12px rgba(255, 203, 61, 0); }
 }
 .sw-sleigh.full .go:active { animation: none; }
-.sw-sleigh.flying .art { padding-left: 12px; }
+.sw-sleigh.flying .art { transform: translateX(6px) scale(.94); transform-origin: 50% 100%; }
 .sw-sleigh.flying .art > span { transform: rotate(-6deg); animation: sw-sleigh-glide 2.6s ease-in-out infinite alternate; }
 
 /* A few stars in the band. */
