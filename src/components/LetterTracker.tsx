@@ -5,6 +5,7 @@ import { INK } from '../art/defs.tsx'
 import { Icon, type IconName } from '../art/icons.tsx'
 import { Toy } from '../art/toys.tsx'
 import { useT, type Key } from '../i18n/index.tsx'
+import { personName } from '../i18n/personName.ts'
 import Button from './Button.tsx'
 import { plateKey } from './thanksHint.ts'
 import { lettersOf, trackerLetters } from './trackerLetters.ts'
@@ -68,7 +69,7 @@ export default function LetterTracker({ workshop, person, send, onThank }: Props
   const t = useT()
   const letters = trackerLetters(workshop, person.id, TRACKER_MAX)
   const santaHere = workshop.devices.some((d) => d.online && d.role === 'santa')
-  const arriveText = santaHere ? t('letters.bringing') : t('santa.arrived', { name: person.name })
+  const arriveText = santaHere ? t('letters.bringing') : t('santa.arrived', { name: personName(person, t) })
   // "Thank Santa" comes up where "Got it!" was: the second half of a double tap must not open the plate.
   const gotAt = useRef(-Infinity)
   const got = (letterId: string) => {

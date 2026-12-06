@@ -10,7 +10,8 @@ import { Reindeer, SleighArt } from '../art/scene.tsx'
 import { WorldMap } from '../art/WorldMap.tsx'
 import { playSound } from '../audio/sfx.ts'
 import { speak, voiceLang } from '../audio/voice.ts'
-import { useLang, useT } from '../i18n/index.tsx'
+import { useLang, useT, type Key } from '../i18n/index.tsx'
+import { personName } from '../i18n/personName.ts'
 import { PENDING_MS } from '../screens/pending.ts'
 import type { RoleScreenProps } from '../screens/types.ts'
 import Button from './Button.tsx'
@@ -48,7 +49,7 @@ interface Target {
   language: string | undefined
 }
 
-function targetsOf(flight: Flight, w: Workshop): Target[] {
+function targetsOf(flight: Flight, w: Workshop, t: (k: Key) => string): Target[] {
   const loaded = w.letters.filter((l) => l.round === flight.round)
   return flight.stops.map((code) => {
     const spot = spotOf(code, w.homeSpot)
@@ -57,7 +58,8 @@ function targetsOf(flight: Flight, w: Workshop): Target[] {
       for (const l of loaded) {
         if (l.from.kind !== 'person') continue
         const id = l.from.personId
-        const name = w.people.find((p) => p.id === id)?.name
+        const person = w.people.find((p) => p.id === id)
+        const name = person && personName(person, t)
         if (name && !names.includes(name)) names.push(name)
       }
       return { code, home: true, spot, names, greeting: '', say: null, language: undefined }
@@ -104,7 +106,7 @@ interface View {
 function Cockpit({ flight, workshop, send, steer, serverNow, level }: Omit<Props, 'deviceId'> & { flight: Flight }) {
   const t = useT()
   const lang = useLang()
-  const targets = useMemo(() => targetsOf(flight, workshop), [flight, workshop])
+  const targets = useMemo(() => targetsOf(flight, workshop, t), [flight, workshop, t])
   const reached = Math.min(flight.reached ?? 0, targets.length)
   const target = targets[reached] ?? null
   const over = target === null

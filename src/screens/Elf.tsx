@@ -36,7 +36,7 @@ function Stack({ more, keep }: { more: number; keep?: boolean }) {
 /** A sealed letter on the desk. The flag is its stamp; one tap opens it. */
 function Envelope({ letter, workshop, more, onOpen }: { letter: Letter; workshop: Workshop; more: number; onOpen: () => void }) {
   const t = useT()
-  const from = senderOf(letter, workshop)
+  const from = senderOf(letter, workshop, t)
   return (
     <button type="button" className={['sw-env', more > 0 ? 'two' : '', more > 1 ? 'three' : ''].filter(Boolean).join(' ')} onClick={onOpen}>
       <span className="face">
@@ -55,7 +55,7 @@ function Envelope({ letter, workshop, more, onOpen }: { letter: Letter; workshop
 /** Another elf got there first: say so kindly, with that elf's face. */
 function HeldNote({ letter, workshop }: { letter: Letter; workshop: Workshop }) {
   const t = useT()
-  const from = senderOf(letter, workshop)
+  const from = senderOf(letter, workshop, t)
   const device = workshop.devices.find((d) => d.id === letter.elfDeviceId)
   const elf = workshop.people.find((p) => p.id === device?.personId)
   return (

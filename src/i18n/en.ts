@@ -215,6 +215,7 @@ export const en = {
   'demo.soundNote': 'Turn the sound on: the TV rings, pops and jingles.',
   'demo.serverDoes': 'Netlify Server runs this workshop: it syncs all three screens and sends letters from children around the world',
   'demo.rate': 'Too many demos from here right now. Try again in a few minutes',
+  'demo.you': 'You',
   // toys
   'toy.car': 'Car',
   'toy.teddy': 'Teddy bear',

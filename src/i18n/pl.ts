@@ -253,6 +253,7 @@ const words: Record<Key, string> & Forms = {
   'demo.soundNote': 'Włącz dźwięk: telewizor dzwoni, pyka i pobrzękuje.',
   'demo.serverDoes': 'Netlify Server prowadzi ten warsztat: synchronizuje wszystkie trzy ekrany i przysyła listy od dzieci z całego świata',
   'demo.rate': 'Za dużo prób z tego miejsca. Spróbuj jeszcze raz za kilka minut.',
+  'demo.you': 'Ty',
   // toys
   'toy.car': 'Autko',
   'toy.teddy': 'Miś',

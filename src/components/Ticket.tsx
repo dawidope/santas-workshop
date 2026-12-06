@@ -44,7 +44,7 @@ export default function Ticket({ letter, workshop, compact, slot, fresh }: { let
   const lang = useLang()
   const state = ticketState(letter, workshop)
   if (!state) return null
-  const from = senderOf(letter, workshop)
+  const from = senderOf(letter, workshop, t)
   const kid = from.kind === 'kid'
   const place = kid ? countryName(lang, from.country) : t('letter.home')
   const greeting = kid ? from.greeting : t('board.homeGreeting')

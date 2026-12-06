@@ -7,6 +7,7 @@ import { Avatar } from '../art/avatars.tsx'
 import { Icon } from '../art/icons.tsx'
 import Button from '../components/Button.tsx'
 import { useT, type Key } from '../i18n/index.tsx'
+import { personName } from '../i18n/personName.ts'
 import { usePending } from './pending.ts'
 
 function newPersonId(): string {
@@ -72,7 +73,7 @@ export default function People({ people, send }: { people: Person[]; send: (cmd:
           {people.map((p) => (
             <button key={p.id} type="button" className="sw-face" onClick={() => send({ type: 'selectPerson', personId: p.id })}>
               <Avatar id={p.avatar} size={104} />
-              <b>{p.name}</b>
+              <b>{personName(p, t)}</b>
             </button>
           ))}
           {people.length < MAX_PEOPLE && (

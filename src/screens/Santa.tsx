@@ -24,7 +24,7 @@ export { deliveries }
 /** One gift to carry: who it is for, how many toys are inside, and the button for when it is in their hands. */
 function Delivery({ letter, workshop, send }: { letter: Letter; workshop: Workshop; send: RoleScreenProps['send'] }) {
   const t = useT()
-  const to = senderOf(letter, workshop)
+  const to = senderOf(letter, workshop, t)
   const n = letter.items.length
   // Handed over: the tag stays where it is, stamped, until the whole sleigh box is empty.
   const done = letter.status !== 'flown'

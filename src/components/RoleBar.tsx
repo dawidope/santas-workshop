@@ -3,6 +3,7 @@ import type { Person, Role } from '../../shared/types.ts'
 import { Avatar } from '../art/avatars.tsx'
 import { Icon } from '../art/icons.tsx'
 import { useT, type Key } from '../i18n/index.tsx'
+import { personName } from '../i18n/personName.ts'
 import { ROLE_ICON } from '../screens/RolePicker.tsx'
 import LangSwitch from './LangSwitch.tsx'
 
@@ -90,9 +91,9 @@ export default function RoleBar({ code, role, person, frame, onChangeRole, onCha
       )}
       <span className="gap" />
       {role === 'letters' && person && (
-        <button type="button" className="sw-chip" onClick={onChangePerson} aria-label={`${person.name}. ${t('role.person')}`}>
+        <button type="button" className="sw-chip" onClick={onChangePerson} aria-label={`${personName(person, t)}. ${t('role.person')}`}>
           <span className="av"><Avatar id={person.avatar} size={44} /></span>
-          <span className="lbl">{person.name}</span>
+          <span className="lbl">{personName(person, t)}</span>
         </button>
       )}
       <span className={role ? 'sw-code opt' : 'sw-code'} aria-label={`${t('join.code')} ${code}`}>{code}</span>

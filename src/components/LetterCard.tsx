@@ -4,6 +4,7 @@ import { Avatar } from '../art/avatars.tsx'
 import { INK } from '../art/defs.tsx'
 import { Flag } from '../art/flags.tsx'
 import { useLang, useT, type Key } from '../i18n/index.tsx'
+import { personName } from '../i18n/personName.ts'
 import { canSpeak, speakAll } from '../audio/voice.ts'
 import Button from './Button.tsx'
 import { letterSpeech } from './letterSpeech.ts'
@@ -17,7 +18,7 @@ export type Sender =
   | { kind: 'kid'; name: string; age: number; country: string; greeting: string; language: string }
   | { kind: 'person'; name: string; avatar: AvatarId | null }
 
-export function senderOf(letter: Letter, workshop: Workshop): Sender {
+export function senderOf(letter: Letter, workshop: Workshop, t: (k: Key) => string): Sender {
   if (letter.from.kind === 'kid') {
     const id = letter.from.kidId
     const kid = KIDS.find((k) => k.id === id)
@@ -26,7 +27,7 @@ export function senderOf(letter: Letter, workshop: Workshop): Sender {
   }
   const id = letter.from.personId
   const person = workshop.people.find((p) => p.id === id)
-  return { kind: 'person', name: person?.name ?? '', avatar: person?.avatar ?? null }
+  return { kind: 'person', name: person ? personName(person, t) : '', avatar: person?.avatar ?? null }
 }
 
 function Wave() {
@@ -41,7 +42,7 @@ function Wave() {
 export default function LetterCard({ letter, workshop }: { letter: Letter; workshop: Workshop }) {
   const t = useT()
   const lang = useLang()
-  const from = senderOf(letter, workshop)
+  const from = senderOf(letter, workshop, t)
   // Speech starts only from this tap. The greeting is skipped when the device has no voice for it.
   const listen = canSpeak() && (
     <Button ink="blue" icon="speak" className="listen" onClick={() => {

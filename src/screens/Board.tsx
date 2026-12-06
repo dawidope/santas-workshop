@@ -15,7 +15,7 @@ import Ticket, { activeTickets } from '../components/Ticket.tsx'
 import { plateKey } from '../components/thanksHint.ts'
 import { hasElf } from '../components/NeedsElf.tsx'
 import { closeGaps, seatTickets, ticketForm } from '../components/ticketSlots.ts'
-import { useT } from '../i18n/index.tsx'
+import { useT, type Key } from '../i18n/index.tsx'
 import { useWakeLock } from '../useWakeLock.ts'
 import '../styles/board.css'
 import { capThanks, restMs, swapVisible } from './boardQueue.ts'
@@ -36,10 +36,10 @@ const GLIDE_MS = 700
 /** `carrots` is set for a family letter, whose child filled a plate; a far-away kid's thank-you is cookies only. */
 interface Thanks { id: string; name: string; cookies: number; carrots: number | null; country: string | null; avatar: AvatarId | null }
 
-function thanksFor(letterId: string, w: Workshop): Thanks | null {
+function thanksFor(letterId: string, w: Workshop, t: (k: Key) => string): Thanks | null {
   const l = w.letters.find((x) => x.id === letterId)
   if (!l) return null
-  const from = senderOf(l, w)
+  const from = senderOf(l, w, t)
   if (!from.name) return null
   return {
     id: l.id, name: from.name, cookies: l.thanks?.cookies ?? l.items.length,
@@ -149,14 +149,14 @@ export default function Board({ workshop, send, onFx, serverNow, world }: RoleSc
         if (fx.kind === 'landed') {
           setSwap((x) => Math.abs(x) + 1)
         } else if (fx.kind === 'thanked' && fx.letterId) {
-          const one = thanksFor(fx.letterId, live.current)
+          const one = thanksFor(fx.letterId, live.current, t)
           if (one) fresh.push(one)
         }
       }
       // A busy evening: only the newest few wait their turn, the one being said may finish.
       if (fresh.length > 0) setThanks((q) => capThanks([...q, ...fresh.filter((f) => !q.some((x) => x.id === f.id))], showing.current))
     })
-  }, [onFx])
+  }, [onFx, t])
   // Both clocks start only once the board is back in view (the state's `flight: null` can trail the fx),
   // and each timer belongs to what it hides, so a re-subscription never strands it.
   const landed = flight === null

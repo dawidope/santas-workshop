@@ -9,7 +9,8 @@ import { MAP_H, MAP_W } from '../art/project.ts'
 import { Reindeer, SleighArt } from '../art/scene.tsx'
 import { GLOW_R, WorldMap } from '../art/WorldMap.tsx'
 import { playSound } from '../audio/sfx.ts'
-import { useLang, useT } from '../i18n/index.tsx'
+import { useLang, useT, type Key } from '../i18n/index.tsx'
+import { personName } from '../i18n/personName.ts'
 import type { Steer } from '../net/feed.ts'
 import { SteerContext } from '../net/steerContext.ts'
 import '../styles/flight.css'
@@ -45,7 +46,7 @@ interface StopInfo {
   speechLang: string | undefined
 }
 
-function stopsOf(flight: Flight, w: Workshop): StopInfo[] {
+function stopsOf(flight: Flight, w: Workshop, t: (k: Key) => string): StopInfo[] {
   const loaded = w.letters.filter((l) => l.round === flight.round)
   return flight.stops.map((code) => {
     const spot = spotOf(code, w.homeSpot)
@@ -57,7 +58,8 @@ function stopsOf(flight: Flight, w: Workshop): StopInfo[] {
         gifts += 1
         const id = l.from.personId
         const person = w.people.find((x) => x.id === id)
-        if (person && !people.some((x) => x.name === person.name && x.avatar === person.avatar)) people.push({ name: person.name, avatar: person.avatar })
+        const name = person ? personName(person, t) : ''
+        if (person && !people.some((x) => x.name === name && x.avatar === person.avatar)) people.push({ name, avatar: person.avatar })
       }
       return { code, home: true, greeting: '', language: undefined, names: people.map((x) => x.name), people, gifts: Math.max(1, gifts), spot, speechLang: undefined }
     }
@@ -223,7 +225,7 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
   const t = useT()
   const lang = useLang()
   const still = useReducedMotion()
-  const stops = useMemo(() => stopsOf(flight, workshop), [flight, workshop])
+  const stops = useMemo(() => stopsOf(flight, workshop, t), [flight, workshop, t])
   const spots = useMemo(() => stops.map((s) => s.spot), [stops])
   const root = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<View>(() => momentOf(flight, serverNow(), stops, still).view)
