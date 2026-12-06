@@ -12,10 +12,11 @@ import Qr from '../components/Qr.tsx'
 import SoundChip from '../components/SoundChip.tsx'
 import WorldBar from '../components/WorldBar.tsx'
 import Ticket, { activeTickets } from '../components/Ticket.tsx'
-import { plateKey } from '../components/thanksHint.ts'
+import { thanksBubbleLine } from '../components/thanksHint.ts'
 import { hasElf } from '../components/NeedsElf.tsx'
 import { closeGaps, seatTickets, ticketForm } from '../components/ticketSlots.ts'
 import { useT, type Key } from '../i18n/index.tsx'
+import { isDemoYou } from '../i18n/personName.ts'
 import { useWakeLock } from '../useWakeLock.ts'
 import '../styles/board.css'
 import { capThanks, restMs, swapVisible } from './boardQueue.ts'
@@ -34,7 +35,8 @@ const GLIDE_MS = 700
 
 /** One thank-you that came back from a child after the landing. */
 /** `carrots` is set for a family letter, whose child filled a plate; a far-away kid's thank-you is cookies only. */
-interface Thanks { id: string; name: string; cookies: number; carrots: number | null; country: string | null; avatar: AvatarId | null }
+/** `you`: the child is the demo's own player, who is spoken to. */
+interface Thanks { id: string; name: string; you: boolean; cookies: number; carrots: number | null; country: string | null; avatar: AvatarId | null }
 
 function thanksFor(letterId: string, w: Workshop, t: (k: Key) => string): Thanks | null {
   const l = w.letters.find((x) => x.id === letterId)
@@ -42,7 +44,7 @@ function thanksFor(letterId: string, w: Workshop, t: (k: Key) => string): Thanks
   const from = senderOf(l, w, t)
   if (!from.name) return null
   return {
-    id: l.id, name: from.name, cookies: l.thanks?.cookies ?? l.items.length,
+    id: l.id, name: from.name, you: l.from.kind === 'person' && isDemoYou({ id: l.from.personId }), cookies: l.thanks?.cookies ?? l.items.length,
     carrots: from.kind === 'person' ? l.thanks?.carrots ?? l.reindeer : null,
     country: from.kind === 'kid' ? from.country : null, avatar: from.kind === 'person' ? from.avatar : null,
   }
@@ -245,11 +247,7 @@ export default function Board({ workshop, send, onFx, serverNow, world }: RoleSc
             <span className="who">
               {bubble.avatar ? <Avatar id={bubble.avatar} size={96} /> : <Flag country={bubble.country ?? 'home'} width={96} />}
             </span>
-            {bubble.carrots === null ? (
-              <b>{bubble.cookies === 1 ? t('santa.cookiesLeftOne', { name: bubble.name }) : t('santa.cookiesLeft', { name: bubble.name, n: bubble.cookies })}</b>
-            ) : (
-              <b>{t(plateKey('santa.plateLeft', bubble.cookies, bubble.carrots), { name: bubble.name, n: bubble.cookies, m: bubble.carrots })}</b>
-            )}
+            <b>{thanksBubbleLine(t, bubble)}</b>
             <span className={bubble.carrots === null ? 'cookies' : 'cookies plate'} aria-hidden="true">
               {Array.from({ length: bubble.cookies }, (_, i) => <Icon key={i} name="cookie" size={30} />)}
               {bubble.carrots !== null && Array.from({ length: bubble.carrots }, (_, i) => <Icon key={`k${i}`} name="carrot" size={30} />)}

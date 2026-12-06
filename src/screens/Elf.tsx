@@ -7,7 +7,7 @@ import { Icon } from '../art/icons.tsx'
 import { Reindeer } from '../art/scene.tsx'
 import { Toy } from '../art/toys.tsx'
 import Button from '../components/Button.tsx'
-import LetterCard, { senderOf } from '../components/LetterCard.tsx'
+import LetterCard, { letterFromLine, senderOf } from '../components/LetterCard.tsx'
 import LocalFlight from '../components/LocalFlight.tsx'
 import SleighStrip from '../components/SleighStrip.tsx'
 import ToyTile from '../components/ToyTile.tsx'
@@ -44,7 +44,7 @@ function Envelope({ letter, workshop, more, onOpen }: { letter: Letter; workshop
         <span className="mark" aria-hidden="true" />
         <span className="to">
           {from.kind === 'person' && from.avatar && <span className="av"><Avatar id={from.avatar} size={64} /></span>}
-          <b>{t('elf.letterFrom', { name: from.name })}</b>
+          <b>{letterFromLine(letter, workshop, t)}</b>
         </span>
         <span className="sw-btn open"><Icon name="mail" size={26} />{t('elf.open')}</span>
       </span>

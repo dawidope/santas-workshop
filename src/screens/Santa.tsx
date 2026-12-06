@@ -13,9 +13,9 @@ import LocalFlight from '../components/LocalFlight.tsx'
 import { pilotedRound, readLevel, writeLevel, type PilotLevel } from '../components/pilotTarget.ts'
 import SantaCockpit, { noteAutoFlight, RetakeButton } from '../components/SantaCockpit.tsx'
 import SleighStrip from '../components/SleighStrip.tsx'
+import { thanksCardLine } from '../components/thanksHint.ts'
 import { deviceStorage } from '../device.ts'
 import { useT } from '../i18n/index.tsx'
-import { personName } from '../i18n/personName.ts'
 import '../styles/santa.css'
 import { useLocalFlight, watchedRound } from '../useLocalFlight.ts'
 import { usePending } from './pending.ts'
@@ -141,13 +141,11 @@ function Plate({ letter, workshop }: { letter: Letter; workshop: Workshop }) {
   const from = letter.from
   const person = from.kind === 'person' ? workshop.people.find((p) => p.id === from.personId) : undefined
   if (!plate || !person) return null
-  const cookies = plate.cookies === 1 ? t('santa.thanksCookiesOne') : t('santa.thanksCookies', { n: plate.cookies })
-  const carrots = plate.carrots === 1 ? t('santa.thanksCarrotsOne') : t('santa.thanksCarrots', { n: plate.carrots })
   return (
     <aside className="thanked" role="status">
       <span className="deer" aria-hidden="true"><Reindeer size={76} /></span>
       <div>
-        <p>{t('santa.thanksCard', { name: personName(person, t), cookies, carrots })}</p>
+        <p>{thanksCardLine(t, person, plate.cookies, plate.carrots)}</p>
         <span className="food" aria-hidden="true">
           {Array.from({ length: Math.min(plate.cookies, 3) }, (_, i) => <i key={`c${i}`} className="cookie"><Icon name="cookie" size={26} /></i>)}
           {Array.from({ length: Math.min(plate.carrots, 3) }, (_, i) => <i key={`r${i}`} className="carrot"><Icon name="carrot" size={26} /></i>)}

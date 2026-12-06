@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Letter } from '../../shared/types.ts'
 import { en } from '../i18n/en.ts'
-import { hintKey, hintNeeds, plateKey, thanksHint } from './thanksHint.ts'
+import { t, type Key, type Vars } from '../i18n/t.ts'
+import { hintKey, hintNeeds, plateKey, plateWords, thanksBubbleLine, thanksCardLine, thanksHint } from './thanksHint.ts'
 
 const toy = (t: 'car' | 'ball' | 'teddy') => ({ toy: t, packed: true, surprise: false })
 const letter3toys2deer: Letter = {
@@ -51,5 +52,41 @@ describe('plate wording', () => {
     expect(plateKey('santa.plateLeft', 1, 1)).toBe('santa.plateLeftOneEach')
     for (const base of ['thanks.count', 'santa.plateLeft'] as const)
       for (const [c, k] of [[0, 0], [1, 3], [3, 1], [1, 1]]) expect(en).toHaveProperty(plateKey(base, c, k))
+  })
+})
+
+describe('the thank-you sentences', () => {
+  const EN = (key: Key, vars?: Vars) => t('en', key, vars)
+  const PL = (key: Key, vars?: Vars) => t('pl', key, vars)
+  const ania = { id: 'p_ania01', name: 'Ania' }
+  const you = { id: 'p_demoyou', name: 'You' }
+
+  it('counts the treats in the right number', () => {
+    expect(plateWords(EN, 2, 1)).toEqual({ cookies: '2 cookies', carrots: '1 carrot for the reindeer' })
+    expect(plateWords(PL, 1, 3)).toEqual({ cookies: '1 ciasteczko', carrots: '3 marchewki dla reniferów' })
+  })
+
+  it("puts the child's name on the TV's bubble, as before", () => {
+    expect(thanksBubbleLine(EN, { name: 'Ania', you: false, cookies: 3, carrots: 2 })).toBe('Ania left 3 cookies and 2 carrots!')
+    expect(thanksBubbleLine(PL, { name: 'Ania', you: false, cookies: 1, carrots: 1 })).toBe('Ania częstuje Mikołaja! Ciasteczka: 1, marchewki: 1')
+    expect(thanksBubbleLine(EN, { name: 'Mateo', you: false, cookies: 1, carrots: null })).toBe('Mateo left 1 cookie for Santa!')
+    expect(thanksBubbleLine(PL, { name: 'Mateo', you: false, cookies: 2, carrots: null })).toBe('Mateo zostawia Mikołajowi 2 ciasteczka!')
+  })
+
+  it('speaks to the demo player on the TV: "You left …", "Zostawiasz …", never "Ty częstuje"', () => {
+    expect(thanksBubbleLine(EN, { name: 'You', you: true, cookies: 2, carrots: 1 })).toBe('You left 2 cookies and 1 carrot for the reindeer!')
+    expect(thanksBubbleLine(PL, { name: 'Ty', you: true, cookies: 2, carrots: 1 })).toBe('Zostawiasz 2 ciasteczka i 1 marchewkę dla renifera!')
+    expect(thanksBubbleLine(PL, { name: 'Ty', you: true, cookies: 5, carrots: 3 })).toBe('Zostawiasz 5 ciasteczek i 3 marchewki dla reniferów!')
+    // A thank-you of cookies only is a far-away kid's, but the demo player would be spoken to there too.
+    expect(thanksBubbleLine(EN, { name: 'You', you: true, cookies: 1, carrots: null })).toBe('You left 1 cookie for Santa!')
+    expect(thanksBubbleLine(PL, { name: 'Ty', you: true, cookies: 2, carrots: null })).toBe('Zostawiasz Mikołajowi 2 ciasteczka!')
+  })
+
+  it("Santa's card names the child, and gives the demo player their own thank-you", () => {
+    expect(thanksCardLine(EN, ania, 3, 2)).toBe('Ania left you 3 cookies and 2 carrots for the reindeer!')
+    expect(thanksCardLine(EN, you, 2, 3)).toBe('Your thank-you: 2 cookies and 3 carrots for the reindeer!')
+    expect(thanksCardLine(EN, you, 1, 1)).toBe('Your thank-you: 1 cookie and 1 carrot for the reindeer!')
+    expect(thanksCardLine(PL, you, 2, 1)).toBe('Twoje podziękowanie: zostawiasz 2 ciasteczka i 1 marchewkę dla renifera!')
+    for (const lang of [EN, PL]) expect(thanksCardLine(lang, you, 2, 2)).not.toMatch(/^(You|Ty) /)
   })
 })

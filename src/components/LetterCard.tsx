@@ -3,8 +3,8 @@ import type { AvatarId, Lang, Letter, Workshop } from '../../shared/types.ts'
 import { Avatar } from '../art/avatars.tsx'
 import { INK } from '../art/defs.tsx'
 import { Flag } from '../art/flags.tsx'
-import { useLang, useT, type Key } from '../i18n/index.tsx'
-import { personName } from '../i18n/personName.ts'
+import { useLang, useT, type Key, type Vars } from '../i18n/index.tsx'
+import { isDemoYou, personName } from '../i18n/personName.ts'
 import { canSpeak, speakAll } from '../audio/voice.ts'
 import Button from './Button.tsx'
 import { letterSpeech } from './letterSpeech.ts'
@@ -28,6 +28,13 @@ export function senderOf(letter: Letter, workshop: Workshop, t: (k: Key) => stri
   const id = letter.from.personId
   const person = workshop.people.find((p) => p.id === id)
   return { kind: 'person', name: person ? personName(person, t) : '', avatar: person?.avatar ?? null }
+}
+
+/** The line on the elf's envelope: "Letter from Daan". The demo's own player gets "Your letter", not "Letter from You". */
+export function letterFromLine(letter: Letter, workshop: Workshop, t: (key: Key, vars?: Vars) => string): string {
+  const from = letter.from
+  if (from.kind === 'person' && isDemoYou({ id: from.personId })) return t('elf.letterFromYou')
+  return t('elf.letterFrom', { name: senderOf(letter, workshop, t).name })
 }
 
 function Wave() {
