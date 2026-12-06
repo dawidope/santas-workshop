@@ -89,6 +89,30 @@ describe('autopilot', () => {
     expect(f.endsAt - f.startsAt).toBe(flightMs(3))
   })
 
+  it('hands a steered flight over in time for the auto remainder to end exactly at the safety fuse', () => {
+    const w = flying()
+    const fuse = w.flight!.endsAt
+    // Three stops to go: 3 × 3 s and the tail before the fuse, even with the child steering all the while.
+    const at = fuse - (3 * FLIGHT_STOP_MS + FLIGHT_TAIL_MS)
+    expect(autopilot(w, at - 1, at - 100)).toBeNull()
+    const f = flightAfter(w, at, at - 100)
+    expect(f).toMatchObject({ mode: 'auto', pilot: null, reached: 0, startsAt: at, endsAt: fuse })
+    // One stop dropped: two stops and the tail are left, and the sleigh is at stop 1 when the clock takes over.
+    const one = drop(w, 0, T + 10_000)
+    const at1 = fuse - (2 * FLIGHT_STOP_MS + FLIGHT_TAIL_MS)
+    expect(autopilot(one, at1 - 1, at1 - 50)).toBeNull()
+    expect(flightAfter(one, at1, at1 - 50)).toMatchObject({ mode: 'auto', reached: 1, startsAt: at1 - FLIGHT_STOP_MS, endsAt: fuse })
+    // A flight home only, steered all along and never dropped: at 87 s the clock flies the last stop, and it
+    // lands 92 s after the start with the card shown, not gone between two frames.
+    const home = base()
+    home.devices.push({ id: 'd3', role: 'santa', personId: null, online: true, lastSeen: 0 })
+    kidLetter(home, 'mateo', 'in_sleigh', { from: { kind: 'person', personId: 'p_ania01' } })
+    const solo = ok(applyCommand(home, 'd3', { type: 'takeOff' }, 5000)).workshop
+    expect(solo.flight).toMatchObject({ stops: ['home'], startsAt: T, endsAt: T + 92_000 })
+    expect(autopilot(solo, T + 86_999, T + 86_900)).toBeNull()
+    expect(flightAfter(solo, T + 87_000, T + 86_900)).toMatchObject({ mode: 'auto', startsAt: T + 87_000, endsAt: T + 92_000 })
+  })
+
   it('leaves alone an auto, old or finished flight, and a countdown keeps its start', () => {
     expect(autopilot(base(), T, null)).toBeNull()
     const auto = ok(applyCommand(kidLetter(base(), 'mateo', 'in_sleigh'), 'd1', { type: 'takeOff' }, 5000)).workshop

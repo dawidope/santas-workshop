@@ -35,6 +35,9 @@ function pilotGone(w: Workshop, f: Flight, now: number, lastSteerAt: number | nu
  * Pure, called every hub tick with the time of the room's last steer. When the pilot of a santa flight
  * is gone, the flight goes on as an auto flight from the stop it has reached, so the auto flight's
  * arithmetic puts the sleigh at that stop now. Otherwise null.
+ *
+ * The same happens to a flight still steered when only the stops left and the tail fit before the safety fuse
+ * (`endsAt`): the clock flies the rest and lands it at the fuse, cards and all, instead of the sleigh vanishing.
  */
 export function autopilot(w: Workshop, now: number, lastSteerAt: number | null): Result | null {
   const f = w.flight
@@ -42,7 +45,8 @@ export function autopilot(w: Workshop, now: number, lastSteerAt: number | null):
   const reached = f.reached ?? 0
   // Every gift is dropped or the safety fuse has run out: botTick lands the flight.
   if (reached >= f.stops.length || now >= f.endsAt) return null
-  if (!pilotGone(w, f, now, lastSteerAt)) return null
+  const fuseNear = now >= f.endsAt - ((f.stops.length - reached) * FLIGHT_STOP_MS + FLIGHT_TAIL_MS)
+  if (!fuseNear && !pilotGone(w, f, now, lastSteerAt)) return null
   // During the countdown the auto flight keeps the start the family is counting down to.
   const at = Math.max(now, f.startsAt)
   const next = structuredClone(w)
