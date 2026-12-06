@@ -125,6 +125,7 @@ const words: Record<Key, string> & Forms = {
   // Every kid is 5 to 8, so "lat" is always the right word (a test keeps it so).
   'speech.kid': '{name}, {age} lat, {country}. {name} chce: {toys}.',
   'speech.person': '{name} pisze do Mikołaja. {name} chce: {toys}.',
+  'speech.personYou': 'Twój list do Mikołaja. Chcesz: {toys}.',
   'elf.letterFrom': 'Od: {name}',
   'elf.sentToSleigh': 'Hop do sań!',
   'elf.findOne': 'Znajdź 1 zabawkę pod choinką',

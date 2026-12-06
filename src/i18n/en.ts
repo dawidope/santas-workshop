@@ -101,6 +101,7 @@ export const en = {
   'elf.listen': 'Listen',
   'speech.kid': '{name}, age {age}, from {country}. {name} wants: {toys}.',
   'speech.person': 'A letter from {name}. {name} wants: {toys}.',
+  'speech.personYou': 'Your letter to Santa. You want: {toys}.',
   'elf.letterFrom': 'Letter from {name}',
   'elf.sentToSleigh': 'Off to the sleigh!',
   'elf.findOne': 'Find 1 toy under the tree',

@@ -38,6 +38,20 @@ describe('letterSpeech', () => {
     expect(s.greeting).toBeNull()
   })
 
+  it("reads the demo player's own letter to them, never \"A letter from You. You wants\"", () => {
+    const w = base()
+    w.demo = true
+    w.people.push({ id: 'p_demoyou', name: 'You', avatar: 'penguin' })
+    const letter: Letter = {
+      id: 'L1', from: { kind: 'person', personId: 'p_demoyou' },
+      items: [{ toy: 'teddy', packed: false, surprise: false }, { toy: 'train', packed: false, surprise: false }],
+      status: 'written', elfDeviceId: null, createdAt: 0, round: null, reindeer: 1, thanks: null,
+    }
+    expect(letterSpeech(letter, w, say, 'en').text).toBe('Your letter to Santa. You want: Teddy bear, Train.')
+    const sayPl = (key: Parameters<typeof t>[1], vars?: Parameters<typeof t>[2]) => t('pl', key, vars)
+    expect(letterSpeech(letter, w, sayPl, 'pl').text).toBe('Twój list do Mikołaja. Chcesz: Miś, Pociąg.')
+  })
+
   it('speech uses the device language', () => {
     // A Polish device in a workshop whose old `settings.lang` says English: the device's language speaks,
     // and the kid's greeting stays in the kid's own language.

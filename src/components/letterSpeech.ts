@@ -1,7 +1,7 @@
 import { KIDS } from '../../shared/kids.ts'
 import type { Lang, Letter, Workshop } from '../../shared/types.ts'
 import { voiceLang } from '../audio/voice.ts'
-import { personName } from '../i18n/personName.ts'
+import { isDemoYou, personName } from '../i18n/personName.ts'
 import type { Key, Vars } from '../i18n/t.ts'
 import { countryInSentence } from './worldLines.ts'
 
@@ -33,5 +33,7 @@ export function letterSpeech(letter: Letter, workshop: Workshop, t: (key: Key, v
   }
   const from = letter.from
   const person = from.kind === 'person' ? workshop.people.find((p) => p.id === from.personId) : undefined
+  // The demo's own player is spoken to: "Your letter to Santa. You want: …".
+  if (person && isDemoYou(person)) return { text: t('speech.personYou', { toys }), lang: voiceLang(lang), greeting: null }
   return { text: t('speech.person', { name: person ? personName(person, t) : '', toys }), lang: voiceLang(lang), greeting: null }
 }
