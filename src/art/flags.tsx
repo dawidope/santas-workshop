@@ -190,11 +190,23 @@ const FLAGS: Record<string, () => ReactNode> = {
   ),
 }
 
-/** Every country code that has its own flag; anything else draws the pink "home" flag. */
+/** A country with no flag drawn here: a plain globe in the inks, so a far-away workshop never reads as "home". */
+const SOMEWHERE = () => (
+  <>
+    <rect width="30" height="20" fill={INK.tint} />
+    <circle cx="15" cy="10" r="7.4" fill={INK.blue} />
+    <g fill="none" stroke={INK.white} strokeWidth=".9">
+      <ellipse cx="15" cy="10" rx="3.3" ry="7.4" />
+      <path d="M15 2.6V17.4M7.6 10H22.4M8.7 6.2H21.3M8.7 13.8H21.3" />
+    </g>
+  </>
+)
+
+/** Every country code that has its own flag; any other country draws a globe, and 'home' the pink house. */
 export const FLAG_CODES = Object.keys(FLAGS).filter((c) => c !== 'home')
 
 export function Flag({ country, width = 54 }: { country: string | 'home'; width?: number }) {
-  const draw = FLAGS[country] ?? FLAGS[country.toUpperCase()] ?? FLAGS.home
+  const draw = FLAGS[country] ?? FLAGS[country.toUpperCase()] ?? SOMEWHERE
   const height = Math.round((width * 2) / 3)
   return (
     <svg
