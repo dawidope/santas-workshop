@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Command, Fx, WorldView } from '../../shared/protocol.ts'
 import type { Role, Workshop } from '../../shared/types.ts'
 import type { Seat } from '../device.ts'
-import { fanOut, heldAfterState, heldAfterSteer, workshopFeed, type ErrorNote, type HeldSteer, type Steer } from './feed.ts'
+import { fanOut, steerKeeper, workshopFeed, type ErrorNote, type Steer } from './feed.ts'
 import { hiddenRest, mayRest } from './hiddenRest.ts'
 import { WorkshopSocket, type ConnStatus } from './socket.ts'
 
@@ -13,8 +13,10 @@ export function useWorkshop(code: string, deviceId: string, seat: () => Seat, op
   const [world, setWorld] = useState<WorldView | null>(null)
   const [clockOffset, setClockOffset] = useState(0)
   const [lastError, setLastError] = useState<ErrorNote | null>(null)
-  const [lastSteer, setLastSteer] = useState<Steer | null>(null)
   const sockRef = useRef<WorkshopSocket | null>(null)
+  // The last steer of the flight in the air: read when it is needed, never a render of its own.
+  const held = useRef(steerKeeper())
+  const offset = useRef(0)
   const fxSubs = useRef(new Set<(fx: Fx[]) => void>())
   const steerSubs = useRef(new Set<(s: Steer) => void>())
   const seatRef = useRef(seat)
@@ -27,27 +29,23 @@ export function useWorkshop(code: string, deviceId: string, seat: () => Seat, op
     setWorkshop(null)
     setWorld(null)
     setLastError(null)
-    setLastSteer(null)
-    let flightRound: number | undefined
-    let held: HeldSteer = null
+    held.current.reset()
     // This screen's role as the server last said; until a state arrives, the seat it says hello with.
     let role: Role | null | undefined
     const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/${code}`
     const onMessage = workshopFeed({
       state: (w, now) => {
         role = w.devices.find((d) => d.id === deviceId)?.role ?? null
-        flightRound = w.flight?.round
-        held = heldAfterState(held, flightRound)
-        setLastSteer(held?.steer ?? null)
+        held.current.state(w.flight?.round)
+        offset.current = now - Date.now()
         setWorkshop(w)
-        setClockOffset(now - Date.now())
+        setClockOffset(offset.current)
       },
       world: setWorld,
       fx: (list) => fanOut(fxSubs.current, list),
       error: setLastError,
       steer: (s) => {
-        held = heldAfterSteer(s, flightRound)
-        setLastSteer(held?.steer ?? null)
+        held.current.steer(s)
         fanOut(steerSubs.current, s)
       },
     })
@@ -81,11 +79,16 @@ export function useWorkshop(code: string, deviceId: string, seat: () => Seat, op
     return () => { fxSubs.current.delete(fn) }
   }, [])
 
-  const steer = useCallback((x: number, y: number) => sockRef.current?.steer(x, y), [])
+  // The pilot's own steers are kept too: it never hears them back, and a takeover starts from the last one.
+  const steer = useCallback((x: number, y: number) => {
+    held.current.steer({ x, y, at: Date.now() + offset.current })
+    sockRef.current?.steer(x, y)
+  }, [])
+  const getLastSteer = useCallback(() => held.current.get(), [])
   const onSteer = useCallback((fn: (s: Steer) => void) => {
     steerSubs.current.add(fn)
     return () => { steerSubs.current.delete(fn) }
   }, [])
 
-  return { status, workshop, world, clockOffset, send, steer, onFx, onSteer, lastSteer, lastError }
+  return { status, workshop, world, clockOffset, send, steer, onFx, onSteer, getLastSteer, lastError }
 }

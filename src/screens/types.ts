@@ -14,8 +14,6 @@ export interface RoleScreenProps {
   steer: (x: number, y: number) => void
   /** Every sleigh position another screen's pilot sends, as it arrives. */
   onSteer: (fn: (s: Steer) => void) => () => void
-  /** The last position heard for the flight in the air, for a screen that joins in the middle. */
-  lastSteer: Steer | null
   /** Date.now() corrected by the server clock offset. */
   serverNow: () => number
   /** The whole world's sums; the server sends them to boards only, so it stays null elsewhere. */

@@ -30,6 +30,32 @@ export function heldAfterState(held: HeldSteer, flightRound: number | undefined)
   return held && flightRound === held.round ? held : null
 }
 
+/**
+ * The last steer of the flight in the air, kept outside React: up to 15 steers a second must not re-render
+ * a screen. `state` gets every state's flight round, `steer` every steer heard and every one this device sends
+ * itself (the pilot never hears its own), `reset` a new connection.
+ */
+export function steerKeeper() {
+  let round: number | undefined
+  let held: HeldSteer = null
+  return {
+    state(flightRound: number | undefined): void {
+      round = flightRound
+      held = heldAfterState(held, round)
+    },
+    steer(s: Steer): void {
+      held = heldAfterSteer(s, round)
+    },
+    reset(): void {
+      round = undefined
+      held = null
+    },
+    get(): Steer | null {
+      return held?.steer ?? null
+    },
+  }
+}
+
 /** Routes each server message to the part of the screen's state it changes. */
 export function workshopFeed(h: FeedHandlers): (m: ServerMsg) => void {
   let key = 0

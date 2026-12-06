@@ -227,11 +227,11 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
   const spots = useMemo(() => stops.map((s) => s.spot), [stops])
   const root = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<View>(() => momentOf(flight, serverNow(), stops, still).view)
-  const { onSteer, lastSteer } = useContext(SteerContext)
+  const { onSteer, getLastSteer } = useContext(SteerContext)
   const sleigh = useRef<Sleigh>({ steer: null, from: null, pos: POLE, faceTo: 1, face: 1, drawn: 0 })
 
-  const live = useRef({ flight, stops, spots, still, serverNow, onDone, view, lastSteer })
-  live.current = { flight, stops, spots, still, serverNow, onDone, view, lastSteer }
+  const live = useRef({ flight, stops, spots, still, serverNow, onDone, view, getLastSteer })
+  live.current = { flight, stops, spots, still, serverNow, onDone, view, getLastSteer }
   const doneFor = useRef<string | null>(null)
 
   // Each steer: the sleigh sets off from where it is drawn towards the new place, nose first.
@@ -272,8 +272,9 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
       const el = root.current
       if (el) {
         const st = sleigh.current
-        // A screen that joined in the middle of the flight starts from the last steer the server kept.
-        if (st.steer === null && c.lastSteer) st.steer = c.lastSteer
+        // A screen that joined in the middle of the flight starts from the last steer the server kept; the pilot's
+        // phone, after a takeover, from the last one it sent.
+        if (st.steer === null) st.steer = c.getLastSteer()
         let pose: FlightPose
         let at: { x: number; y: number; face: number; tilt: number }
         if (santa) {
@@ -336,7 +337,7 @@ export default function FlightOverlay({ flight, workshop, serverNow, onDone, bac
   if (view.phase !== 'countdown') aboard = total - stops.slice(0, view.card >= 0 ? view.card : view.index).reduce((sum, s) => sum + s.gifts, 0) - view.dropped
   // A flight Santa steers has no drawn route; one the autopilot took over has it from where the sleigh was.
   const steered = flightMode(flight) === 'santa'
-  const taken = steered ? null : takeoverLeg(flight, sleigh.current.steer ?? lastSteer, spots)
+  const taken = steered ? null : takeoverLeg(flight, sleigh.current.steer ?? getLastSteer(), spots)
   // Both lines it goes into are sentences: "Now flying over the Netherlands".
   const country = stop && !stop.home ? countryInSentence(lang, stop.code) : ''
 

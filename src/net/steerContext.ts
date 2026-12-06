@@ -5,8 +5,11 @@ import type { Steer } from './feed.ts'
 export interface SteerFeed {
   /** Every sleigh position the pilot's phone sends, as it arrives. */
   onSteer: (fn: (s: Steer) => void) => () => void
-  /** The last position heard for the flight in the air, for a screen that joins in the middle. */
-  lastSteer: Steer | null
+  /**
+   * The last position heard (or, on the pilot's phone, sent) for the flight in the air, for a screen that joins in
+   * the middle and for the first leg after a takeover. A function, stable for the connection: a steer re-renders nothing.
+   */
+  getLastSteer: () => Steer | null
 }
 
 /**
@@ -14,4 +17,4 @@ export interface SteerFeed {
  * the autopilot flies); it takes the steering from here, so none of them has to hand it down. Outside a
  * workshop (the lab) nothing is ever steered.
  */
-export const SteerContext = createContext<SteerFeed>({ onSteer: () => () => {}, lastSteer: null })
+export const SteerContext = createContext<SteerFeed>({ onSteer: () => () => {}, getLastSteer: () => null })

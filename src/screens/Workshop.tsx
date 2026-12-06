@@ -76,7 +76,7 @@ export default function Workshop({ code }: { code: string }) {
     return { role: boot.urlRole ?? kept?.role ?? null, personId: boot.urlPerson || kept?.personId || null }
   }, [boot, storage, deviceId, code])
 
-  const { status, workshop, world, clockOffset, send, steer, onFx, onSteer, lastSteer, lastError } = useWorkshop(code, deviceId, seat, { frame: embeddedFrame(frame, window) })
+  const { status, workshop, world, clockOffset, send, steer, onFx, onSteer, getLastSteer, lastError } = useWorkshop(code, deviceId, seat, { frame: embeddedFrame(frame, window) })
   const me = workshop?.devices.find((d) => d.id === deviceId) ?? null
   const person = (me && workshop?.people.find((p) => p.id === me.personId)) || null
   const role = me?.role ?? null
@@ -113,8 +113,9 @@ export default function Workshop({ code }: { code: string }) {
     }
   }), [onFx, boot, serverNow, deviceId])
 
-  // The flight overlay, wherever it is drawn, follows Santa's steering from here.
-  const steering = useMemo(() => ({ onSteer, lastSteer }), [onSteer, lastSteer])
+  // The flight overlay, wherever it is drawn, follows Santa's steering from here. Both are stable: a steer
+  // reaches the overlay without re-rendering any screen.
+  const steering = useMemo(() => ({ onSteer, getLastSteer }), [onSteer, getLastSteer])
 
   const [picking, setPicking] = useState(false)
   const [settings, setSettings] = useState(false)
@@ -131,7 +132,7 @@ export default function Workshop({ code }: { code: string }) {
     if (next !== role) send({ type: 'setRole', role: next })
     setPicking(false)
   }
-  const props: RoleScreenProps = { workshop, deviceId, me, person, send, steer, onFx, onSteer, lastSteer, serverNow, world, frame }
+  const props: RoleScreenProps = { workshop, deviceId, me, person, send, steer, onFx, onSteer, serverNow, world, frame }
   const choosing = picking || role === null
 
   let screen

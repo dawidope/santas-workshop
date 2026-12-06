@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ServerMsg } from '../../shared/protocol.ts'
 import type { Workshop } from '../../shared/types.ts'
-import { fanOut, heldAfterState, heldAfterSteer, workshopFeed, type ErrorNote } from './feed.ts'
+import { fanOut, heldAfterState, heldAfterSteer, steerKeeper, workshopFeed, type ErrorNote } from './feed.ts'
 
 function feed() {
   const errors: (ErrorNote | null)[] = []
@@ -86,5 +86,37 @@ describe('steer feed', () => {
     expect(heldAfterState(held, 4)).toBeNull()
     expect(heldAfterState(held, undefined)).toBeNull()
     expect(heldAfterState(null, 3)).toBeNull()
+  })
+
+  it('keeps the last steer for the round in the air, heard or sent by this device itself, without any render', () => {
+    const k = steerKeeper()
+    // Nothing flies: a steer has nothing to belong to.
+    k.steer({ x: 1, y: 1, at: 1 })
+    expect(k.get()).toBeNull()
+    k.state(4)
+    expect(k.get()).toBeNull()
+    // Heard from the pilot...
+    k.steer({ x: 10, y: 20, at: 5 })
+    expect(k.get()).toEqual({ x: 10, y: 20, at: 5 })
+    // ...or sent from here: the pilot never hears its own, and after a takeover it starts from the last one it sent.
+    k.steer({ x: 30, y: 40, at: 6 })
+    expect(k.get()).toEqual({ x: 30, y: 40, at: 6 })
+    // The takeover is a new state of the same round: the steer stays.
+    k.state(4)
+    expect(k.get()).toEqual({ x: 30, y: 40, at: 6 })
+    // The landing, or the next flight, forgets it.
+    k.state(undefined)
+    expect(k.get()).toBeNull()
+    k.state(5)
+    k.steer({ x: 7, y: 8, at: 9 })
+    k.state(6)
+    expect(k.get()).toBeNull()
+    // A new connection starts with nothing.
+    k.state(6)
+    k.steer({ x: 7, y: 8, at: 9 })
+    k.reset()
+    expect(k.get()).toBeNull()
+    k.steer({ x: 7, y: 8, at: 9 })
+    expect(k.get()).toBeNull()
   })
 })
