@@ -190,7 +190,7 @@ describe('tvSteerHint', () => {
 })
 
 describe('holdLastMark', () => {
-  const WJ = '⁠'
+  const WJ = '\u2060'
   it('ties the last mark to the word before it', () => {
     expect(holdLastMark('Frohe Weihnachten!')).toBe(`Frohe Weihnachten${WJ}!`)
     expect(holdLastMark('Ready?')).toBe(`Ready${WJ}?`)
