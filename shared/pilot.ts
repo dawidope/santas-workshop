@@ -19,14 +19,16 @@ export function choosePilot(w: Workshop, pressedBy: string): string | null {
   return pick?.id ?? null
 }
 
-// Whether the pilot has gone: offline past the grace, never steered, or idle too long.
+// Whether the pilot has gone: no longer a santa, offline past the grace, never steered, or idle too long.
 function pilotGone(w: Workshop, f: Flight, now: number, lastSteerAt: number | null): boolean {
   const pilot = w.devices.find((d) => d.id === f.pilot)
-  if (!pilot) return true
+  if (!pilot || pilot.role !== 'santa') return true
   if (!pilot.online && now - pilot.lastSeen > PILOT_GRACE_MS) return true
+  // A steer from before this flight started belongs to an earlier one.
+  const steered = lastSteerAt !== null && lastSteerAt >= f.startsAt ? lastSteerAt : null
   const reached = f.reached ?? 0
-  if (lastSteerAt === null && reached === 0 && now - f.startsAt > PILOT_START_IDLE_MS) return true
-  return now - Math.max(lastSteerAt ?? 0, f.movedAt ?? f.startsAt) > PILOT_IDLE_MS
+  if (steered === null && reached === 0 && now - f.startsAt > PILOT_START_IDLE_MS) return true
+  return now - Math.max(steered ?? 0, f.movedAt ?? f.startsAt) > PILOT_IDLE_MS
 }
 
 /**

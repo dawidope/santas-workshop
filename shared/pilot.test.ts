@@ -42,6 +42,20 @@ describe('autopilot', () => {
     expect(flightAfter(gone, T + 1000, T + 900).mode).toBe('auto')
   })
 
+  it('hands over at once when the pilot leaves the santa role', () => {
+    const w = flying()
+    expect(autopilot(w, T + 1000, T + 900)).toBeNull()
+    const elf = ok(applyCommand(w, 'd3', { type: 'setRole', role: 'elf' }, T + 1000)).workshop
+    expect(flightAfter(elf, T + 1000, T + 900)).toMatchObject({ mode: 'auto', pilot: null, startsAt: T + 1000 })
+  })
+
+  it('takes a steer from before the flight started for no steer at all', () => {
+    const w = flying()
+    // The last steer of an earlier flight, still in a hub's memory: the 20 s rule applies as if none came.
+    expect(flightAfter(w, T + 20_001, T - 1).mode).toBe('auto')
+    expect(autopilot(w, T + 20_001, T)).toBeNull()
+  })
+
   it('hands over after 20 s with no steer at all', () => {
     const w = flying()
     expect(autopilot(w, T + 20_000, null)).toBeNull()
