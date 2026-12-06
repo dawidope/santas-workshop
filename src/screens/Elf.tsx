@@ -107,9 +107,11 @@ function Bench({ letter, workshop, more, sleighFull, call, send, onWait }: {
     act()
   }
   // Taps on the pale "Put it in the sleigh!" while a toy is still unpacked: each makes those tiles wiggle.
+  // The class is taken off when the wiggle ends: a toy unpacked later must not wiggle without a new tap.
   const [missed, setMissed] = useState(0)
+  const [wiggling, setWiggling] = useState(false)
   const load = () => {
-    if (!ready) setMissed((x) => x + 1)
+    if (!ready) { setMissed((x) => x + 1); setWiggling(true) }
     else if (sleighFull) onWait()
     else send({ type: 'markReady', letterId: letter.id })
   }
@@ -125,7 +127,10 @@ function Bench({ letter, workshop, more, sleighFull, call, send, onWait }: {
           {letter.items.map((item, index) => {
             const wish = t(`toy.${item.toy}` as Key)
             return (
-              <li key={item.toy} className={item.packed ? undefined : wiggle(missed) || undefined}>
+              <li
+                key={item.toy} className={wiggling && !item.packed ? wiggle(missed) : undefined}
+                onAnimationEnd={(e) => { if (e.target === e.currentTarget) setWiggling(false) }}
+              >
                 <ToyTile
                   toy={item.surprise ? 'surprise' : item.toy}
                   label={item.surprise ? t('toy.surprise') : wish}

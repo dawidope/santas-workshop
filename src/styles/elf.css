@@ -143,6 +143,11 @@
   .sw-bench .hint { padding-top: 22px; }
 }
 @media (max-width: 560px) {
+  /* A narrow elf column: the full sleigh's call takes two lines. Every headline has room for two, so the call
+     moves nothing when it comes and goes. */
+  .sw-bench .sw-fullcall { white-space: normal; }
+  .sw-bench .work > h1 { min-height: 2.1em; }
+  .sw-desk2 > h1 { display: flex; align-items: center; justify-content: center; min-height: 2.1em; }
   .sw-bench .sw-lcard { flex-direction: column; align-items: flex-start; gap: 10px; }
   .sw-bench .sw-lcard .say { border-left: 0; padding-left: 0; }
   .sw-bench .sw-lcard p { font-size: 16px; }

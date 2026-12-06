@@ -78,16 +78,18 @@ export interface Played { round: number; until: number }
  * (`until`) is past (`now`): a round number met again after "New game" is someone else's flight.
  *
  * The fuse follows the flight for as long as it is known to be this device's: while its start still matches the
- * press (`local`; a santa taking the reins keeps the start and sets a much later `endsAt`), and while this device
- * steers it itself (`piloting`: a lone elf took the reins). So auto → santa → auto is still this device's flight
- * long after the `endsAt` it took off with.
+ * press (`local`; a santa taking the reins keeps the start and sets a much later `endsAt`), while this device
+ * steers it itself (`piloting`: a lone elf took the reins), and while the flight says this device (`deviceId`)
+ * pressed "Take off!" (`by`), whoever steers it now. So auto → santa → auto → santa is still this device's
+ * flight long after the `endsAt` it took off with, and after the first santa fuse too.
  */
-export function playedRound(prev: Played | null, flight: Flight | null, local: boolean, now: number, piloting = false): Played | null {
+export function playedRound(prev: Played | null, flight: Flight | null, local: boolean, now: number, piloting = false, deviceId?: string): Played | null {
   if (!flight) return null
   const same = prev?.round === flight.round ? prev : null
   if (local) return same === null ? { round: flight.round, until: flight.endsAt } : later(same, flight)
   if (same === null || now > same.until) return null
-  return piloting ? later(same, flight) : same
+  const own = piloting || (deviceId !== undefined && flight.by === deviceId)
+  return own ? later(same, flight) : same
 }
 
 const later = (p: Played, flight: Flight): Played => (flight.endsAt > p.until ? { round: p.round, until: flight.endsAt } : p)
@@ -109,7 +111,7 @@ export function localFlightShown(workshop: Workshop, deviceId: string, now: numb
   const f = workshop.flight
   // The device that steers has the cockpit instead, but the round stays its own for when the autopilot takes it back.
   const piloting = f !== null && flightMode(f) === 'santa' && f.pilot === deviceId
-  played = playedRound(played, f, local, now, piloting)
+  played = playedRound(played, f, local, now, piloting, deviceId)
   return local || (!piloting && keptLocal(f, played, workshop.devices, deviceId))
 }
 

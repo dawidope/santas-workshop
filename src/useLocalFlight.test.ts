@@ -269,3 +269,33 @@ describe('an elf whose flight a santa takes over and loses again', () => {
     expect(keptLocal({ ...back, by: undefined }, { round: 2, until: 1e9 }, [device('x', 'elf')], 'x')).toBe(true)
   })
 })
+
+describe('an elf whose flight a santa takes back a second time', () => {
+  beforeEach(() => resetLocalTakeoff())
+
+  // The elf presses Take off at 10 s: auto. A santa takes the reins at 14 s (fuse 286 s) and idles; the autopilot
+  // has it at 74 s (a new start). The santa retakes at 75 s: the start no longer matches the press, the fuse is 347 s.
+  const auto: Flight = { round: 2, startsAt: 13_000, endsAt: 27_000, stops: ['MX', 'JP', 'home'], mode: 'auto', pilot: null, by: 'e' }
+  const first: Flight = { ...auto, mode: 'santa', pilot: 's', reached: 0, movedAt: 14_000, endsAt: 286_000 }
+  const handed: Flight = { ...first, mode: 'auto', pilot: null, startsAt: 74_000, endsAt: 85_000 }
+  const second: Flight = { ...handed, mode: 'santa', pilot: 's', reached: 0, movedAt: 75_000, endsAt: 347_000 }
+  const shop = (f: Flight | null): Workshop => ({ flight: f, devices: [device('e', 'elf'), device('s', 'santa')] }) as unknown as Workshop
+
+  it('playedRound follows the fuse of a flight this device took off with, whoever steers it', () => {
+    const played = { round: 2, until: 286_000 }
+    expect(playedRound(played, second, false, 75_000, false, 'e')).toEqual({ round: 2, until: 347_000 })
+    // Someone else's flight, or one that does not say whose it is, moves nothing.
+    expect(playedRound(played, second, false, 75_000, false, 'x')).toBe(played)
+    expect(playedRound(played, { ...second, by: undefined }, false, 75_000, false, 'e')).toBe(played)
+  })
+
+  it('keeps the overlay through auto, santa, auto and santa again, past the first santa fuse', () => {
+    markLocalTakeoff(2, 10_000, 'elf')
+    expect(localFlightShown(shop(auto), 'e', 13_100)).toBe(true)
+    expect(localFlightShown(shop(first), 'e', 14_000)).toBe(true)
+    expect(localFlightShown(shop(handed), 'e', 74_000)).toBe(true)
+    expect(localFlightShown(shop(second), 'e', 75_000)).toBe(true)
+    expect(localFlightShown(shop(second), 'e', 290_000)).toBe(true)
+    expect(localFlightShown(shop(null), 'e', 300_000)).toBe(false)
+  })
+})
