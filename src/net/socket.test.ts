@@ -149,6 +149,22 @@ describe('WorkshopSocket', () => {
     s.close()
   })
 
+  it('steer is sent only while open and never queued or resent', () => {
+    const s = make()
+    s.steer(1, 2) // still connecting
+    sockets[0].open()
+    expect(sockets[0].sent).toEqual([hello()])
+    s.steer(10, 20)
+    expect(sockets[0].sent[1]).toEqual({ t: 'steer', x: 10, y: 20 })
+    sockets[0].recv(stateMsg)
+    sockets[0].drop()
+    s.steer(3, 4) // closed
+    vi.advanceTimersByTime(500)
+    sockets[1].open()
+    expect(sockets[1].sent).toEqual([hello()])
+    s.close()
+  })
+
   it('keeps at most 20 queued commands, dropping the oldest', () => {
     const s = make()
     const ids = Array.from({ length: 25 }, () => s.send({ type: 'takeOff' }))

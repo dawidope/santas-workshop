@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ServerMsg } from '../../shared/protocol.ts'
 import type { Workshop } from '../../shared/types.ts'
-import { fanOut, workshopFeed, type ErrorNote } from './feed.ts'
+import { fanOut, heldAfterState, heldAfterSteer, workshopFeed, type ErrorNote } from './feed.ts'
 
 function feed() {
   const errors: (ErrorNote | null)[] = []
@@ -61,5 +61,30 @@ describe('fanOut', () => {
     expect(seen).toEqual(['a7', 'c7'])
     expect(log).toHaveBeenCalledTimes(1)
     expect(log.mock.calls[0][1]).toBeInstanceOf(Error)
+  })
+})
+
+describe('steer feed', () => {
+  it('onSteer subscribers get each steer and one throwing subscriber does not stop others', () => {
+    const got: unknown[] = []
+    const subs = new Set<(s: { x: number; y: number; at: number }) => void>([
+      () => { throw new Error('boom') },
+      (s) => got.push(s),
+    ])
+    const on = workshopFeed({ state: () => {}, world: () => {}, fx: () => {}, error: () => {}, steer: (s) => fanOut(subs, s, () => {}) })
+    on({ t: 'steer', x: 1, y: 2, at: 5 })
+    on({ t: 'steer', x: 3, y: 4, at: 6 })
+    expect(got).toEqual([{ x: 1, y: 2, at: 5 }, { x: 3, y: 4, at: 6 }])
+  })
+
+  it('lastSteer is kept only for the flight round it arrived under', () => {
+    const st = { x: 1, y: 2, at: 5 }
+    expect(heldAfterSteer(st, undefined)).toBeNull()
+    const held = heldAfterSteer(st, 3)
+    expect(held).toEqual({ steer: st, round: 3 })
+    expect(heldAfterState(held, 3)).toBe(held)
+    expect(heldAfterState(held, 4)).toBeNull()
+    expect(heldAfterState(held, undefined)).toBeNull()
+    expect(heldAfterState(null, 3)).toBeNull()
   })
 })

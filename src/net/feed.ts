@@ -12,6 +12,22 @@ export interface FeedHandlers {
   world(world: WorldView): void
   fx(list: Fx[]): void
   error(note: ErrorNote | null): void
+  steer?(s: Steer): void
+}
+
+export interface Steer { x: number; y: number; at: number }
+
+/** The last steer with the flight round it arrived under. */
+export type HeldSteer = { steer: Steer; round: number } | null
+
+/** A steer counts for `lastSteer` only while a flight exists; without one it is dropped. */
+export function heldAfterSteer(steer: Steer, flightRound: number | undefined): HeldSteer {
+  return flightRound === undefined ? null : { steer, round: flightRound }
+}
+
+/** A new state keeps the held steer only if the flight is still the same round. */
+export function heldAfterState(held: HeldSteer, flightRound: number | undefined): HeldSteer {
+  return held && flightRound === held.round ? held : null
 }
 
 /** Routes each server message to the part of the screen's state it changes. */
@@ -23,6 +39,7 @@ export function workshopFeed(h: FeedHandlers): (m: ServerMsg) => void {
       h.error(null)
     } else if (m.t === 'world') h.world(m.world)
     else if (m.t === 'fx') h.fx(m.fx)
+    else if (m.t === 'steer') h.steer?.({ x: m.x, y: m.y, at: m.at })
     else if (m.t === 'error') h.error({ reason: m.reason, cmdId: m.cmdId ?? null, key: ++key })
   }
 }

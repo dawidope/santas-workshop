@@ -72,6 +72,11 @@ export class WorkshopSocket {
     return cmdId
   }
 
+  /** The pilot's finger position. Only while open; never queued and never resent (the next one replaces it). */
+  steer(x: number, y: number): void {
+    if (this.ws && this.opened) this.ws.send(JSON.stringify({ t: 'steer', x, y } satisfies ClientMsg))
+  }
+
   reconnectNow(): void {
     if (this.closed || (this.ws && this.opened)) return
     this.clearTimer()
