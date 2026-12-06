@@ -4,6 +4,8 @@
   background: var(--blue); color: var(--white);
   /* Where the map's left edge and the sleigh are; the cockpit writes them on this element every frame. */
   --pan: 0px; --px: .5; --py: 0;
+  /* Which way the hand drags (a unit vector), and where the arrow to a stop out of view is pinned and points. */
+  --hx: 0; --hy: 1; --ax: 0px; --ay: 0px; --aa: 0deg;
   /* The whole screen is the child's: no scrolling, no pull to refresh, no text selection under a dragging finger. */
   touch-action: none; overscroll-behavior: contain; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
@@ -37,6 +39,8 @@
 /* The map. The stage is the window; the sheet behind it slides sideways on a phone. */
 .sw-ck .ck-stage { position: absolute; left: 0; right: 0; bottom: var(--dock); height: var(--mh); cursor: grab; outline: none; touch-action: none; }
 .sw-ck .ck-stage:active { cursor: grabbing; }
+/* The sleigh starts at the pole, on the map's top edge, and its picture hangs above the map: a press there holds it too. */
+.sw-ck .ck-stage::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: calc(100cqh - var(--dock) - var(--mh)); }
 .sw-ck .ck-stage:focus-visible::after { content: ''; position: absolute; inset: 4px; border: 4px dashed var(--yel); border-radius: 18px; pointer-events: none; }
 .sw-ck .ck-map { position: absolute; left: 0; top: 0; width: var(--mw); height: var(--mh); transform: translate3d(var(--pan), 0, 0); will-change: transform; }
 .sw-ck .wm-lit { animation: sw-ck-lit .4s ease-out; }
@@ -73,6 +77,53 @@
 @keyframes sw-ck-bob { from { transform: translateY(calc(var(--u) * -.5)) rotate(-1.5deg); } to { transform: translateY(calc(var(--u) * .5)) rotate(.5deg); } }
 @keyframes sw-ck-gallop { from { transform: translateY(calc(var(--u) * -.6)) rotate(-4deg); } to { transform: translateY(calc(var(--u) * .6)) rotate(4deg); } }
 
+/* The hand that shows how: it presses on the sleigh's dot and drags it towards the stop (--hx, --hy), again and again. */
+.sw-ck .ck-hand {
+  --go: calc(var(--u) * 30);
+  position: absolute; left: 0; top: 0; width: calc(var(--u) * 18); margin-left: calc(var(--u) * -6.6); opacity: 0;
+  transform-origin: 37% 0; animation: sw-ck-hand 2.4s ease-in-out infinite; will-change: transform, opacity;
+  filter: drop-shadow(calc(var(--u) * .9) calc(var(--u) * 1.1) 0 rgba(42, 40, 123, .5));
+}
+.sw-ck .ck-hand svg { display: block; width: 100%; height: auto; }
+.sw-ck .ck-hand i { position: absolute; left: 37%; top: 4%; width: calc(var(--u) * 13); height: calc(var(--u) * 13); margin: calc(var(--u) * -6.5); border-radius: 50%; border: calc(var(--u) * 1.1) solid var(--yel); box-sizing: border-box; }
+@keyframes sw-ck-hand {
+  0% { transform: translate(0, calc(var(--u) * 5)) scale(1.2); opacity: 0; }
+  14% { transform: none; opacity: 1; }
+  24% { transform: scale(.9); opacity: 1; }
+  70% { transform: translate(calc(var(--hx) * var(--go)), calc(var(--hy) * var(--go))) scale(.9); opacity: 1; }
+  84%, 100% { transform: translate(calc(var(--hx) * var(--go)), calc(var(--hy) * var(--go) + var(--u) * 4)) scale(1.15); opacity: 0; }
+}
+
+/* The stop is off the screen: its flag at the nearest edge, on a pointer that nudges towards it.
+   The cockpit writes where it is pinned (--ax, --ay, px in the map's window) and which way it points (--aa). */
+.sw-ck .ck-arrow { position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; transform: translate3d(var(--ax), var(--ay), 0); will-change: transform; animation: sw-ck-lit .3s ease-out; }
+.sw-ck .ck-arrow-dir { position: absolute; left: 0; top: 0; transform: rotate(var(--aa)); }
+.sw-ck .ck-arrow-bob { position: absolute; left: -31px; top: -31px; width: 62px; height: 62px; animation: sw-ck-nudge .62s ease-in-out infinite alternate; }
+@keyframes sw-ck-nudge { from { transform: translateX(-12px); } to { transform: translateX(2px); } }
+.sw-ck .ck-arrow-tip { position: absolute; left: calc(100% - 7px); top: 50%; width: 28px; height: 40px; margin-top: -20px; background: var(--yel); clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.sw-ck .ck-arrow-flag { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; background: var(--white); box-shadow: 0 0 0 4px var(--yel), var(--mis) var(--navy); transform: rotate(calc(var(--aa) * -1)); }
+.sw-ck .ck-arrow-flag svg { display: block; width: 42px; height: auto; border-radius: 6px; }
+
+/* The gift leaves the sleigh and lands on the stop; a star of light where it lands. Transform and opacity only. */
+.sw-ck .ck-fall { position: absolute; width: 0; height: 0; pointer-events: none; }
+.sw-ck .ck-gift {
+  position: absolute; left: calc(var(--u) * -6); top: calc(var(--u) * -11.5); width: calc(var(--u) * 12); height: auto; transform-origin: 50% 100%;
+  animation: sw-ck-fall .6s cubic-bezier(.5, 0, .9, .6) both, sw-ck-land .34s .6s ease-out; will-change: transform;
+  filter: drop-shadow(calc(var(--u) * .7) calc(var(--u) * .9) 0 rgba(42, 40, 123, .55));
+}
+@keyframes sw-ck-fall {
+  from { transform: translate(calc(var(--fx) * var(--mw)), calc(var(--fy) * var(--mh) - var(--u) * 10)) rotate(-30deg) scale(.5); }
+  to { transform: none; }
+}
+@keyframes sw-ck-land { 35% { transform: scale(1.22, .76); } 70% { transform: scale(.94, 1.08); } }
+.sw-ck .ck-burst {
+  position: absolute; left: calc(var(--u) * -17); top: calc(var(--u) * -17); width: calc(var(--u) * 34); height: calc(var(--u) * 34); opacity: 0;
+  background: var(--yel); animation: sw-ck-burst .56s .56s ease-out both; will-change: transform, opacity;
+  clip-path: polygon(50% 0%, 59.2% 27.8%, 85.4% 14.6%, 72.2% 40.8%, 100% 50%, 72.2% 59.2%, 85.4% 85.4%, 59.2% 72.2%, 50% 100%, 40.8% 72.2%, 14.6% 85.4%, 27.8% 59.2%, 0% 50%, 27.8% 40.8%, 14.6% 14.6%, 40.8% 27.8%);
+}
+.sw-ck .ck-burst2 { background: none; clip-path: none; box-sizing: border-box; border: calc(var(--u) * 1.3) solid var(--white); border-radius: 50%; animation-delay: .66s; }
+@keyframes sw-ck-burst { from { transform: scale(.15) rotate(-24deg); opacity: 1; } 55% { opacity: 1; } to { transform: scale(1.3) rotate(14deg); opacity: 0; } }
+
 /* 3, 2, 1 over the map; the sleigh waits at the pole. */
 .sw-ck .ck-count {
   position: absolute; left: 0; right: 0; top: 50%; margin-top: -.5em; text-align: center; pointer-events: none;
@@ -92,9 +143,9 @@
 .sw-ck .ck-dock > * { grid-area: 1 / 1; }
 .sw-ck .ck-say { max-width: 100%; text-align: center; text-wrap: balance; opacity: 0; transition: opacity .16s ease-out; pointer-events: none; }
 .sw-ck .ck-hint { font: 600 clamp(19px, 5.4cqw, 24px) / 1.15 var(--text); }
-.sw-ck .ck-hello { font: 400 clamp(27px, 8.4cqw, 44px) / 1.02 var(--disp); color: var(--yel); text-shadow: .06em .07em 0 var(--navy); overflow-wrap: anywhere; transform: rotate(-2deg); }
-.sw-ck .is-hint .ck-hint, .sw-ck .is-count .ck-hint, .sw-ck .is-hello .ck-hello { opacity: 1; }
-.sw-ck .is-hello .ck-hello { animation: sw-ck-hoho .4s cubic-bezier(.3, 1.6, .6, 1); }
+/* The last seconds before the reindeer take the flight: loud, in the place of the hint. */
+.sw-ck .ck-warn { font: 400 clamp(23px, 6.8cqw, 32px) / 1.06 var(--disp); color: var(--yel); text-shadow: .06em .07em 0 var(--navy); transform: rotate(-1.5deg); }
+.sw-ck .is-hint .ck-hint, .sw-ck .is-count .ck-hint, .sw-ck .is-warn .ck-warn { opacity: 1; }
 .sw-ck .ck-drop { width: min(100% - 5px, 460px); min-height: 88px; font-size: clamp(27px, 7.8cqw, 36px); --under: var(--navy); visibility: hidden; }
 .sw-ck .ck-drop:disabled { opacity: 0; }
 .sw-ck .is-drop .ck-drop { visibility: visible; animation: sw-ck-drop .32s cubic-bezier(.3, 1.6, .6, 1); }
@@ -108,16 +159,31 @@
   .sw-ck .ck-dock { padding-bottom: 14px; }
 }
 
-/* The autopilot has the flight: one calm line over the flight everyone else sees. */
-.sw-ck-auto {
-  position: fixed; left: 50%; top: 9.2vh; z-index: 99; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 28px);
-  background: var(--navy); color: var(--white); font: 600 17px/1.15 var(--text); text-align: center; padding: 8px 16px 9px; border-radius: 99px;
-  pointer-events: none; animation: sw-ck-lit .4s ease-out;
+/* The reindeer have the flight: one wide yellow plate that gives the reins back. Over the flight everyone else sees
+   (`over`), or in Santa's own screen when the flight plays on the TV. */
+.sw-retake {
+  display: flex; align-items: center; justify-content: center; gap: 10px; box-sizing: border-box; width: 100%; min-height: 68px; padding: 7px 18px 9px 10px;
+  border-radius: 24px; background: var(--yel); color: var(--navy); box-shadow: var(--mis) var(--navy);
+  font: 400 clamp(18px, 5.1vw, 22px) / 1.1 var(--disp); text-align: left; text-wrap: balance; transition: transform .09s ease-out;
 }
-@media (min-aspect-ratio: 1/1) { .sw-ck-auto { top: 3.4vh; } }
+.sw-retake:active { transform: translate(2px, 3px); }
+.sw-retake:disabled { opacity: .7; }
+.sw-retake .deer { flex: none; display: block; width: 52px; height: 52px; border-radius: 50%; background: var(--blue); animation: sw-ck-gallop .46s ease-in-out infinite alternate; --u: 3px; }
+.sw-retake .deer svg { display: block; }
+.sw-retake .deer svg > ellipse:first-child { display: none; }
+/* On a phone the flight's map ends at 60% of the height and the stop's card comes up from the bottom: the plate lies
+   between them, where no sleigh flies. */
+.sw-retake.over { position: fixed; left: max(14px, (100vw - 520px) / 2); top: 60.6vh; z-index: 99; width: min(100vw - 33px, 520px); animation: sw-ck-card .34s cubic-bezier(.3, 1.4, .6, 1); }
+@media (min-aspect-ratio: 1/1) { .sw-retake.over { top: 3.4vh; } }
+/* A short phone: the card reaches higher, so the plate moves up onto the map's empty southern sea. */
+@media (max-height: 700px) and (max-aspect-ratio: 1/1) { .sw-retake.over { top: 57vh; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .sw-ck .ck-card, .sw-ck .wm-lit, .sw-ck .ck-sl, .sw-ck .ck-rd, .sw-ck .ck-count, .sw-ck .ck-hoho, .sw-ck .is-hello .ck-hello, .sw-ck .is-drop .ck-drop, .sw-ck-auto { animation: none; }
+  .sw-ck .ck-card, .sw-ck .wm-lit, .sw-ck .ck-sl, .sw-ck .ck-rd, .sw-ck .ck-count, .sw-ck .ck-hoho, .sw-ck .is-drop .ck-drop, .sw-ck .ck-arrow, .sw-ck .ck-arrow-bob, .sw-retake.over, .sw-retake .deer { animation: none; }
+  /* The hand stands a little way along its drag; the gift is simply on the stop, with no fall and no burst. */
+  .sw-ck .ck-hand { animation: none; opacity: 1; transform: translate(calc(var(--hx) * var(--go) * .5), calc(var(--hy) * var(--go) * .5)); }
+  .sw-ck .ck-fall { display: none; }
+  .sw-retake { transition: none; }
   .sw-ck .ck-ring { animation: none; opacity: .9; }
   .sw-ck .ck-ring2 { display: none; }
   .sw-ck .ck-turn, .sw-ck .ck-say { transition: none; }
