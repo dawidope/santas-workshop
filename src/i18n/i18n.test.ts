@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { t, type Key } from './t.ts'
+import { format, t, type Key } from './t.ts'
 import { en } from './en.ts'
 import { pl } from './pl.ts'
 import { KIDS } from '../../shared/kids.ts'
@@ -132,13 +132,18 @@ describe('t() plurals', () => {
     expect(t('pl', 'sleigh.count', { n: 25, m: 25 })).toBe('25 z\u00a025 w\u00a0saniach')
   })
 
-  it('picks a form only for a numeric n', () => {
-    expect(t('pl', 'elf.find', { n: '2' })).toBe('Znajdź 2 zabawek pod choinką')
+  it('picks a form only for a numeric n, and otherwise the plain key', () => {
+    // A neutral dictionary: each form says which one it is.
+    const dict = { apples: 'plain {n}', 'apples#one': 'one {n}', 'apples#few': 'few {n}', 'apples#many': 'many {n}' }
+    expect([1, 2, 5, 22].map((n) => format(dict, 'pl', 'apples', { n }))).toEqual(['one 1', 'few 2', 'many 5', 'few 22'])
+    expect(format(dict, 'pl', 'apples', { n: '2' })).toBe('plain 2')
+    expect(format(dict, 'pl', 'apples')).toBe('plain {n}')
+    expect(format({ apples: 'plain {n}' }, 'pl', 'apples', { n: 2 })).toBe('plain 2')
   })
 
   it('leaves English alone, which keeps its own …One keys', () => {
+    expect(Object.keys(en).filter((k) => k.includes('#'))).toEqual([])
     expect(t('en', 'elf.find', { n: 2 })).toBe('Find 2 toys under the tree')
-    expect(t('en', 'elf.find', { n: 1 })).toBe('Find 1 toys under the tree')
     expect(t('en', 'elf.findOne')).toBe('Find 1 toy under the tree')
   })
 

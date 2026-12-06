@@ -17,12 +17,19 @@ function pluralOf(lang: Lang, n: number): string {
 }
 
 /**
- * The text for `key` in `lang`, with `{var}`s filled in. With a numeric `n`, a `${key}#one|few|many` form of the
- * language wins over the plain key (only Polish has them; English callers pick their own `…One` keys).
+ * The text for `key` in `dict`, with `{var}`s filled in. With a numeric `n`, a `${key}#one|few|many` form (by the
+ * plural rules of `lang`) wins over the plain key; anything else gets the plain key. Undefined when `dict` has neither.
+ */
+export function format(dict: Record<string, string>, lang: Lang, key: string, vars?: Vars): string | undefined {
+  const n = vars?.n
+  const s: string | undefined = (typeof n === 'number' ? dict[`${key}#${pluralOf(lang, n)}`] : undefined) ?? dict[key]
+  return vars && s !== undefined ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : s
+}
+
+/**
+ * The text for `key` in `lang`, with `{var}`s filled in, or the English one if the language has none. With a
+ * numeric `n`, a plural form of the language wins (only Polish has them; English callers pick their own `…One` keys).
  */
 export function t(lang: Lang, key: Key, vars?: Vars): string {
-  const dict = DICTS[lang] ?? en
-  const n = vars?.n
-  const s = (typeof n === 'number' ? dict[`${key}#${pluralOf(lang, n)}`] : undefined) ?? dict[key] ?? en[key]
-  return vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : s
+  return format(DICTS[lang] ?? en, lang, key, vars) ?? format(en, 'en', key, vars) ?? key
 }
