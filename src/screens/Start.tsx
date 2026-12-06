@@ -50,7 +50,7 @@ export default function Start() {
   }
 
   return (
-    <main className="sw-start">
+    <main className={last ? 'sw-start four' : 'sw-start'}>
       <div className="sw-cover sw-onsky">
         <div className="sky"><NightSky /></div>
         <h1>{t('start.title')}</h1>
@@ -78,11 +78,12 @@ export default function Start() {
               spellCheck={false} maxLength={12} placeholder={t('join.placeholder')} enterKeyHint="go"
               onChange={(e) => { setCode(e.target.value.toUpperCase()); setError(null) }}
             />
-            {error && <p className="sw-note err" role="alert">{t(error)}</p>}
             <div className="sw-joinrow">
               <Button ink="plain" onClick={() => { setJoining(false); setError(null) }}>{t('start.joinBack')}</Button>
               <Button ink="blue" type="submit" disabled={busy !== null || code.trim() === ''}>{t('join.go')}</Button>
             </div>
+            {/* Under the buttons, so they stay where they are when it shows. */}
+            {error && <p className="sw-note err" role="alert">{t(error)}</p>}
           </form>
         ) : (
           <>

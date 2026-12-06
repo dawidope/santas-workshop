@@ -99,6 +99,13 @@ button { border: 0; background: none; padding: 0; cursor: pointer; touch-action:
 .sw-langchip span { display: block; background: var(--white); color: var(--navy); font: 400 19px/1 var(--disp); padding: 9px 15px 11px; border-radius: 99px; box-shadow: var(--mis-s) var(--navy); white-space: nowrap; transition: transform .09s ease-out, box-shadow .09s ease-out; }
 .sw-langchip:active span { transform: translate(2px, 3px); box-shadow: 1px 1px 0 var(--navy); }
 
+/* With "Back to CODE" there are four buttons: the cover gives up a strip of sky and the rows sit a little closer,
+   so a 390 x 844 phone shows the whole page, privacy note included, without scrolling. */
+@media (max-width: 819.98px), (max-height: 559.98px) {
+  .sw-start.four .sw-cover { height: clamp(220px, 32vh, 340px); }
+  .sw-start.four .sw-desk { gap: 14px; padding-bottom: 16px; }
+}
+
 @media (min-width: 820px) and (min-height: 560px) {
   .sw-start { position: relative; flex-direction: row; align-items: center; justify-content: flex-end; padding: 28px clamp(28px, 4.5vw, 64px); min-height: 100vh; }
   .sw-cover { position: absolute; inset: 0; height: auto; }
