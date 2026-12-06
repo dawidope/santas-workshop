@@ -1,34 +1,43 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Command, ErrorReason, Fx, ServerMsg, WorldView } from '../../shared/protocol.ts'
-import type { Workshop } from '../../shared/types.ts'
+import type { Command, Fx, WorldView } from '../../shared/protocol.ts'
+import type { Role, Workshop } from '../../shared/types.ts'
 import type { Seat } from '../device.ts'
+import { fanOut, workshopFeed, type ErrorNote } from './feed.ts'
+import { hiddenRest, mayRest } from './hiddenRest.ts'
 import { WorkshopSocket, type ConnStatus } from './socket.ts'
 
-export function useWorkshop(code: string, deviceId: string, seat: () => Seat) {
+/** `frame`: a screen inside the demo page, which may let go of its socket when the whole page is hidden. */
+export function useWorkshop(code: string, deviceId: string, seat: () => Seat, opts: { frame?: boolean } = {}) {
   const [status, setStatus] = useState<ConnStatus>('connecting')
   const [workshop, setWorkshop] = useState<Workshop | null>(null)
   const [world, setWorld] = useState<WorldView | null>(null)
   const [clockOffset, setClockOffset] = useState(0)
-  const [lastError, setLastError] = useState<ErrorReason | null>(null)
+  const [lastError, setLastError] = useState<ErrorNote | null>(null)
   const sockRef = useRef<WorkshopSocket | null>(null)
   const fxSubs = useRef(new Set<(fx: Fx[]) => void>())
   const seatRef = useRef(seat)
   seatRef.current = seat
+  const frame = useRef(opts.frame === true)
+  frame.current = opts.frame === true
 
   useEffect(() => {
     setStatus('connecting')
     setWorkshop(null)
     setWorld(null)
     setLastError(null)
+    // This screen's role as the server last said; until a state arrives, the seat it says hello with.
+    let role: Role | null | undefined
     const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/${code}`
-    const onMessage = (m: ServerMsg) => {
-      if (m.t === 'state') {
-        setWorkshop(m.workshop)
-        setClockOffset(m.now - Date.now())
-      } else if (m.t === 'world') setWorld(m.world)
-      else if (m.t === 'fx') fxSubs.current.forEach((fn) => fn(m.fx))
-      else if (m.t === 'error') setLastError(m.reason)
-    }
+    const onMessage = workshopFeed({
+      state: (w, now) => {
+        role = w.devices.find((d) => d.id === deviceId)?.role ?? null
+        setWorkshop(w)
+        setClockOffset(now - Date.now())
+      },
+      world: setWorld,
+      fx: (list) => fanOut(fxSubs.current, list),
+      error: setLastError,
+    })
     const sock = new WorkshopSocket({
       url,
       hello: () => ({ t: 'hello', deviceId, ...seatRef.current() }),
@@ -36,10 +45,18 @@ export function useWorkshop(code: string, deviceId: string, seat: () => Seat) {
       onStatus: setStatus,
     })
     sockRef.current = sock
-    const onVisible = () => { if (document.visibilityState === 'visible') sock.reconnectNow() }
-    document.addEventListener('visibilitychange', onVisible)
+    // A page hidden for long lets go of its socket (not the TV board); it comes back the moment it shows.
+    const hidden = hiddenRest({
+      visible: () => document.visibilityState === 'visible',
+      mayRest: () => mayRest(role === undefined ? seatRef.current().role : role, frame.current),
+      rest: () => sock.sleep(),
+      wake: () => sock.reconnectNow(),
+    })
+    hidden.start()
+    document.addEventListener('visibilitychange', hidden.change)
     return () => {
-      document.removeEventListener('visibilitychange', onVisible)
+      document.removeEventListener('visibilitychange', hidden.change)
+      hidden.stop()
       sock.close()
       if (sockRef.current === sock) sockRef.current = null
     }

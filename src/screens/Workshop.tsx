@@ -74,7 +74,7 @@ export default function Workshop({ code }: { code: string }) {
     return { role: boot.urlRole ?? kept?.role ?? null, personId: boot.urlPerson || kept?.personId || null }
   }, [boot, storage, deviceId, code])
 
-  const { status, workshop, world, clockOffset, send, onFx, lastError } = useWorkshop(code, deviceId, seat)
+  const { status, workshop, world, clockOffset, send, onFx, lastError } = useWorkshop(code, deviceId, seat, { frame })
   const me = workshop?.devices.find((d) => d.id === deviceId) ?? null
   const person = (me && workshop?.people.find((p) => p.id === me.personId)) || null
   const role = me?.role ?? null
@@ -145,7 +145,7 @@ export default function Workshop({ code }: { code: string }) {
   const [settings, setSettings] = useState(false)
   const closeSettings = useCallback(() => setSettings(false), [])
 
-  const block = connBlock(status, lastError, workshop !== null)
+  const block = connBlock(status, lastError?.reason ?? null, workshop !== null)
   if (block) return <LangProvider lang={lang}><ConnScreen kind={block} /></LangProvider>
   if (!workshop || !me) return <LangProvider lang={lang}><Waiting /></LangProvider>
 
