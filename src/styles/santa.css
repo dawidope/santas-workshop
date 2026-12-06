@@ -1,16 +1,20 @@
 /* ---------- Santa (phone): the sleigh or the gifts to carry above, the shout and the sleigh strip below ---------- */
+/* Santa's phone is exactly one viewport tall: the gift tags scroll in their own box, so the page never grows
+   a scrollbar and the shout and the sleigh strip stay where they are. */
+.sw-shell:has(> .sw-stage > .sw-santa) { height: 100vh; height: 100dvh; }
 .sw-santa { position: relative; flex: 1; display: flex; flex-direction: column; gap: 16px; min-height: 0; padding: 2px var(--pad) 18px; width: 100%; max-width: 680px; margin: 0 auto; }
 
-/* The shout and the sleigh stay in reach while a long list scrolls behind them. */
-.sw-santa .dock { margin-top: auto; position: sticky; bottom: 18px; z-index: 5; display: grid; gap: 14px; background: var(--paper); box-shadow: 0 18px 0 var(--paper), 0 -10px 0 var(--paper); }
+/* The shout and the sleigh are the screen's fixed bottom rows; a long list scrolls above them. */
+.sw-santa .dock { position: relative; flex: none; margin-top: auto; z-index: 5; display: grid; gap: 14px; }
+.sw-santa .dock::before { content: ''; position: absolute; left: calc(-1 * var(--pad)); right: calc(-1 * var(--pad)); bottom: 100%; height: 16px; pointer-events: none; background: linear-gradient(to top, var(--paper), rgba(241, 240, 234, 0)); }
 .sw-hoho { min-height: 84px; font-size: clamp(34px, 9.4vw, 44px); --under: var(--navy); }
 .sw-hoho span { display: block; transform-origin: 50% 60%; }
 
 /* Before the flight: Santa's own sleigh, big, on the snow under a few stars. */
-.sw-santa .hero { position: relative; flex: 1; min-height: 250px; border-radius: 28px; overflow: hidden; background: var(--blue); color: var(--white); display: flex; flex-direction: column; isolation: isolate; }
+.sw-santa .hero { position: relative; flex: 1 1 0; min-height: 0; container-type: size; border-radius: 28px; overflow: hidden; background: var(--blue); color: var(--white); display: flex; flex-direction: column; isolation: isolate; }
 .sw-santa .hero::after { content: ''; position: absolute; z-index: -1; left: -25%; right: -25%; bottom: 0; height: 24%; border-radius: 50% 50% 0 0 / 100% 100% 0 0; background: var(--paper); }
-.sw-santa .hero h1 { margin: clamp(22px, 5vh, 46px) 22px 0; font-size: clamp(30px, 8.4vw, 46px); line-height: 1.04; text-align: center; text-wrap: balance; color: var(--yel); }
-.sw-santa .hero .big { display: block; width: min(84%, 420px); margin: auto auto 7%; transform-origin: 30% 90%; }
+.sw-santa .hero h1 { margin: clamp(12px, 5vh, 46px) 22px 0; font-size: clamp(30px, 8.4vw, 46px); line-height: 1.04; text-align: center; text-wrap: balance; color: var(--yel); }
+.sw-santa .hero .big { display: block; width: min(84%, 420px, 92cqh); margin: auto auto 7%; transform-origin: 30% 90%; }
 .sw-santa .hero.flying .big { margin-bottom: 34%; animation: sw-sleigh-glide 2.6s ease-in-out infinite alternate; }
 .sw-santa .hero.flying .big svg > ellipse:first-child { display: none; }
 .sw-santa .hero .s { position: absolute; z-index: -1; width: 6px; height: 6px; border-radius: 50%; background: var(--yel); }
@@ -21,7 +25,8 @@
 .sw-santa .hero .s.e { left: 47%; top: 40%; width: 4px; height: 4px; background: var(--white); }
 
 /* After the flight: one gift tag for every present waiting in the sleigh box. */
-.sw-santa .list { list-style: none; margin: 0; padding: 4px 6px 6px 0; display: grid; gap: 18px; }
+.sw-santa .list { flex: 1 1 0; min-height: 0; align-content: start; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; list-style: none; margin: -8px calc(-1 * var(--pad)) -10px; padding: 12px calc(var(--pad) + 6px) 18px var(--pad); display: grid; gap: 18px; }
+.sw-santa .list::-webkit-scrollbar { display: none; }
 .sw-tag {
   position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px 14px;
   background: var(--white); border-radius: var(--r-card); padding: 14px 16px 20px 16px; box-shadow: var(--mis) var(--blue);
@@ -36,14 +41,18 @@
 .sw-tag p { display: flex; align-items: center; gap: 8px; margin-top: 6px; font: 600 18px/1.1 var(--text); }
 .sw-tag p svg { color: var(--blue); flex: none; }
 .sw-tag .sw-btn { grid-column: 1 / -1; min-height: 68px; }
+/* Handed over: the tag keeps its place, stamped and printed pale, until the sleigh box is empty. */
+.sw-tag.given, .sw-tag.given:nth-child(even) { box-shadow: var(--mis) var(--tint); }
+.sw-tag.given .av, .sw-tag.given .who { opacity: .55; }
+.sw-tag.given .sw-stampdot { right: 10px; top: 10px; width: 46px; height: 46px; animation: sw-stamp .2s cubic-bezier(.3, 1.6, .6, 1); }
 
 /* Nothing left to carry. */
-.sw-santa .done { flex: 1; display: grid; place-content: center; justify-items: center; gap: 10px; text-align: center; padding: 12px 6px 20px; }
+.sw-santa .done { flex: 1 1 0; min-height: 0; overflow: hidden; display: grid; place-content: center; justify-items: center; gap: 10px; text-align: center; padding: 12px 6px 20px; }
 .sw-santa .done .deer { position: relative; display: block; margin-bottom: 6px; }
 .sw-santa .done .sw-stampdot { right: -30px; top: auto; bottom: 18px; width: 56px; height: 56px; animation: sw-stamp .2s cubic-bezier(.3, 1.6, .6, 1); }
 .sw-santa .done h1 { font-size: clamp(34px, 9.6vw, 50px); line-height: 1.04; text-wrap: balance; }
 .sw-santa .done p { font: 500 19px/1.3 var(--text); max-width: 21em; text-wrap: balance; }
 
 @media (prefers-reduced-motion: reduce) {
-  .sw-tag, .sw-santa .hero.flying .big, .sw-santa .done .sw-stampdot { animation: none; }
+  .sw-tag, .sw-tag.given .sw-stampdot, .sw-santa .hero.flying .big, .sw-santa .done .sw-stampdot { animation: none; }
 }

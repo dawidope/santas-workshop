@@ -11,16 +11,10 @@ import LocalFlight from '../components/LocalFlight.tsx'
 import SleighStrip from '../components/SleighStrip.tsx'
 import { useT } from '../i18n/index.tsx'
 import '../styles/santa.css'
+import { deliveries, deliveryList, family } from './santaList.ts'
 import type { RoleScreenProps } from './types.ts'
 
-const oldestFirst = (a: Letter, b: Letter) => a.createdAt - b.createdAt || a.id.localeCompare(b.id, undefined, { numeric: true })
-const family = (l: Letter) => l.from.kind === 'person'
-
-/** Gifts for the family that have landed and are waiting in the sleigh box, oldest first. */
-export function deliveries(w: Workshop): Letter[] {
-  const inAir = w.flight?.round ?? null
-  return w.letters.filter((l) => family(l) && l.status === 'flown' && l.round !== inAir).sort(oldestFirst)
-}
+export { deliveries }
 
 /** One gift to carry: who it is for, how many toys are inside, and the button for when it is in their hands. */
 function Delivery({ letter, workshop, send }: { letter: Letter; workshop: Workshop; send: RoleScreenProps['send'] }) {
@@ -28,15 +22,18 @@ function Delivery({ letter, workshop, send }: { letter: Letter; workshop: Worksh
   const to = senderOf(letter, workshop)
   const n = letter.items.length
   const [sent, setSent] = useState(false)
+  // Handed over: the tag stays where it is, stamped, until the whole sleigh box is empty.
+  const done = letter.status !== 'flown'
   return (
-    <li className="sw-tag">
+    <li className={done ? 'sw-tag given' : 'sw-tag'}>
+      {done && <i className="sw-stampdot green"><Icon name="check" size={22} /></i>}
       {to.kind === 'person' && to.avatar && <span className="av"><Avatar id={to.avatar} size={64} /></span>}
       <div className="who">
         <h2>{t('santa.deliver', { name: to.name })}</h2>
         <p><Icon name="box" size={22} />{n === 1 ? t('santa.toysOne') : t('santa.toys', { n })}</p>
       </div>
       <Button
-        ink="green" icon="check" wide disabled={sent}
+        ink="green" icon="check" wide disabled={sent || done}
         onClick={() => { setSent(true); send({ type: 'deliver', letterId: letter.id }) }}
       >
         {t('santa.delivered')}
@@ -73,7 +70,7 @@ function HoHoHo() {
 /** The phone in Santa's hand: send the sleigh off, then carry each landed gift to the person it is for. */
 export default function Santa({ workshop, deviceId, send, serverNow }: RoleScreenProps) {
   const t = useT()
-  const todo = deliveries(workshop)
+  const todo = deliveryList(workshop)
   const loaded = sleighCount(workshop)
   const flight = workshop.flight
   const flying = flight !== null

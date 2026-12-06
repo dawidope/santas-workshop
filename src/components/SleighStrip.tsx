@@ -10,7 +10,8 @@ import Button from './Button.tsx'
 
 /**
  * The sleigh at the bottom of the elf's and Santa's screens: how many gifts are in, and the
- * "Take off!" button once there is at least one. A full sleigh makes the button pulse.
+ * "Take off!" button. The button is always there, printed pale until there is a gift to fly,
+ * so the strip never changes its height. A full sleigh makes the button call with a ring of light.
  */
 export default function SleighStrip({ workshop, send, serverNow }: { workshop: Workshop } & Pick<RoleScreenProps, 'send' | 'serverNow'>) {
   const t = useT()
@@ -63,11 +64,9 @@ export default function SleighStrip({ workshop, send, serverNow }: { workshop: W
           <b>{count}</b>
         )}
       </p>
-      {n > 0 && (
-        <Button ink="yellow" icon="sleigh" className="go" disabled={flying} onClick={takeOff}>
-          {t('sleigh.takeoff')}
-        </Button>
-      )}
+      <Button ink="yellow" icon="sleigh" className="go" disabled={flying || n === 0} onClick={takeOff}>
+        {t('sleigh.takeoff')}
+      </Button>
     </section>
   )
 }
