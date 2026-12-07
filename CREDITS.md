@@ -6,3 +6,4 @@
   It stays under the SIL Open Font License 1.1; the licence and copyright are in `src/fonts/OFL.txt`.
 - Jost, SIL Open Font License 1.1, via Fontsource (`@fontsource/jost`).
 - World map: Natural Earth (public domain) via world-atlas (ISC).
+- Demo video (linked from the README, not in this repository): music "Christmas Background" by AtlasAudio, from Pixabay, under the Pixabay Content License.
