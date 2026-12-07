@@ -105,4 +105,12 @@
 /* A real phone cannot get wider: it keeps the links and drops the advice. */
 @media (max-width: 699.98px) {
   .sw-demofb header p { display: none; }
+  /* Three links, one to a row: 48 px each (still a full finger) leaves the elf's tablet its room. */
+  .sw-demofb nav a { min-height: 48px; }
 }
+
+/* The way out to a real game: a pink plate beside the code on the stage, a third link in the narrow fallback's
+   bottom row, and a link under "Start the demo" on the cover. */
+.sw-demo header .real { display: inline-block; font: 400 calc(19 * var(--u))/1 var(--disp); color: var(--white); background: var(--pink); padding: calc(8 * var(--u)) calc(16 * var(--u)) calc(10 * var(--u)); border-radius: 99px; box-shadow: calc(3 * var(--u)) calc(4 * var(--u)) 0 var(--navy); text-decoration: none; white-space: nowrap; }
+.sw-demo header .real:active { translate: 2px 3px; box-shadow: none; }
+.sw-demoreal { align-self: center; justify-self: center; font: 600 18px/1.2 var(--text); color: var(--navy); text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }

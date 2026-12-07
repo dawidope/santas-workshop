@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import '../styles/demo.css'
 import { Icon } from '../art/icons.tsx'
 import { NightSky, Reindeer, SleighArt } from '../art/scene.tsx'
@@ -130,6 +130,20 @@ function frameUrl(code: string, device: string, role: string, extra: string): st
   return `/w/${encodeURIComponent(code)}?device=${device}&role=${role}${extra}&frame=1`
 }
 
+/**
+ * The way out of the demo into a real game: the start screen, where a family opens its own workshop. A plain link
+ * that the router takes over, so it also opens in a new tab.
+ */
+function PlayForReal({ className, children }: { className: string; children?: ReactNode }) {
+  const t = useT()
+  return (
+    <a className={className} href="/" onClick={(e) => { if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); navigate('/') }}>
+      {children}
+      {t('demo.real')}
+    </a>
+  )
+}
+
 /** The cover: one button whose tap unlocks sound for the whole demo and opens the workshop. */
 function Cover({ busy, error, onStart }: { busy: boolean; error: boolean; onStart: () => void }) {
   const t = useT()
@@ -154,6 +168,7 @@ function Cover({ busy, error, onStart }: { busy: boolean; error: boolean; onStar
           <li>{t('demo.step4')}</li>
         </ol>
         <Button ink="pink" wide onClick={onStart} disabled={busy}>{busy ? t('demo.starting') : t('demo.start')}</Button>
+        <a className="sw-demoreal" href="/" onClick={(e) => { if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); navigate('/') }}>{t('demo.realCover')}</a>
         {error && <p className="sw-note err" role="alert">{t('start.failed')}</p>}
         <p className="sw-privacy">
           <span className="sw-disc"><Icon name="bell" size={20} /></span>
@@ -199,6 +214,9 @@ function Fallback({ code, touch, elfUrl, phoneUrl, boardUrl }: { code: string; t
           <Icon name="star" size={20} />
           {t('demo.openBoard')}
         </a>
+        <PlayForReal className="real">
+          <Icon name="house" size={20} />
+        </PlayForReal>
       </nav>
     </main>
   )
@@ -245,6 +263,7 @@ function Stage({ L, W, H, code, urls, joinUrl, phoneRole, onPhoneRole, onLoaded 
           {/* The three frames have no switch of their own: they follow this one. */}
           <LangSwitch size="sm" />
           <span className="sw-code">{code}</span>
+          <PlayForReal className="real" />
         </div>
       </header>
 

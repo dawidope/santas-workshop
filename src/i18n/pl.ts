@@ -294,6 +294,8 @@ const words: Record<Key, string> & Forms = {
   'demo.intro': 'Jeden warsztat na trzech ekranach. Zagraj na wszystkich z tego laptopa.',
   'demo.start': 'Uruchom demo',
   'demo.starting': 'Otwieram demo...',
+  'demo.real': 'Zagraj naprawdę',
+  'demo.realCover': 'Albo otwórz prawdziwy warsztat dla rodziny',
   'demo.soundNote': 'Włącz dźwięk: telewizor dzwoni, pyka i pobrzękuje.',
   'demo.serverDoes': 'Netlify Server prowadzi ten warsztat: synchronizuje wszystkie trzy ekrany i przysyła listy od dzieci z całego świata',
   'demo.rate': 'Za dużo prób z tego miejsca. Spróbuj jeszcze raz za kilka minut.',

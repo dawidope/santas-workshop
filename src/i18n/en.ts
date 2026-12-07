@@ -253,6 +253,8 @@ export const en = {
   'demo.intro': 'One workshop on three screens. Play all of them from this laptop.',
   'demo.start': 'Start the demo',
   'demo.starting': 'Opening the demo...',
+  'demo.real': 'Play for real',
+  'demo.realCover': 'Or open a real workshop for your family',
   'demo.soundNote': 'Turn the sound on: the TV rings, pops and jingles.',
   'demo.serverDoes': 'Netlify Server runs this workshop: it syncs all three screens and sends letters from children around the world',
   'demo.rate': 'Too many demos from here right now. Try again in a few minutes',
