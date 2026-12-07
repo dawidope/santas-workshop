@@ -83,6 +83,45 @@
   .sw-dock { gap: 8px; padding: 8px var(--pad) 12px; }
 }
 
+/* A computer or a tablet held across: the greeting across the top, the toys on the left and the letter on the
+   right, as a card with its three places and the send button. The six toys of a group show whole without scrolling,
+   and the whole screen keeps to a readable size on a big monitor, centred in the window. */
+@media (min-width: 900px) and (min-aspect-ratio: 5/4) {
+  .sw-write {
+    max-height: 780px; max-width: 1160px; margin: auto;
+    display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 30%, 360px); grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas: "head head" "groups dock" "cat dock"; column-gap: clamp(12px, 2vw, 28px);
+  }
+  .sw-write .head { grid-area: head; padding-bottom: 12px; }
+  .sw-write .head.both .sw-title { grid-column: 1; }
+  .sw-write .head.both .back { grid-row: 1 / span 2; align-self: center; }
+  .sw-groups { grid-area: groups; padding-right: 0; }
+  /* `contain: size`: the toys add no height of their own while the page works out its height (the shell's
+     `flex: 1` makes that a content size), so the box takes what the window has and scrolls only when it must. */
+  .sw-cat { grid-area: cat; contain: size; padding-right: 0; grid-auto-rows: minmax(84px, 220px); }
+  .sw-cat .sw-toy b { font-size: 18px; }
+  .sw-dock {
+    grid-area: dock; align-self: start; margin: 4px var(--pad) 0 0; padding: 20px 20px 22px; gap: 18px;
+    border-radius: 24px; background: var(--white); box-shadow: var(--mis) var(--tint);
+  }
+  .sw-dock::before { display: none; }
+  .sw-dock .note { left: 12px; max-width: calc(100% - 24px); }
+  .sw-tray { flex-wrap: wrap; gap: 12px; }
+  .sw-tray .say { flex: 1 1 100%; max-width: none; margin: 0; font-size: 18px; }
+  .sw-tray .slot { flex: 1 1 0; width: auto; height: auto; aspect-ratio: 1; max-width: 96px; border-radius: 18px; }
+  .sw-tray .slot svg { width: 62%; height: auto; }
+  /* "Wyślij do Mikołaja" on one line in the narrowest card (a 1024 px tablet held across). */
+  .sw-dock > .sw-btn { padding-inline: 16px; font-size: clamp(22px, 2.3vw, 28px); white-space: nowrap; }
+}
+/* A phone turned on its side: a smaller greeting, so a row of toys still shows under the tabs. */
+@media (min-width: 900px) and (min-aspect-ratio: 5/4) and (max-height: 500px) {
+  .sw-write .head { padding-bottom: 6px; }
+  .sw-write .head h1, .sw-write .head.both h1 { font-size: 32px; }
+  .sw-write .head .ask { margin-top: 0; }
+  .sw-write .head .ask .sw-speaker { width: 48px; height: 48px; }
+  .sw-groups .pic svg { width: 28px; height: 28px; }
+}
+
 /* The letter leaves: the envelope lands, takes a breath and flies off to the north. */
 .sw-fly { position: fixed; inset: 0; z-index: 70; display: grid; place-content: center; justify-items: center; gap: 26px; padding: 24px var(--pad); background: var(--paper); text-align: center; overflow: hidden; animation: sw-fade .18s ease-out; }
 .sw-fly h2 { font-size: clamp(30px, 8.4vw, 40px); max-width: 9em; }
@@ -191,3 +230,10 @@
 .sw-write .head .ask p { margin-top: 0; }
 .sw-speaker { width: 64px; height: 64px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--blue); color: var(--white); box-shadow: var(--mis-s) var(--navy); }
 .sw-speaker:active { transform: translate(2px, 3px); box-shadow: 1px 1px 0 var(--navy); }
+
+/* A computer or a tablet held across: the letters two to a row, "Write another letter" under them. */
+@media (min-width: 900px) and (min-aspect-ratio: 5/4) {
+  .sw-mail { max-width: 1000px; }
+  .sw-track { grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); align-items: start; }
+  .sw-mail .end { width: min(100%, 480px); margin: 0 auto; }
+}

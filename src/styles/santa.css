@@ -3,6 +3,8 @@
    a scrollbar and the shout and the sleigh strip stay where they are. */
 .sw-shell:has(> .sw-stage > .sw-santa) { height: 100vh; height: 100dvh; }
 .sw-santa { position: relative; flex: 1; display: flex; flex-direction: column; gap: 16px; min-height: 0; padding: 2px var(--pad) 18px; width: 100%; max-width: 680px; margin: 0 auto; }
+/* The sleigh, the gifts to carry or "all done": the column above the dock (beside it on a wide screen). */
+.sw-santa > .main { position: relative; flex: 1 1 0; display: flex; flex-direction: column; gap: 16px; min-height: 0; min-width: 0; }
 
 /* The shout and the sleigh are the screen's fixed bottom rows; a long list scrolls above them. */
 .sw-santa .dock { position: relative; flex: none; margin-top: auto; z-index: 5; display: grid; gap: 14px; }
@@ -37,11 +39,11 @@
   .sw-santa .hero:has(.level) .big { display: none; }
 }
 /* Under the gifts still to carry the two plates stand on the paper: a row of their own between the list and the shout. */
-.sw-santa > .fly { margin: 0 auto; }
-.sw-santa > .fly > p { margin-bottom: 6px; }
+.sw-santa .main > .fly { margin: 0 auto; }
+.sw-santa .main > .fly > p { margin-bottom: 6px; }
 /* The reins of a flight that plays on the TV: in the hero under the headline, or in the picker's row under the list. */
 .sw-santa .hero .sw-retake { flex: none; width: min(100% - 32px, 380px); margin: clamp(10px, 2.6vh, 20px) auto 0; }
-.sw-santa > .sw-retake:not(.over) { flex: none; width: min(100% - 6px, 380px); margin: 0 auto 2px; }
+.sw-santa .main > .sw-retake:not(.over) { flex: none; width: min(100% - 6px, 380px); margin: 0 auto 2px; }
 .sw-santa .hero :focus-visible { outline-color: var(--yel); }
 /* A hero too short for both (a small phone with the elf banner up) keeps the headline whole and leaves the sleigh
    to the strip below, instead of cutting them both. */
@@ -111,6 +113,44 @@
 
 /* A short phone: a lower shout, so the hero keeps room for its headline. */
 @media (max-height: 600px) { .sw-hoho { min-height: 68px; font-size: clamp(28px, 8.4vw, 36px); } }
+
+/* A computer or a tablet held across: two columns, so nothing is squeezed into a phone's strip. The sleigh (or the gifts
+   to carry) takes the left, and the shout above a tall sleigh card stands on the right. */
+@media (min-width: 900px) and (min-aspect-ratio: 5/4) {
+  .sw-santa { flex-direction: row; gap: clamp(18px, 2.4vw, 32px); max-width: 1240px; max-height: 820px; margin: auto; }
+  .sw-santa > .main { flex: 1.55 1 0; }
+  .sw-santa .dock { flex: 1 1 0; min-width: 320px; max-width: 440px; margin-top: 0; display: flex; flex-direction: column; gap: 16px; }
+  .sw-santa .dock::before { display: none; }
+  .sw-santa .sw-hoho { flex: none; min-height: clamp(84px, 15vh, 132px); font-size: clamp(36px, 3.4vw, 50px); }
+  .sw-santa .dock .sw-sleigh {
+    flex: 1 1 auto; min-height: 0; flex-direction: column; flex-wrap: nowrap; justify-content: center; align-items: stretch;
+    gap: clamp(10px, 2.4vh, 22px); padding: clamp(14px, 3vh, 30px) 24px clamp(16px, 3.2vh, 30px); text-align: center;
+  }
+  .sw-santa .dock .sw-sleigh .art { align-self: center; width: min(80%, 300px, 44vh); }
+  .sw-santa .dock .sw-sleigh .txt { flex: none; height: auto; justify-items: center; padding: 0; }
+  .sw-santa .dock .sw-sleigh .txt b { font-size: clamp(26px, 2.6vw, 36px); }
+  .sw-santa .dock .sw-sleigh .txt b.long { font-size: clamp(22px, 2.2vw, 30px); }
+  .sw-santa .dock .sw-sleigh .txt small { display: block; font-size: 18px; }
+  .sw-santa .dock .sw-sleigh .go { flex: none; align-self: stretch; min-height: 76px; }
+  .sw-santa .dock .sw-sleigh .s.a { left: 12%; top: 12%; }
+  .sw-santa .dock .sw-sleigh .s.d { left: 84%; bottom: 36%; }
+  /* The sleigh in the hero may grow with the room it has. */
+  .sw-santa .hero .big { width: min(80%, 580px, 85cqh); }
+  .sw-santa .hero:has(.level) .big { width: min(80%, 580px, (100cqh - 246px) * 1.6); }
+  .sw-santa .hero h1 { font-size: clamp(36px, 3.6vw, 54px); }
+  /* The gift tags: two to a row when the column has room for them. */
+  .sw-santa .list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); align-items: start; }
+}
+/* The same wide screen, but short (a laptop with the browser's bars): the shout and the strip get thinner. */
+@media (min-width: 900px) and (min-aspect-ratio: 5/4) and (max-height: 680px) {
+  .sw-santa .sw-hoho { min-height: 76px; }
+  .sw-santa .dock .sw-sleigh .art { width: min(80%, 260px, 36vh); }
+  .sw-santa .dock .sw-sleigh .go { min-height: 68px; }
+}
+/* A phone turned on its side: the little sleigh leaves the strip, the big one in the hero is enough. */
+@media (min-width: 900px) and (min-aspect-ratio: 5/4) and (max-height: 500px) {
+  .sw-santa .dock .sw-sleigh .art { display: none; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .sw-tag, .sw-tag.given .sw-stampdot, .sw-santa .hero.flying .big, .sw-santa .done .sw-stampdot, .sw-santa .thanked, .sw-santa .thanked .deer { animation: none; }

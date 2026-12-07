@@ -3,10 +3,13 @@
   position: relative; flex: none; display: flex; align-items: center; gap: clamp(12px, 2.4vw, 26px);
   min-height: 124px; padding: 10px clamp(14px, 2.6vw, 28px) 12px clamp(10px, 1.6vw, 18px);
   border-radius: 24px; background: var(--blue); color: var(--white); overflow: hidden;
+  /* Sizes inside follow the strip's own width, not the window's: in Santa's column on a computer the strip is far
+     narrower than the window, and words sized by the window ran into the button. */
+  container-type: inline-size;
 }
 .sw-sleigh :focus-visible { outline-color: var(--yel); }
 /* The art has one fixed box, so the band keeps its height whatever the sleigh carries. */
-.sw-sleigh .art { width: clamp(124px, 19vw, 196px); flex: none; aspect-ratio: 500 / 294; min-height: 0; display: flex; align-items: flex-end; }
+.sw-sleigh .art { width: clamp(124px, 22cqw, 196px); flex: none; aspect-ratio: 500 / 294; min-height: 0; display: flex; align-items: flex-end; }
 .sw-sleigh .art > span { flex: 1; min-width: 0; }
 .sw-sleigh .art > span { display: block; transform-origin: 50% 100%; }
 .sw-sleigh .art .dip { animation: sw-dip .55s cubic-bezier(.3, 1.5, .6, 1); }
@@ -17,10 +20,10 @@
   100% { transform: translateY(0) scale(1); }
 }
 .sw-sleigh .txt { position: relative; flex: 1; min-width: 0; margin: 0; display: grid; gap: 5px; }
-.sw-sleigh .txt b { font: 400 clamp(23px, 3.3vw, 34px)/1.04 var(--disp); text-wrap: balance; }
-.sw-sleigh .txt b.long { font-size: clamp(20px, 2.75vw, 28px); color: var(--yel); }
-.sw-sleigh .txt small { font: 600 clamp(15px, 1.8vw, 18px)/1.2 var(--text); }
-.sw-sleigh .go { position: relative; flex: none; min-height: 76px; font-size: clamp(24px, 3vw, 30px); padding: 8px clamp(20px, 3vw, 34px) 10px; --under: var(--navy); }
+.sw-sleigh .txt b { font: 400 clamp(23px, 3.9cqw, 34px)/1.04 var(--disp); text-wrap: balance; }
+.sw-sleigh .txt b.long { font-size: clamp(20px, 3.2cqw, 28px); color: var(--yel); }
+.sw-sleigh .txt small { font: 600 clamp(15px, 2.1cqw, 18px)/1.2 var(--text); }
+.sw-sleigh .go { position: relative; flex: none; min-height: 76px; font-size: clamp(24px, 3.5cqw, 30px); padding: 8px clamp(20px, 3.5cqw, 34px) 10px; --under: var(--navy); }
 /* Empty, or in the air: the plate is there, printed pale. It is not `disabled`, so a tap can still point at the words. */
 .sw-sleigh .go[aria-disabled='true'] { cursor: default; background: var(--tint); box-shadow: none; opacity: .6; }
 .sw-sleigh .go[aria-disabled='true']:active { transform: none; box-shadow: none; }

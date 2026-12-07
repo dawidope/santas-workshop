@@ -177,4 +177,38 @@
   .sw-elf > .sw-sleigh { min-height: 100px; padding-top: 6px; padding-bottom: 8px; }
   .sw-elf > .sw-sleigh .art { width: 150px; }
   .sw-elf > .sw-sleigh .go { min-height: 68px; }
+  /* The desk too: a lower envelope, so "one more letter waiting" stays above the sleigh on a laptop. */
+  .sw-desk2 { gap: 12px; }
+  .sw-desk2 > h1 { font-size: clamp(28px, 3.6vw, 38px); }
+  .sw-env { margin: 2px 12px 4px; }
+  .sw-env .face { min-height: 220px; padding: 26px 22px 28px 24px; }
+}
+/* A laptop with the browser's bars (about 620 px): the bench shrinks again so "Put it in the sleigh!" stays above the strip. */
+@media (min-width: 881px) and (max-height: 660px) {
+  .sw-bench h1 { font-size: clamp(26px, 2.6vw, 32px); margin: 0 0 10px; }
+  .sw-bench .sw-toy > svg { width: clamp(64px, 13cqw, 92px); }
+  .sw-bench .sw-toy { padding-top: 8px; padding-bottom: 8px; }
+  .sw-bench .sw-toy .note { min-height: 30px; margin-top: 4px; }
+  .sw-bench .toys li { gap: 8px; }
+  .sw-swap { min-height: 52px; }
+  .sw-bench .hint { padding-top: 6px; margin-bottom: 8px; font-size: 17px; }
+  .sw-bench .go { min-height: 60px; }
+  .sw-bench .side { gap: 8px; }
+  .sw-bench .sw-lcard { padding: 14px 18px 16px; }
+  .sw-bench .sw-lcard h2 { font-size: clamp(32px, 15cqw, 44px); margin-top: 8px; }
+  .sw-bench .sw-lcard .greet { font-size: clamp(26px, 12cqw, 34px); }
+  .sw-bench .sw-lcard .wave { margin: 6px 0 4px; }
+  .sw-bench .sw-lcard .tr { margin-top: 4px; }
+  .sw-bench .sw-lcard .listen { margin-top: 8px; min-height: 56px; }
+  .sw-elf > .sw-sleigh { min-height: 88px; }
+  .sw-elf > .sw-sleigh .art { width: 124px; }
+  .sw-elf > .sw-sleigh .go { min-height: 62px; }
+}
+/* A phone turned on its side: the sleigh strip loses its picture and the envelope its extra height. */
+@media (min-width: 881px) and (max-height: 500px) {
+  .sw-elf > .sw-sleigh { min-height: 0; }
+  .sw-elf > .sw-sleigh .art { display: none; }
+  .sw-desk2 > h1 { font-size: 26px; }
+  .sw-env .face { min-height: 0; gap: 6px; padding: 22px 18px 24px 20px; }
+  .sw-env .mark { display: none; }
 }

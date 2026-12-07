@@ -242,7 +242,8 @@ export default function Santa({ workshop, deviceId, send, steer, onFx, serverNow
 
   return (
     <div className="sw-santa">
-      {body}
+      {/* One column on a phone; on a wide screen the sleigh (or the gifts) on the left, the shout and the strip on the right. */}
+      <div className="main">{body}</div>
       {plateLetter && <Plate key={plateLetter.id} letter={plateLetter} workshop={workshop} />}
       <div className="dock">
         <HoHoHo />
